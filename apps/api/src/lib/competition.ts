@@ -236,8 +236,13 @@ async function resolveRoster(tx: Tx, teamId: string, players: RosterIn["players"
         await tx.player.update({ where: { id: playerId }, data: { uid: p.uid, server: p.server } });
       }
     }
-    // The Discord account on the roster can log in on the website as this player.
-    if (p.discordId) await tx.player.updateMany({ where: { id: playerId, discordId: null }, data: { discordId: p.discordId } });
+    // Keep historical roster data, but do not link a second character in the same game.
+    if (p.discordId) {
+      const player = await tx.player.findUniqueOrThrow({ where: { id: playerId }, select: { gameId: true } });
+      const scope = player.gameId ?? gameId;
+      const alreadyLinked = scope && await tx.player.count({ where: { discordId: p.discordId, gameId: scope, id: { not: playerId } } });
+      if (!alreadyLinked) await tx.player.updateMany({ where: { id: playerId, discordId: null }, data: { discordId: p.discordId, ...(scope ? { gameId: scope } : {}) } });
+    }
     out.push({ playerId, discordId: p.discordId, uid: p.uid, server: p.server });
   }
   return out;

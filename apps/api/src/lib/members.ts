@@ -27,9 +27,22 @@ export const claimInput = z.object({
 export async function playersOfDiscord(id: string) {
   const rosters = await prisma.rosterPlayer.findMany({ where: { discordId: id }, select: { playerId: true } });
   if (rosters.length) {
-    await prisma.player.updateMany({ where: { id: { in: [...new Set(rosters.map((r) => r.playerId))] }, discordId: null }, data: { discordId: id } });
+    await prisma.$transaction(async (tx) => {
+      const candidates = await tx.player.findMany({ where: { id: { in: [...new Set(rosters.map((r) => r.playerId))] }, discordId: null }, orderBy: { id: "asc" } });
+      for (const player of candidates) {
+        if (player.gameId && await tx.player.count({ where: { discordId: id, gameId: player.gameId } })) continue;
+        await tx.player.updateMany({ where: { id: player.id, discordId: null }, data: { discordId: id } });
+      }
+    });
   }
   return prisma.player.findMany({ where: { discordId: id }, include: { team: teamSummary }, orderBy: { name: "asc" } });
+}
+
+/** Legacy unassigned characters cannot be compared to a specific game until assigned. */
+export async function assertOneCharacterPerGame(tx: Prisma.TransactionClient, id: string, gameId: string | null, exceptId?: string) {
+  if (!gameId) return;
+  const existing = await tx.player.findFirst({ where: { discordId: id, gameId, ...(exceptId ? { id: { not: exceptId } } : {}) }, select: { name: true } });
+  if (existing) throw fail(409, "One character per game", `บัญชีนี้ผูกตัวละคร ${existing.name} ในเกมนี้แล้ว กรุณายกเลิกการผูกก่อนเพิ่มตัวละครอื่น`);
 }
 
 /**
@@ -42,6 +55,7 @@ export async function claimByUid(id: string, input: z.input<typeof claimInput>, 
   return prisma.$transaction(async (tx) => {
     const owner = await findByUid(tx, parsed.uid, parsed.server, undefined, parsed.gameId);
     const chosenGame = parsed.gameId ? await gameFor(tx, parsed.gameId) : owner?.gameId ?? await gameFor(tx, null);
+    if (owner?.discordId !== id || owner.gameId !== chosenGame) await assertOneCharacterPerGame(tx, id, chosenGame, owner?.id);
     if (chosenGame && owner?.discordId !== id && !(await configFor(chosenGame, tx)).active && !opts.trusted) throw fail(409, "Game inactive", "เกมนี้ปิดรับการผูกตัวละครใหม่");
     if (owner) {
       if (owner.discordId && owner.discordId !== id) {
@@ -96,7 +110,9 @@ export async function approveLink(requestId: string) {
     if (req.player.discordId && req.player.discordId !== req.discordId) {
       throw fail(409, "This player is linked to another Discord account", "ตัวละครนี้ผูกกับบัญชี Discord อื่นไปแล้ว ยกเลิกการผูกเดิมก่อน");
     }
-    const player = await tx.player.update({ where: { id: req.playerId }, data: { discordId: req.discordId }, include: { team: teamSummary } });
+    const gameId = req.player.gameId ?? await gameFor(tx, null);
+    await assertOneCharacterPerGame(tx, req.discordId, gameId, req.playerId);
+    const player = await tx.player.update({ where: { id: req.playerId }, data: { discordId: req.discordId, gameId }, include: { team: teamSummary } });
     const others = await tx.playerLinkRequest.findMany({ where: { playerId: req.playerId, id: { not: req.id } }, select: { discordId: true } });
     await tx.playerLinkRequest.deleteMany({ where: { playerId: req.playerId } });
     return { player, discordId: req.discordId, denied: others.map((o) => o.discordId) };

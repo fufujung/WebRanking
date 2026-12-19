@@ -36,12 +36,12 @@ npm run dev
 
 The setup command initializes the local SQLite database, generates server-side API keys and admin credentials, and seeds sample data. It also creates the local environment configuration files. To initialize an empty database without sample data, use `npm run setup -- --no-demo` instead.
 
-| Service | Technology | Local address |
-| --- | --- | --- |
-| Web | Next.js 16, React 19, TypeScript | [localhost:3000](http://localhost:3000) |
-| API | Express 5, TypeScript, Prisma, SQLite | [localhost:4000](http://localhost:4000) |
-| API documentation | OpenAPI 3, Swagger UI | [localhost:4000/docs](http://localhost:4000/docs) |
-| Discord bot | discord.js 14 | Optional; runs in Discord |
+| Service           | Technology                            | Local address                                     |
+| ----------------- | ------------------------------------- | ------------------------------------------------- |
+| Web               | Next.js 16, React 19, TypeScript      | [localhost:3000](http://localhost:3000)           |
+| API               | Express 5, TypeScript, Prisma, SQLite | [localhost:4000](http://localhost:4000)           |
+| API documentation | OpenAPI 3, Swagger UI                 | [localhost:4000/docs](http://localhost:4000/docs) |
+| Discord bot       | discord.js 14                         | Optional; runs in Discord                         |
 
 The bot remains inactive until `DISCORD_TOKEN` is configured. The website and API can be used without it. On Windows, you can also launch the project using `start-webranking.bat`.
 
@@ -120,7 +120,7 @@ Deleted tournaments can be restored from the trash within 30 days, including ava
 
 ### Player accounts, teams, and guilds
 
-Members authenticate with Discord. A character is optional: members can predict tournament results, earn daily coins, and use notifications without registering for a tournament or sharing a game UID. Competitors can link multiple game characters to the same account.
+Members authenticate with Discord. A character is optional: members can predict tournament results, earn daily coins, and use notifications without registering for a tournament or sharing a game UID. Competitors can link one character per game to the same account and add characters for other games.
 
 - New UIDs can be linked immediately; claims for existing players may require organizer approval.
 - Members can edit their profiles and manage permanent teams independently of tournament rosters.
@@ -172,20 +172,20 @@ Follow applicable promotional and giveaway requirements when organizing prize ca
 
 ### Main website routes
 
-| Route | Purpose |
-| --- | --- |
-| `/` | Homepage and tournament discovery |
-| `/rankings` | Ranking overview |
-| `/rankings/players` | Player MMR leaderboard |
-| `/rankings/stats` | Player statistics |
-| `/tournaments` | Tournament listings and registration |
-| `/teams`, `/guilds` | Team and guild directories |
+| Route                        | Purpose                                            |
+| ---------------------------- | -------------------------------------------------- |
+| `/`                          | Homepage and tournament discovery                  |
+| `/rankings`                  | Ranking overview                                   |
+| `/rankings/players`          | Player MMR leaderboard                             |
+| `/rankings/stats`            | Player statistics                                  |
+| `/tournaments`               | Tournament listings and registration               |
+| `/teams`, `/guilds`          | Team and guild directories                         |
 | `/special`, `/special/story` | Special competition rankings, seasons, and stories |
-| `/predict` | Predictions, coin wallet, and rewards |
-| `/blacklist` | Active blacklist entries |
-| `/me` | Member profiles, teams, and guilds |
-| `/notifications` | Member notifications and daily coin claim |
-| `/admin` | Organizer dashboard and data management |
+| `/predict`                   | Predictions, coin wallet, and rewards              |
+| `/blacklist`                 | Active blacklist entries                           |
+| `/me`                        | Member profiles, teams, and guilds                 |
+| `/notifications`             | Member notifications and daily coin claim          |
+| `/admin`                     | Organizer dashboard and data management            |
 
 ## Project structure
 
@@ -240,25 +240,25 @@ The bot reads result posts and scoreboard screenshots, prepares a draft, and req
 
 ### Discord command reference
 
-| Command | Purpose |
-| --- | --- |
-| `/setup`, `/setup-off` | Configure or disable results and announcements |
-| `/rank`, `/players`, `/mmr` | Team rankings, player statistics, MMR |
-| `/search`, `/team`, `/player`, `/matches` | Discover records and recent results |
-| `/me`, `/link`, `/position` | Manage member profile, character identity, and position |
-| `/myteam`, `/guild` | Team and guild membership management |
-| `/linkreq` | Organizers review pending profile claims |
-| `/tour create`, `/tour link` | Create a tournament or connect an existing web tournament |
-| `/tour registration`, `/register`, `/roster` | Manage registration and rosters |
-| `/tour seed`, `/tour swap`, `/tour bracket` | Generate and manage brackets |
-| `/tour schedule`, `/tour winner`, `/tour reopen` | Schedule matches and manage results |
-| `/tour end`, `/tour cleanup` | Complete tournaments and remove match rooms |
-| `/pool setup`, `/pool list`, `/pool draw`, `/pool rank` | Manage special competition reserve pools |
-| `/season story`, `/tour addteam` | Season stories and team selection |
-| `/blacklist`, `/trash` | Manage penalties and restore tournaments |
-| `/coins`, `/predict` | Daily coins, predictions, and leaderboards |
-| `/luckydraw` | Create, open, close, and draw prize rounds |
-| `/manage` | Organizer actions for matches, tournaments, seasons, players, teams, and rewards |
+| Command                                                 | Purpose                                                                          |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `/setup`, `/setup-off`                                  | Configure or disable results and announcements                                   |
+| `/rank`, `/players`, `/mmr`                             | Team rankings, player statistics, MMR                                            |
+| `/search`, `/team`, `/player`, `/matches`               | Discover records and recent results                                              |
+| `/me`, `/link`, `/position`                             | Manage member profile, character identity, and position                          |
+| `/myteam`, `/guild`                                     | Team and guild membership management                                             |
+| `/linkreq`                                              | Organizers review pending profile claims                                         |
+| `/tour create`, `/tour link`                            | Create a tournament or connect an existing web tournament                        |
+| `/tour registration`, `/register`, `/roster`            | Manage registration and rosters                                                  |
+| `/tour seed`, `/tour swap`, `/tour bracket`             | Generate and manage brackets                                                     |
+| `/tour schedule`, `/tour winner`, `/tour reopen`        | Schedule matches and manage results                                              |
+| `/tour end`, `/tour cleanup`                            | Complete tournaments and remove match rooms                                      |
+| `/pool setup`, `/pool list`, `/pool draw`, `/pool rank` | Manage special competition reserve pools                                         |
+| `/season story`, `/tour addteam`                        | Season stories and team selection                                                |
+| `/blacklist`, `/trash`                                  | Manage penalties and restore tournaments                                         |
+| `/coins`, `/predict`                                    | Daily coins, predictions, and leaderboards                                       |
+| `/luckydraw`                                            | Create, open, close, and draw prize rounds                                       |
+| `/manage`                                               | Organizer actions for matches, tournaments, seasons, players, teams, and rewards |
 
 Tournament rooms support check-in, result submission, organizer disputes, and automatic bracket progression. Web and bot operations use the same data, so registrations and match results remain synchronized.
 
@@ -268,41 +268,41 @@ The setup command generates local configuration from the included example files.
 
 ### API — `apps/api/.env`
 
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Database connection; default: `file:./dev.db` |
-| `PORT` | API port; default: `4000` |
-| `HOST` | Bind address; default: `127.0.0.1` |
-| `CORS_ORIGINS` | Comma-separated allowed browser origins |
-| `UPLOAD_DIR` | Uploaded image storage directory |
-| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Optional AI-assisted scoreboard extraction |
-| `YOUTUBE_API_KEY` | Optional YouTube live-chat integration for Lucky Draw |
+| Variable                               | Purpose                                               |
+| -------------------------------------- | ----------------------------------------------------- |
+| `DATABASE_URL`                         | Database connection; default: `file:./dev.db`         |
+| `PORT`                                 | API port; default: `4000`                             |
+| `HOST`                                 | Bind address; default: `127.0.0.1`                    |
+| `CORS_ORIGINS`                         | Comma-separated allowed browser origins               |
+| `UPLOAD_DIR`                           | Uploaded image storage directory                      |
+| `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Optional AI-assisted scoreboard extraction            |
+| `YOUTUBE_API_KEY`                      | Optional YouTube live-chat integration for Lucky Draw |
 
 ### Web — `apps/web/.env.local`
 
-| Variable | Purpose |
-| --- | --- |
-| `API_URL` | Internal API base URL |
-| `API_KEY` | Server-side admin API key |
-| `ADMIN_PASSWORD` | Administrator password |
-| `ADMIN_PATH` | Private admin login path |
-| `SESSION_SECRET` | Cookie signing secret |
-| `PUBLIC_API_URL` | Public API documentation link |
-| `PUBLIC_SITE_URL` | Website origin used for redirects |
-| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Optional member OAuth2 credentials |
-| `DISCORD_REQUIRED_GUILD_ID`, `DISCORD_MEMBERSHIP_BOT_TOKEN` | Optional Discord membership verification |
-| `TEST_LOGIN_ENABLED` | Explicit development-only test login opt-in |
-| `COOKIE_SECURE` | Secure cookie override; keep enabled in production over HTTPS |
-| `WEB_WORKERS` | Number of web rendering workers used by the production runner |
+| Variable                                                    | Purpose                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------------- |
+| `API_URL`                                                   | Internal API base URL                                         |
+| `API_KEY`                                                   | Server-side admin API key                                     |
+| `ADMIN_PASSWORD`                                            | Administrator password                                        |
+| `ADMIN_PATH`                                                | Private admin login path                                      |
+| `SESSION_SECRET`                                            | Cookie signing secret                                         |
+| `PUBLIC_API_URL`                                            | Public API documentation link                                 |
+| `PUBLIC_SITE_URL`                                           | Website origin used for redirects                             |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`                | Optional member OAuth2 credentials                            |
+| `DISCORD_REQUIRED_GUILD_ID`, `DISCORD_MEMBERSHIP_BOT_TOKEN` | Optional Discord membership verification                      |
+| `TEST_LOGIN_ENABLED`                                        | Explicit development-only test login opt-in                   |
+| `COOKIE_SECURE`                                             | Secure cookie override; keep enabled in production over HTTPS |
+| `WEB_WORKERS`                                               | Number of web rendering workers used by the production runner |
 
 ### Bot — `apps/bot/.env`
 
-| Variable | Purpose |
-| --- | --- |
-| `DISCORD_TOKEN` | Bot authentication token |
-| `API_URL`, `API_KEY` | API connection and bot credentials |
-| `SITE_URL` | Public website URL used in Discord messages |
-| `DISCORD_GUILD_IDS` | Explicit comma-separated allowlist of Discord servers |
+| Variable             | Purpose                                               |
+| -------------------- | ----------------------------------------------------- |
+| `DISCORD_TOKEN`      | Bot authentication token                              |
+| `API_URL`, `API_KEY` | API connection and bot credentials                    |
+| `SITE_URL`           | Public website URL used in Discord messages           |
+| `DISCORD_GUILD_IDS`  | Explicit comma-separated allowlist of Discord servers |
 
 ## REST API
 
@@ -320,18 +320,18 @@ Example request:
 curl -H "X-API-Key: YOUR_API_KEY" http://localhost:4000/api/v1/rankings/teams
 ```
 
-| Endpoint | Purpose |
-| --- | --- |
-| `GET /games` | Available games |
-| `GET /rankings/mmr` | Player MMR leaderboard; supports `?gameId=` |
-| `GET /rankings/teams` | Team rankings |
-| `GET /rankings/players` | Player rankings and statistics |
-| `GET /players/uid/{uid}` | Player lookup by UID |
-| `GET /teams`, `GET /players` | Team and player records |
-| `GET /tournaments`, `GET /matches` | Tournament and match records |
-| `GET /stats/overview`, `GET /stats/search` | Statistics and search |
-| `GET /tournaments/{id}/drafts` | Draft history |
-| `PUT /tournaments/{id}/drafts/{ref}` | Create or update a draft |
+| Endpoint                                   | Purpose                                     |
+| ------------------------------------------ | ------------------------------------------- |
+| `GET /games`                               | Available games                             |
+| `GET /rankings/mmr`                        | Player MMR leaderboard; supports `?gameId=` |
+| `GET /rankings/teams`                      | Team rankings                               |
+| `GET /rankings/players`                    | Player rankings and statistics              |
+| `GET /players/uid/{uid}`                   | Player lookup by UID                        |
+| `GET /teams`, `GET /players`               | Team and player records                     |
+| `GET /tournaments`, `GET /matches`         | Tournament and match records                |
+| `GET /stats/overview`, `GET /stats/search` | Statistics and search                       |
+| `GET /tournaments/{id}/drafts`             | Draft history                               |
+| `PUT /tournaments/{id}/drafts/{ref}`       | Create or update a draft                    |
 
 All paths in the table are relative to `/api/v1`.
 
@@ -339,20 +339,20 @@ API keys use scoped permissions. Read-only keys cannot modify records, while the
 
 ## Development and testing
 
-| Command | Description |
-| --- | --- |
-| `npm run setup` | Initialize local database, configuration, and sample data |
-| `npm run dev` | Start API, web app, and bot |
-| `npm run dev:api` | Start the API only |
-| `npm run dev:web` | Start the web app only |
-| `npm run dev:bot` | Start the Discord bot only |
-| `npm run seed:dev-accounts` | Seed local development member fixtures |
-| `npm run typecheck` | Type-check all workspaces |
-| `npm test` | Run API, bot, web, and deployment tests |
-| `npm run test:e2e` | Run browser end-to-end tests |
-| `npm run test:e2e:registration` | Run registration-focused browser tests |
-| `npm run build` | Build all workspaces |
-| `npm start` | Start the production builds |
+| Command                         | Description                                               |
+| ------------------------------- | --------------------------------------------------------- |
+| `npm run setup`                 | Initialize local database, configuration, and sample data |
+| `npm run dev`                   | Start API, web app, and bot                               |
+| `npm run dev:api`               | Start the API only                                        |
+| `npm run dev:web`               | Start the web app only                                    |
+| `npm run dev:bot`               | Start the Discord bot only                                |
+| `npm run seed:dev-accounts`     | Seed local development member fixtures                    |
+| `npm run typecheck`             | Type-check all workspaces                                 |
+| `npm test`                      | Run API, bot, web, and deployment tests                   |
+| `npm run test:e2e`              | Run browser end-to-end tests                              |
+| `npm run test:e2e:registration` | Run registration-focused browser tests                    |
+| `npm run build`                 | Build all workspaces                                      |
+| `npm start`                     | Start the production builds                               |
 
 Before running browser tests for the first time:
 
@@ -403,11 +403,11 @@ echo.> C:\theranking-deploy\PAUSE
 
 Remove the `PAUSE` file to resume automatic deployment. `--now` forces an update, including during quiet hours; use it with care.
 
-| Server location | Purpose |
-| --- | --- |
-| `C:\theranking\logs` | Application logs |
-| `C:\theranking-backup` | Deployment and database backups |
-| `C:\theranking-deploy\deploy.log` | Deployment history |
+| Server location                    | Purpose                                                    |
+| ---------------------------------- | ---------------------------------------------------------- |
+| `C:\theranking\logs`               | Application logs                                           |
+| `C:\theranking-backup`             | Deployment and database backups                            |
+| `C:\theranking-deploy\deploy.log`  | Deployment history                                         |
 | `C:\theranking-deploy\config.json` | Private deployment settings, quiet hours, optional webhook |
 
 For a first-time Windows server installation, configure scheduled tasks from an elevated Command Prompt after installing the application at `C:\theranking`. Adjust paths if the installation directory or Node.js location differs.
@@ -435,12 +435,12 @@ Stop any legacy runners before activating the new tasks. Use `schtasks /Run /TN 
 
 ## Further documentation
 
-| Document | Focus |
-| --- | --- |
-| [Architecture](docs/architecture.md) | API architecture and modular design |
-| [Public registration](docs/public-registration.md) | Public registration and homepage |
-| [Public UI](docs/public-ui-implementation.md) | Frontend implementation |
-| [Route coverage](docs/route-coverage.md) | Application routes and coverage |
-| [Tournament management](docs/tournament-management.md) | Admin tournament management |
-| [Tournament workflow](docs/tournament-ui-workflow.md) | Navigation and tournament workflows |
-| [Development test accounts](DEV-TEST-ACCOUNTS.md) | Local test identities and fixtures |
+| Document                                               | Focus                               |
+| ------------------------------------------------------ | ----------------------------------- |
+| [Architecture](docs/architecture.md)                   | API architecture and modular design |
+| [Public registration](docs/public-registration.md)     | Public registration and homepage    |
+| [Public UI](docs/public-ui-implementation.md)          | Frontend implementation             |
+| [Route coverage](docs/route-coverage.md)               | Application routes and coverage     |
+| [Tournament management](docs/tournament-management.md) | Admin tournament management         |
+| [Tournament workflow](docs/tournament-ui-workflow.md)  | Navigation and tournament workflows |
+| [Development test accounts](DEV-TEST-ACCOUNTS.md)      | Local test identities and fixtures  |

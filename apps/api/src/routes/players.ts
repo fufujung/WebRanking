@@ -13,7 +13,7 @@ import { configFor, gameIdOrNull, positionAllowed } from "../lib/games.js";
 import { playerBoard, tierInfo } from "../lib/leaderboard.js";
 import { PLACEMENT_SERIES } from "../lib/mmr.js";
 import { specialSummary } from "../lib/special.js";
-import { approveLink, claimByUid, denyLink, discordId, linkRequests, pendingLinksOf, playersOfDiscord, unlinkDiscord } from "../lib/members.js";
+import { approveLink, assertOneCharacterPerGame, claimByUid, denyLink, discordId, linkRequests, pendingLinksOf, playersOfDiscord, unlinkDiscord } from "../lib/members.js";
 
 export const players = Router();
 
@@ -149,6 +149,7 @@ players.patch("/:id", requireAdmin, async (req, res) => {
     const uid = input.uid !== undefined ? input.uid : current.uid;
     const server = input.server !== undefined ? input.server : current.server;
     const gameId = input.gameId === undefined ? current.gameId : input.gameId;
+    if (current.discordId && gameId !== current.gameId) await assertOneCharacterPerGame(tx, current.discordId, gameId, current.id);
     if (input.role && !positionAllowed(await configFor(gameId, tx), input.role) && input.role !== current.role) throw fail(400, "Unknown position", "เลือกตำแหน่งของเกมนี้");
     if (uid && (uid !== current.uid || server !== current.server || gameId !== current.gameId)) await assertUidFree(tx, uid, server, id, gameId);
     const { name, ...rest } = input;
