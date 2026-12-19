@@ -8,7 +8,6 @@ import type {
   ReservePlayer,
   SpecialSeason,
   GameRank,
-  Wallet,
 } from "@/lib/types";
 import { siteOrigin } from "@/lib/site";
 import { allGames } from "@/lib/games";
@@ -70,18 +69,16 @@ export default async function MePage({
     { data: mine },
     games,
     { pending },
-    wallet,
   ] = await Promise.all([
     api<{ data: MyCharacter[] }>(`/members/${me.id}`),
     allGames(),
     api<{ pending: PendingLink[] }>(`/players/discord/${me.id}`),
-    api<Pick<Wallet, "coins">>(`/predict/members/${me.id}`).catch(() => null),
   ]);
   const byGame = [...new Map(mine.map((c) => [c.game?.id ?? "unassigned", { id: c.game?.id ?? "unassigned", name: c.game?.name ?? "ยังไม่ระบุเกม" }])).values()];
   const selection = byGame.find((g) => g.id === sp.game) ?? byGame[0];
   const selected = games.find((g) => g.id === selection?.id);
   const characters = mine.filter((c) => (c.game?.id ?? "unassigned") === selection?.id);
-  const activeGames = games.filter((g) => g.active !== false);
+  const activeGames = games.filter((g) => g.active !== false && !mine.some((p) => p.game?.id === g.id));
   const gameHref = `/me${qs({ game: selection?.id })}`;
   const [origin, reserves, seasons, rankResponse, registrations] = await Promise.all([
     characters.length ? siteOrigin() : Promise.resolve(""),
@@ -105,11 +102,6 @@ export default async function MePage({
             </span>
           </div>
         </div>
-        <div className="row">
-          <Link className="btn" href="/predict">ทายผล{wallet ? ` · ${wallet.coins.toLocaleString()} เหรียญ` : ""}</Link>
-          <Link className="btn" href="/notifications">การแจ้งเตือน</Link>
-          <form action={memberLogout}><button className="btn" type="submit">ออกจากระบบ</button></form>
-        </div>
       </div>
       {error && (
         <div className="error" style={{ marginBottom: 16 }}>
@@ -123,14 +115,12 @@ export default async function MePage({
       )}
 
       <section className="me-games" aria-label="เกมของฉัน">
-        <div className="row between">
-          <h2 style={{ margin: 0 }}>เกมของฉัน</h2>
-          {activeGames.length > 0 && <Link className="btn" href={`/me${qs({ game: selection?.id, add: 1 })}#add-game`}>+ เพิ่มตัวละคร / เกม</Link>}
-        </div>
+        <h2 style={{ margin: 0 }}>เกมของฉัน</h2>
         {byGame.length > 0 ? <nav className="me-game-nav" aria-label="เลือกเกม">
           {byGame.map((g) => { const info = games.find((game) => game.id === g.id); return <Link key={g.id} href={`/me${qs({ game: g.id })}`} className="me-game-option" aria-current={selection?.id === g.id ? "page" : undefined}>
             {info?.logoUrl && <img alt="" src={info.logoUrl} />}{g.name}
           </Link>; })}
+          {activeGames.length > 0 && <Link className="me-game-option me-game-add" href={`/me${qs({ game: selection?.id, add: 1 })}#add-game`}>+ เพิ่มตัวละคร / เกม</Link>}
         </nav> : <p className="muted">ยังไม่มีตัวละครในเกม หากต้องการสมัครแข่งขันหรือจัดการทีม สามารถเพิ่มตัวละครได้ภายหลัง</p>}
       </section>
 
@@ -226,6 +216,7 @@ export default async function MePage({
         ชื่อในเกม ทีม และสถิติ อัปเดตจากผลการแข่งและบอท Discord อัตโนมัติ
         ถ้าข้อมูลผิด แจ้งผู้จัดได้เลย
       </p>}
+      <form action={memberLogout} className="me-logout"><button className="btn" type="submit">ออกจากระบบ</button></form>
     </div>
   );
 }

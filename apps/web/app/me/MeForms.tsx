@@ -173,8 +173,8 @@ export function ReserveForm({
           </select>
         </label>
         {positions.length ? <label>ตำแหน่ง *<select key={characterId} name="position" required defaultValue={positions.some((p) => p.id === initialRole) ? initialRole! : ""}><option value="" disabled>เลือกตำแหน่ง</option>{positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label> : <input type="hidden" name="position" value="ALL" />}
-        <label>Facebook *<input name="facebook" required minLength={2} maxLength={200} defaultValue={current?.facebook ?? ""} placeholder="ชื่อ Facebook หรือลิงก์ facebook.com" /></label>
-        <label>เบอร์โทร (ไม่ใส่ก็ได้)<input name="phone" maxLength={20} inputMode="tel" defaultValue={current?.phone ?? ""} placeholder="เช่น 0812345678" /></label>
+        <label>Facebook *<input name="facebook" required minLength={2} maxLength={200} defaultValue={current?.facebook ?? ""} placeholder="ชื่อหรือลิงก์ Facebook" /></label>
+        <label>เบอร์โทรศัพท์<input name="phone" maxLength={20} inputMode="tel" defaultValue={current?.phone ?? ""} placeholder="เช่น 0812345678" /></label>
       </div>
       <fieldset className="rank-field">
         <legend>แรงค์ในเกมตอนนี้ *</legend>

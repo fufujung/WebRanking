@@ -2323,7 +2323,6 @@ header.tr-header .header-search input:focus-visible:not([data-pointer-focus]) {
 .me-game-option { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid transparent; border-radius: 8px; color: var(--muted); min-height: 44px; font-weight: 600; }
 .me-game-option img { width: 28px; height: 28px; border-radius: 5px; object-fit: contain; }
 .me-game-option:hover, .me-game-option[aria-current="page"] { color: var(--text); background: var(--bg-soft); border-color: var(--border); }
-.me-game-option[aria-current="page"] { box-shadow: inset 0 -2px var(--text); }
 .me-game-option:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
 .me-competition-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin: 16px 0 4px; }
 .me-competition-summary > div { display: grid; gap: 4px; }
