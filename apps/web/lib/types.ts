@@ -416,12 +416,22 @@ export interface GameRank {
   name: string;
   iconUrl: string | null;
 }
+export interface ConfiguredRank extends GameRank { id: string; archived: boolean; aliases: string[] }
+export interface GamePosition { id: string; label: string; flexible: boolean }
 
 export interface Game {
   id: string;
   name: string;
   /** In-game ranks, lowest first. */
   ranks?: GameRank[];
+  rankSettings?: ConfiguredRank[];
+  positions?: GamePosition[];
+  logoUrl?: string | null;
+  active?: boolean;
+  showTeams?: boolean;
+  showGuilds?: boolean;
+  showReserve?: boolean;
+  allowSolo?: boolean;
   players?: number;
   teams?: number;
   tournaments?: number;
@@ -541,7 +551,7 @@ export interface InviteInfo {
   full: boolean;
 }
 
-export type SoloPosition = "GUARD" | "FORWARD" | "CENTER" | "ALL";
+export type SoloPosition = string;
 
 export interface SoloSignup {
   playerId: string;
@@ -561,12 +571,14 @@ export interface SoloView {
   entryMode: "TEAM" | "SOLO";
   teamSize: number;
   ranks: GameRank[];
+  positions?: GamePosition[];
   registrationOpen: boolean;
   drawn: boolean;
   signups: SoloSignup[];
 }
 
 export interface SoloDraw {
+  revision: string;
   teams: { players: SoloSignup[]; rankTotal: number; mmrAverage: number; positionsOk: boolean }[];
   reserves: SoloSignup[];
 }

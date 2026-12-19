@@ -34,6 +34,7 @@ export interface SoloView {
 }
 
 export interface SoloDraw {
+  revision: string;
   teams: { players: SoloSignup[]; rankTotal: number; mmrAverage: number; positionsOk: boolean }[];
   reserves: SoloSignup[];
 }
@@ -54,7 +55,7 @@ export function soloPanel(b: Bracket, v: SoloView, siteUrl?: string): APIEmbed {
   const open = v.registrationOpen && !v.drawn && b.status !== "LIVE" && b.status !== "DONE";
   const teams = Math.floor(v.signups.length / v.teamSize);
   return fitEmbed({
-    title: `${open ? "🙋 เปิดรับลงชื่อเดี่ยว" : "🔒 ปิดรับลงชื่อ"}: ${b.name}`,
+    title: `Solo Tournament · ${open ? "🙋 เปิดรับลงชื่อเดี่ยว" : "🔒 ปิดรับลงชื่อ"}: ${b.name}`,
     url: isPublicUrl(link) ? link : undefined,
     color: open ? RED : GREY,
     description: [
@@ -79,7 +80,7 @@ export function soloPanel(b: Bracket, v: SoloView, siteUrl?: string): APIEmbed {
 export function drawnPanel(b: Bracket, siteUrl?: string): APIEmbed {
   const link = siteLink(siteUrl, `/tournaments/${b.tournamentId}`);
   return fitEmbed({
-    title: `🎲 สุ่มทีมแล้ว: ${b.name}`,
+    title: `Solo Tournament · 🎲 สุ่มทีมแล้ว: ${b.name}`,
     url: isPublicUrl(link) ? link : undefined,
     color: GREEN,
     description: [`รูปแบบ: **${b.format ? FORMAT_NAMES[b.format] : "-"}** · ${bestOfText(b)}`, `เริ่มแข่ง: ${when(b.startDate, "F")}`].join("\n"),
@@ -91,11 +92,11 @@ export function drawnPanel(b: Bracket, siteUrl?: string): APIEmbed {
   });
 }
 
-export function soloButtons(tid: string, open: boolean) {
+export function soloButtons(tid: string, open: boolean, canWithdraw = open) {
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`tr:tso:${tid}`).setLabel("ลงชื่อเดี่ยว / แก้ไข").setEmoji("🙋").setStyle(ButtonStyle.Success).setDisabled(!open),
-      new ButtonBuilder().setCustomId(`tr:tsx:${tid}`).setLabel("ถอนชื่อ").setEmoji("🚪").setStyle(ButtonStyle.Secondary).setDisabled(!open),
+      new ButtonBuilder().setCustomId(`tr:tsx:${tid}`).setLabel("ถอนชื่อ").setEmoji("🚪").setStyle(ButtonStyle.Secondary).setDisabled(!canWithdraw),
       new ButtonBuilder().setCustomId(`tr:tdw:${tid}`).setLabel("สุ่มทีม (ผู้จัด)").setEmoji("🎲").setStyle(ButtonStyle.Primary),
     ),
   ];

@@ -1295,6 +1295,16 @@ describe("a SOLO tournament from Discord", () => {
     i.deferUpdate = async () => {
       i.deferred = true;
     };
+    i.editReply = async (payload: any) => {
+      i.replies.push(payload);
+      if (payload.embeds?.length) {
+        const preview = message.ephemeral ? message : privateMessage(payload);
+        preview.apply(payload);
+        i.preview = preview;
+        return preview;
+      }
+      return message;
+    };
     return i;
   };
   const panel = (tid: string) => {
@@ -1368,14 +1378,14 @@ describe("a SOLO tournament from Discord", () => {
 
     const draw = tap(`tr:tdw:${tid}`, OWNER, panel(tid));
     await bot.onButton(draw);
-    const view = privateMessage(last(draw.replies));
+    const view = draw.preview as FakeMessage;
     assert.equal(view.embed.fields.length, 2);
     assert.ok(view.embed.fields.every((f: any) => !/ตำแหน่งไม่ครบ/.test(f.name)), JSON.stringify(view.embed.fields));
     assert.deepEqual(controls(view), [[`tr:tdw:${tid}`, `tr:tdc:${tid}`]]);
     // Drawing again from the private message replaces it.
     const redo = tap(`tr:tdw:${tid}`, OWNER, view);
     await bot.onButton(redo);
-    const view2 = privateMessage(last(redo.replies));
+    const view2 = redo.preview as FakeMessage;
     const before = announce().sent.length;
     const ok = tap(`tr:tdc:${tid}`, OWNER, view2);
     await bot.onButton(ok);
@@ -1399,7 +1409,7 @@ describe("a SOLO tournament from Discord", () => {
   test("drawing again after saving asks before replacing the teams", async () => {
     const draw = tap(`tr:tdw:${tid}`, OWNER, panel(tid));
     await bot.onButton(draw);
-    const view = privateMessage(last(draw.replies));
+    const view = draw.preview as FakeMessage;
     assert.deepEqual(controls(view), [[`tr:tdw:${tid}`, `tr:tdc:${tid}:r`]]);
     assert.match(view.embed.description, /แทนที่ทีมเดิม/);
     const ok = tap(`tr:tdc:${tid}:r`, OWNER, view);
