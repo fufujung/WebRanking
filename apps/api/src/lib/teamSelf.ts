@@ -13,6 +13,7 @@ import { playerBoard, tierInfo } from "./leaderboard.js";
 import { PLACEMENT_SERIES } from "./mmr.js";
 import { playersOfDiscord } from "./members.js";
 import { guildsForMember } from "./guilds.js";
+import { configFor } from "./games.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -58,6 +59,7 @@ export function createTeam(discordId: string, body: unknown) {
   const input = createTeamInput.parse(body);
   return prisma.$transaction(async (tx) => {
     const p = await own(tx, discordId, input.playerId);
+    if (!(await configFor(p.gameId, tx)).showTeams) throw fail(409, "Teams disabled", "เกมนี้ปิดการสร้างทีมใหม่");
     if (p.teamId) throw fail(409, "Leave your team first", "ตัวละครนี้อยู่ในทีมอื่นแล้ว ต้องออกจากทีมเดิมก่อน");
     const key = normaliseName(input.name);
     if (!key) throw fail(400, "Team names must contain letters or numbers", "ชื่อทีมต้องมีตัวอักษรหรือตัวเลข");
@@ -77,6 +79,7 @@ export function joinTeam(discordId: string, body: unknown) {
     const invite = await tx.teamInvite.findUnique({ where: { code: input.code.toUpperCase() }, include: { team: true } });
     if (!invite) throw fail(404, "Invite not found", "ไม่พบลิงก์เชิญนี้ อาจถูกเปลี่ยนแล้ว ขอลิงก์ใหม่จากหัวหน้าทีม");
     const team = invite.team;
+    if (!(await configFor(team.gameId ?? p.gameId, tx)).showTeams) throw fail(409, "Teams disabled", "เกมนี้ปิดการเข้าร่วมทีมใหม่");
     if (p.teamId === team.id) throw fail(409, "Already in this team", `คุณอยู่ในทีม ${team.name} อยู่แล้ว`);
     if (p.teamId) throw fail(409, "Leave your team first", "ตัวละครนี้อยู่ในทีมอื่นแล้ว ต้องออกจากทีมเดิมก่อน");
     if (team.gameId && p.gameId && team.gameId !== p.gameId) throw fail(400, "This team plays another game", `ทีม ${team.name} แข่งคนละเกมกับตัวละครนี้`);

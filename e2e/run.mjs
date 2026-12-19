@@ -244,7 +244,8 @@ step("end-before-start rejected: " + (await page.textContent(".error")));
 await page.fill('input[name="endDate"]', "2026-10-05");
 await page.click("button:has-text('สร้างทัวร์นาเมนต์')");
 await page.waitForURL(/\/admin\/tournaments\/(?!new)/);
-const tournamentUrl = page.url();
+await page.getByRole("status").filter({ hasText: "สร้างทัวร์นาเมนต์สำเร็จ" }).waitFor();
+const tournamentUrl = base + new URL(page.url()).pathname;
 step("tournament created");
 
 // Teams with logo via drag & drop
@@ -663,7 +664,8 @@ await page.selectOption('select[name="format"]', "SINGLE_ELIMINATION");
 await page.fill('input[name="lateMinutes"]', "10");
 await page.click("button:has-text('สร้างทัวร์นาเมนต์')");
 await page.waitForURL(/\/admin\/tournaments\/(?!new)/);
-const cupUrl = page.url();
+await page.getByRole("status").filter({ hasText: "สร้างทัวร์นาเมนต์สำเร็จ" }).waitFor();
+const cupUrl = base + new URL(page.url()).pathname;
 // The tournament page is split into topics; a new cup opens on teams.
 await page.locator('[data-topic="register"][aria-pressed="true"]').waitFor();
 await page.locator('[data-topic-panel="bracket"]').locator("text=ต้องมีอย่างน้อย 2 ทีม").waitFor({ state: "attached" });
@@ -959,8 +961,8 @@ await page.goto(base + "/admin");
 console.log("— Solo tournament");
 // The game's in-game ranks, lowest first, with an icon for the top one.
 await page.goto(base + "/admin/games");
-await page.locator("tr", { hasText: DEFAULT_GAME }).locator("a:has-text('แรงค์')").click();
-await page.locator("h1:has-text('แรงค์ในเกม')").waitFor();
+await page.locator("tr", { hasText: DEFAULT_GAME }).getByRole("link", { name: "จัดการ", exact: true }).click();
+await page.getByRole("heading", { name: "แรงค์ในเกม", exact: true }).waitFor();
 if ((await page.locator(".rank-editor-row").count()) !== 4) throw new Error("default ranks not offered");
 await page.locator(".rank-editor-row").nth(3).locator('input[type="file"]').setInputFiles(LOGO);
 await page.locator(".rank-editor-row").nth(3).locator(".drop img").waitFor();
@@ -1006,6 +1008,9 @@ if (ADMIN_PATH) {
 step("logged out");
 
 console.log("— Players log in with Discord");
+await page.goto(base + "/notifications");
+// Next.js may deliver a redirect in a streamed response after navigation commits.
+await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === "/notifications");
 await page.goto(base + "/me");
 if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   step("Discord login is not configured on this website: skipped");
@@ -1028,7 +1033,7 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await page.getByRole("link", { name: "เข้าสู่หน้าของฉัน", exact: true }).click();
   await page.waitForURL(base + "/me");
   await page.locator("h1:has-text('E2E Discord')").waitFor();
-  await page.locator(".tr-login-link:has-text('E2E Discord')").waitFor();
+  await page.locator('.tr-profile-link[href="/me"]').waitFor();
   // A new UID needs a name first.
   const newUid = `77${uniq}`;
   await page.fill('.claim-form input[name="uid"]', newUid);
@@ -1449,10 +1454,22 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await apiCall("POST", `/tournaments/${pt.id}/bracket/start`, {});
   await apiCall("POST", `/tournaments/${pt.id}/bracket/schedule`, { match: "M1", scheduledAt: new Date(Date.now() + 3600_000).toISOString() });
   await page.goto(base + `/tournaments/${pt.id}`);
+  await page.locator('a.tr-notification-bell[href="/notifications"]').click();
+  await page.waitForURL(base + "/notifications");
+  await page.locator(".notification-item button:has-text('รับ 120 เหรียญวันนี้')").click();
+  await page.locator(".notification-item .success:has-text('รับ 120 เหรียญแล้ว')").waitFor();
+  await page.reload();
+  await page.getByRole("status").filter({ hasText: "ไม่มีรายการแจ้งเตือนใหม่" }).waitFor();
+  if (await page.locator(".notification-item button").count()) throw new Error("the daily reward can be claimed again on /notifications");
+  await page.setViewportSize({ width: 375, height: 812 });
+  if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error("/notifications is wider than a phone screen");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(base + `/tournaments/${pt.id}`);
   await page.click("a:has-text('ทายผลรายการนี้')");
   await page.waitForURL(new RegExp(`/predict\\?t=${pt.id}$`));
-  await page.click("button:has-text('รับ 120 เหรียญวันนี้')");
-  await page.locator(".predict-daily .success:has-text('รับ 120 เหรียญแล้ว')").waitFor();
+  const claimedPrediction = page.locator(".predict-daily button:has-text('รับเหรียญวันนี้แล้ว')");
+  await claimedPrediction.waitFor();
+  if (!(await claimedPrediction.isDisabled())) throw new Error("claiming on /notifications did not update /predict");
   const card = page.locator(".market-card:has-text('คู่ที่ 1')");
   const seriesForm = card.locator(":scope > form.pick-form");
   await seriesForm.locator(`label:has-text('Hawks ${uniq}')`).click();
@@ -1514,7 +1531,7 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await page.locator(".market-card:has-text('คู่ที่ 1') > .market-mine:has-text('ได้ 50 เหรียญ')").waitFor();
   await page.locator(".market-card:has-text('คู่ที่ 1') .market-game .market-mine:has-text('ได้ 20 เหรียญ')").waitFor();
   await reloadUntil(page, `table tr:has-text('E2E Discord'):has-text('+30')`);
-  step("member took the daily coins, picked a team and game 1 of the BO3 on /predict (more coins than they have is refused), won the other side's coins on both; /predict fits a phone; the stream overlay shows the split, the payout per side and the result");
+  step("member claimed daily coins on /notifications; /predict showed the reward as claimed, accepted match and game predictions, and displayed the result; both pages fit a phone");
 
   const pAdminCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const pAdmin = await pAdminCtx.newPage();
@@ -1657,10 +1674,10 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await pAdmin.locator(`tr:has-text('แจกเมาส์ ${uniq}'):has-text('ปิดรับแล้ว')`).waitFor();
   step("lucky draw: organizer opened a round, names came from a pasted list and Discord, the overlay counted them and spun two winners, a no-show was struck out and replaced; fits a phone");
   await pAdminCtx.close();
-  await page.goto(base + "/me");
+  await page.goto(base + "/predict#rewards");
   await page.locator(`#rewards li:has-text('อันดับ 1 Predict ${uniq}') .reward-code`).waitFor();
   if (!/^OT\d+(AAA|BBB)$/.test((await page.locator("#rewards .reward-code").first().textContent()).trim())) throw new Error("the winner does not see their code");
-  step("organizer pasted shop codes (duplicates skipped) and gave one to the top predictor; only the winner sees the code, on /me");
+  step("organizer pasted shop codes (duplicates skipped) and gave one to the top predictor; only the winner sees the code, on /predict#rewards");
 
   await page.goto(base + "/me");
   page.once("dialog", (d) => d.accept());

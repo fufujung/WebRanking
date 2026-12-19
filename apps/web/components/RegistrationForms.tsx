@@ -3,21 +3,21 @@
 import { useActionState, useState } from "react";
 import { createRegistrationTeam, savePlayerRegistration, claimRegistrationPlayer } from "@/app/me/registrationActions";
 import { ImageDrop } from "@/components/ImageDrop";
-import { POSITIONS, positionLabel } from "@/lib/solo";
-import type { GameRank } from "@/lib/types";
+import { defaultPositions } from "@/lib/solo";
+import type { GamePosition, GameRank } from "@/lib/types";
 
 type Character = { id: string; name: string; role?: string | null; inGameRank?: string | null; game?: { id: string; name: string } | null };
 
-export function PlayerRegistrationForm({ player, ranks, gameId, next }: { player: Character; ranks: GameRank[]; gameId?: string; next: string }) {
+export function PlayerRegistrationForm({ player, ranks, positions = defaultPositions, gameId, next, embedded = false }: { player: Character; ranks: GameRank[]; positions?: GamePosition[]; gameId?: string; next: string; embedded?: boolean }) {
   const [state, action, pending] = useActionState(savePlayerRegistration, undefined);
-  return <form action={action} className="form card registration-form">
-    <h2>{player.name}{player.game ? ` · ${player.game.name}` : ""}</h2>
+  return <form action={action} className={`form registration-form${embedded ? "" : " card"}`}>
+    {!embedded && <h2>{player.name}{player.game ? ` · ${player.game.name}` : ""}</h2>}
     <input type="hidden" name="playerId" value={player.id} /><input type="hidden" name="gameId" value={gameId ?? player.game?.id ?? ""} /><input type="hidden" name="next" value={next} />
-    <label>ตำแหน่งที่เล่น *<select name="position" required defaultValue={POSITIONS.some((p) => p === player.role) ? player.role! : ""}><option value="" disabled>เลือกตำแหน่ง</option>{POSITIONS.map((p) => <option key={p} value={p}>{positionLabel[p]}</option>)}</select></label>
+    {positions.length ? <label>ตำแหน่งที่เล่น *<select name="position" required defaultValue={positions.some((p) => p.id === player.role) ? player.role! : ""}><option value="" disabled>เลือกตำแหน่ง</option>{positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label> : <input type="hidden" name="position" value="ALL" />}
     <label>แรงค์ในเกมตอนนี้ *<select name="inGameRank" required defaultValue={ranks.some((r) => r.name === player.inGameRank) ? player.inGameRank! : ""}><option value="" disabled>เลือกแรงค์</option>{ranks.map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}</select></label>
-    <p className="muted small">บันทึกไว้ใช้สมัคร Solo ครั้งถัดไป แรงค์ในเกมแยกจาก MMR ของเว็บไซต์</p>
+    {!ranks.length ? <p className="muted small">ผู้จัดยังไม่ได้ตั้งแรงค์ของเกมนี้ โปรดรอการตั้งค่าก่อนสมัครเดี่ยว</p> : <p className="muted small">บันทึกไว้ใช้สมัครเดี่ยวครั้งถัดไป แรงค์ในเกมแยกจาก MMR ของเว็บไซต์</p>}
     {state?.error && <p role="alert" className="error">{state.error}</p>}
-    <button className="btn btn-primary" disabled={pending}>{pending ? "กำลังบันทึก…" : "บันทึกและกลับ"}</button>
+    <div><button className="btn btn-primary" disabled={pending || !ranks.length}>{pending ? "กำลังบันทึก…" : embedded ? "บันทึก" : "บันทึกและกลับ"}</button></div>
   </form>;
 }
 

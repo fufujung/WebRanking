@@ -4,10 +4,7 @@ import { useEffect, useState } from "react";
 
 export interface AdminTab {
   key: string;
-  icon: React.ReactNode;
   label: string;
-  /** One short line under the label saying what is inside. */
-  hint: string;
   count?: number;
   /** Other #hash names that open this tab (old links such as #bracket or #pick). */
   aliases?: string[];
@@ -15,7 +12,7 @@ export interface AdminTab {
 }
 
 /**
- * A big, clickable topic picker for a long admin page: one tile per topic, and only the chosen topic is
+ * A compact topic navigation for a long admin page: only the chosen topic is
  * shown. The choice lives in the address (#key), so links like …#bracket still open the right topic and
  * a refresh stays where you were. Every topic stays mounted, so unsaved typing survives switching.
  */
@@ -64,14 +61,8 @@ export function AdminTabs({ tabs, initial }: { tabs: AdminTab[]; initial: string
             data-topic={t.key}
             onClick={() => open(t.key)}
           >
-            <span className="admin-topic-icon" aria-hidden="true">{t.icon}</span>
-            <span className="admin-topic-text">
-              <strong>
-                {t.label}
-                {t.count !== undefined && <span className="tab-count">{t.count}</span>}
-              </strong>
-              <span>{t.hint}</span>
-            </span>
+            <span className="admin-topic-label">{t.label}</span>
+            {t.count !== undefined && <span className="tab-count">{t.count}</span>}
           </button>
         ))}
       </nav>

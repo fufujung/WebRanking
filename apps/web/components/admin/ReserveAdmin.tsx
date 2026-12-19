@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { removeReserve, saveReserve, setReserveSeason, setSeasonReserveOpen, type FormState } from "@/app/admin/actions";
-import type { GameRank, ReservePlayer } from "@/lib/types";
+import type { GameRank, GamePosition, ReservePlayer } from "@/lib/types";
 import { PositionSelect } from "../PositionSelect";
 import { useFormAction } from "./useFormAction";
 
@@ -27,7 +27,7 @@ export function SeasonReserveToggle({ season }: { season: { id: string; name: st
 }
 
 /** Fix a substitute's position, rank, Facebook or phone, the seasons they are on, or take them off the list. */
-export function ReserveActions({ row, ranks, seasons }: { row: ReservePlayer; ranks: GameRank[]; seasons: { id: string; name: string }[] }) {
+export function ReserveActions({ row, ranks, seasons, positions }: { row: ReservePlayer; ranks: GameRank[]; seasons: { id: string; name: string }[]; positions?: GamePosition[] }) {
   const [open, setOpen] = useState(false);
   const [state, onSubmit, pending] = useFormAction(saveReserve.bind(null, row.playerId), undefined);
   const [removed, setRemoved] = useState<FormState>();
@@ -47,7 +47,7 @@ export function ReserveActions({ row, ranks, seasons }: { row: ReservePlayer; ra
       {removed?.error && <span className="error small">{removed.error}</span>}
       {open && (
         <form onSubmit={onSubmit} className="form reserve-edit">
-          <PositionSelect value={row.position} name="position" />
+          {positions?.length === 0 ? <input type="hidden" name="position" value="ALL" /> : <PositionSelect value={row.position} name="position" positions={positions} />}
           <label>
             แรงค์
             <select name="rank" defaultValue={row.rank ?? ""}>

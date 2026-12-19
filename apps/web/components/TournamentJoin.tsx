@@ -20,7 +20,7 @@ export async function TournamentJoin({
     mine?.data.filter((p) => !t.gameId || !p.game || p.game.id === t.gameId) ??
     [];
   const current = solo
-    ? view?.signups.some((s) => s.discordId === member?.id)
+    ? view?.signups.some((s) => Boolean(member && s.discordId === member.id))
     : t.teams.some(
         (e) =>
           e.captainDiscordId === member?.id ||
@@ -34,7 +34,7 @@ export async function TournamentJoin({
     (view?.signups.length ?? 0) >= t.maxTeams * (t.teamSize ?? 1);
   const closed =
     state === "เปิดรับสมัคร"
-      ? fullSolo
+      ? solo && view && !view.registrationOpen ? "ปิดรับสมัคร" : fullSolo
         ? "ผู้สมัครครบจำนวนแล้ว"
         : null
       : state;
@@ -62,7 +62,10 @@ export async function TournamentJoin({
             team,
           }))}
           ranks={view?.ranks.map((r) => r.name) ?? []}
+          positions={view?.positions}
           registered={Boolean(current)}
+          drawn={Boolean(view?.drawn)}
+          canWithdraw={solo && !view?.drawn && t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE"}
           closed={closed}
           rosterMin={t.rosterMin}
           rosterMax={t.rosterMax}

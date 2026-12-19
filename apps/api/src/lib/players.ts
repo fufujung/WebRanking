@@ -8,6 +8,7 @@ import { z } from "zod";
 import { fail, HttpError, notFound } from "./errors.js";
 import { recomputeRatings } from "./elo.js";
 import { normaliseName, POSITIONS, toPosition } from "./validate.js";
+import { configFor, positionAllowed } from "./games.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -20,19 +21,23 @@ export const differentUid = (a: string | null | undefined, b: string | null | un
  * The player who owns this UID. A blank server on either side matches any server, but
  * when several players share the UID on different servers, the server must match.
  */
-export async function findByUid(tx: Tx, uid: string | null | undefined, server: string | null | undefined, exceptId?: string) {
+export async function findByUid(tx: Tx, uid: string | null | undefined, server: string | null | undefined, exceptId?: string, gameId?: string | null) {
   if (!uid?.trim()) return null;
   const rows = await tx.player.findMany({ where: { uid: { not: null }, ...(exceptId ? { id: { not: exceptId } } : {}) } });
-  const same = rows.filter((p) => sameText(p.uid, uid));
-  const exact = same.find((p) => sameText(p.server, server));
-  if (exact) return exact;
+  const scoped = rows.filter((p) => sameText(p.uid, uid) && (!gameId || p.gameId === gameId || p.gameId === null));
+  // Prefer the requested game's identity to a legacy unassigned character.
+  const sameGame = gameId ? scoped.filter((p) => p.gameId === gameId && (sameText(p.server, server) || !p.server || !server?.trim())) : [];
+  const same = sameGame.length ? sameGame : scoped;
+  const exact = same.filter((p) => sameText(p.server, server));
+  if (exact.length > 1) throw fail(409, "Ambiguous UID", "พบ UID ในหลายเกม กรุณาเลือกเกม");
+  if (exact.length === 1) return exact[0];
   const loose = same.filter((p) => !p.server || !server?.trim());
   return loose.length === 1 ? loose[0] : null;
 }
 
 /** Fails when the UID already belongs to someone else. */
-export async function assertUidFree(tx: Tx, uid: string | null | undefined, server: string | null | undefined, exceptId?: string) {
-  const owner = await findByUid(tx, uid, server, exceptId);
+export async function assertUidFree(tx: Tx, uid: string | null | undefined, server: string | null | undefined, exceptId?: string, gameId?: string | null) {
+  const owner = await findByUid(tx, uid, server, exceptId, gameId);
   if (owner) {
     throw new HttpError(409, "This UID belongs to another player", {
       th: `UID ${uid}${server ? ` (${server})` : ""} เป็นของผู้เล่น ${owner.name} อยู่แล้ว ถ้าเป็นคนเดียวกันให้ใช้ "รวมผู้เล่น" แทน`,
@@ -96,6 +101,7 @@ export async function mergePlayers(intoId: string, fromId: string) {
       tx.player.findUnique({ where: { id: fromId }, include: { names: true } }),
     ]);
     if (!into || !from) throw notFound("Player");
+    if (into.gameId && from.gameId && into.gameId !== from.gameId) throw fail(409, "Different games", "ไม่สามารถรวมตัวละครจากคนละเกมได้");
     if (into.uid && from.uid && !(sameText(into.uid, from.uid) && (!into.server || !from.server || sameText(into.server, from.server)))) {
       throw new HttpError(409, "The players have different UIDs", { th: `ผู้เล่นสองคนนี้มี UID ต่างกัน (${into.uid} กับ ${from.uid}) จึงไม่ใช่คนเดียวกัน` });
     }
@@ -167,8 +173,11 @@ export async function backfillPlayerUids() {
   let filled = 0;
   for (const r of rows) {
     const done = await prisma.$transaction(async (tx) => {
-      const p = await tx.player.findUnique({ where: { id: r.playerId }, select: { uid: true } });
-      if (!p || p.uid || (await findByUid(tx, r.uid, r.server, r.playerId))) return false;
+      const p = await tx.player.findUnique({ where: { id: r.playerId }, select: { uid: true, gameId: true } });
+      if (!p || p.uid) return false;
+      // An unassigned historical character must not stop startup if a UID is now shared across games.
+      try { if (await findByUid(tx, r.uid, r.server, r.playerId, p.gameId)) return false; }
+      catch (error) { if (error instanceof HttpError && error.message === "Ambiguous UID") return false; throw error; }
       await tx.player.update({ where: { id: r.playerId }, data: { uid: r.uid, server: r.server } });
       return true;
     });
@@ -184,12 +193,14 @@ export async function backfillPlayerUids() {
 export async function backfillPositions() {
   const players = await prisma.player.findMany({
     where: { OR: [{ role: null }, { role: { notIn: [...POSITIONS] } }] },
-    select: { id: true, role: true, soloSignups: { orderBy: { createdAt: "desc" }, take: 1, select: { position: true } } },
+    select: { id: true, role: true, gameId: true, soloSignups: { orderBy: { createdAt: "desc" }, take: 1, select: { position: true } } },
   });
   let changed = 0;
   for (const p of players) {
-    const role = toPosition(p.role) ?? (p.role ? null : (toPosition(p.soloSignups[0]?.position) ?? null));
-    if (role && role !== p.role) {
+    const config = await configFor(p.gameId);
+    const raw = p.role ?? p.soloSignups[0]?.position;
+    const role = positionAllowed(config, raw) ? raw : toPosition(raw);
+    if (role && role !== p.role && positionAllowed(config, role)) {
       await prisma.player.update({ where: { id: p.id }, data: { role } });
       changed++;
     }
@@ -202,9 +213,11 @@ export async function backfillPositions() {
  * Returns the characters changed.
  */
 export async function setOwnPosition(discordId: string, body: unknown) {
-  const input = z.object({ position: z.enum(POSITIONS), playerId: z.string().trim().min(1).optional() }).parse(body);
-  const mine = await prisma.player.findMany({ where: { discordId, ...(input.playerId ? { id: input.playerId } : {}) }, select: { id: true, name: true } });
+  const input = z.object({ position: z.string().trim().min(1).max(60), playerId: z.string().trim().min(1).optional() }).parse(body);
+  const mine = await prisma.player.findMany({ where: { discordId, ...(input.playerId ? { id: input.playerId } : {}) }, select: { id: true, name: true, gameId: true } });
   if (!mine.length) throw fail(404, "No character is linked to this Discord account", "บัญชี Discord นี้ยังไม่ได้ผูกกับตัวละคร (เข้าสู่ระบบที่เว็บด้วย Discord แล้วผูกตัวละครก่อน)");
-  await prisma.player.updateMany({ where: { id: { in: mine.map((p) => p.id) } }, data: { role: input.position } });
-  return { position: input.position, players: mine };
+  const eligible = (await Promise.all(mine.map(async (p) => positionAllowed(await configFor(p.gameId), input.position) ? p : null))).filter((p) => p !== null);
+  if (!eligible.length) throw fail(400, "Unknown position", "เลือกตำแหน่งของเกมนี้");
+  await prisma.player.updateMany({ where: { id: { in: eligible.map((p) => p.id) } }, data: { role: input.position } });
+  return { position: input.position, players: eligible.map(({ id, name }) => ({ id, name })) };
 }

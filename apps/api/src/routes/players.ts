@@ -2,14 +2,14 @@ import { Router } from "express";
 import { blacklistOf } from "../lib/blacklist.js";
 import { z } from "zod";
 import { prisma } from "../lib/db.js";
-import { notFound } from "../lib/errors.js";
+import { fail, notFound } from "../lib/errors.js";
 import { emptyPlayerStats, statLineSelect, statsByPlayer } from "../lib/stats.js";
 import { mergeInput, playerInput, searchQuery } from "../lib/validate.js";
 import { requireAdmin } from "../lib/apiKeys.js";
 import { gameSummary, matchInclude, teamSummary } from "../lib/selects.js";
 import { assertUidFree, findByUid, mergePlayers, playerSearch, renamePlayer } from "../lib/players.js";
 import { recomputeRatings } from "../lib/elo.js";
-import { gameIdOrNull } from "../lib/games.js";
+import { configFor, gameIdOrNull, positionAllowed } from "../lib/games.js";
 import { playerBoard, tierInfo } from "../lib/leaderboard.js";
 import { PLACEMENT_SERIES } from "../lib/mmr.js";
 import { specialSummary } from "../lib/special.js";
@@ -33,8 +33,9 @@ players.get("/", async (req, res) => {
 players.post("/", requireAdmin, async (req, res) => {
   const input = playerInput.parse(req.body);
   if (input.gameId !== undefined) input.gameId = await gameIdOrNull(prisma, input.gameId);
+  if (input.role && !positionAllowed(await configFor(input.gameId ?? null), input.role)) throw fail(400, "Unknown position", "เลือกตำแหน่งของเกมนี้");
   const player = await prisma.$transaction(async (tx) => {
-    await assertUidFree(tx, input.uid, input.server);
+    await assertUidFree(tx, input.uid, input.server, undefined, input.gameId);
     return tx.player.create({ data: input, include: { team: teamSummary } });
   });
   res.status(201).json(player);
@@ -43,7 +44,8 @@ players.post("/", requireAdmin, async (req, res) => {
 /** Looks a player up by in-game UID (add ?server= when the same UID exists on several servers). */
 players.get("/uid/:uid", async (req, res) => {
   const server = typeof req.query.server === "string" ? req.query.server : null;
-  const found = await findByUid(prisma, String(req.params.uid), server);
+  const gameId = typeof req.query.gameId === "string" ? req.query.gameId : undefined;
+  const found = await findByUid(prisma, String(req.params.uid), server, undefined, gameId);
   if (!found) throw notFound("Player");
   res.json(await playerDetail(found.id));
 });
@@ -146,7 +148,9 @@ players.patch("/:id", requireAdmin, async (req, res) => {
     if (!current) throw notFound("Player");
     const uid = input.uid !== undefined ? input.uid : current.uid;
     const server = input.server !== undefined ? input.server : current.server;
-    if (uid && (uid !== current.uid || server !== current.server)) await assertUidFree(tx, uid, server, id);
+    const gameId = input.gameId === undefined ? current.gameId : input.gameId;
+    if (input.role && !positionAllowed(await configFor(gameId, tx), input.role) && input.role !== current.role) throw fail(400, "Unknown position", "เลือกตำแหน่งของเกมนี้");
+    if (uid && (uid !== current.uid || server !== current.server || gameId !== current.gameId)) await assertUidFree(tx, uid, server, id, gameId);
     const { name, ...rest } = input;
     if (name !== undefined) await renamePlayer(tx, current, name);
     return tx.player.update({ where: { id }, data: rest, include: { team: teamSummary } });

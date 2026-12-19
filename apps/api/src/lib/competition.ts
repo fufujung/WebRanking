@@ -196,16 +196,17 @@ type RosterRow = { playerId: string; discordId: string | null; uid: string | nul
  * Discord account, then the same name on this team. A known player who now uses another
  * name is renamed and keeps the old name in their history, so their stats carry on.
  */
-async function resolveRoster(tx: Tx, teamId: string, players: RosterIn["players"]) {
+async function resolveRoster(tx: Tx, teamId: string, players: RosterIn["players"], gameId: string | null) {
   const out: RosterRow[] = [];
+  const gameScope = gameId ? { OR: [{ gameId }, { gameId: null }] } : {};
   for (const p of players) {
     const key = normaliseName(p.name);
     let playerId: string | null = null;
-    const byUid = await findByUid(tx, p.uid, p.server);
+    const byUid = await findByUid(tx, p.uid, p.server, undefined, gameId);
     const legacy = byUid
       ? null
-      : ((p.uid ? await tx.rosterPlayer.findFirst({ where: { uid: p.uid, server: p.server }, orderBy: { id: "desc" }, include: { player: true } }) : null) ??
-        (p.discordId ? await tx.rosterPlayer.findFirst({ where: { discordId: p.discordId }, orderBy: { id: "desc" }, include: { player: true } }) : null));
+      : ((p.uid ? await tx.rosterPlayer.findFirst({ where: { uid: p.uid, server: p.server, player: gameScope }, orderBy: { id: "desc" }, include: { player: true } }) : null) ??
+        (p.discordId ? await tx.rosterPlayer.findFirst({ where: { discordId: p.discordId, player: gameScope }, orderBy: { id: "desc" }, include: { player: true } }) : null));
     // A Discord account can play another character: a known UID on it that differs is someone else.
     const known = byUid ?? (legacy && !differentUid(legacy.player.uid, p.uid) ? legacy.player : null);
     if (known) {
@@ -215,7 +216,7 @@ async function resolveRoster(tx: Tx, teamId: string, players: RosterIn["players"
       await tx.player.update({ where: { id: known.id }, data: { teamId } });
     }
     if (!playerId) {
-      const candidates = await tx.player.findMany({ where: { OR: [{ teamId }, { teamId: null }] }, select: { id: true, name: true, nickname: true, teamId: true, uid: true } });
+      const candidates = await tx.player.findMany({ where: { AND: [gameScope, { OR: [{ teamId }, { teamId: null }] }] }, select: { id: true, name: true, nickname: true, teamId: true, uid: true } });
       // Same name but another UID is another character.
       const same = (x: (typeof candidates)[number]) =>
         (normaliseName(x.name) === key || (x.nickname !== null && normaliseName(x.nickname) === key)) && !differentUid(x.uid, p.uid);
@@ -224,14 +225,14 @@ async function resolveRoster(tx: Tx, teamId: string, players: RosterIn["players"
         playerId = found.id;
         if (found.teamId !== teamId) await tx.player.update({ where: { id: found.id }, data: { teamId } });
       } else {
-        playerId = (await tx.player.create({ data: { name: p.name, teamId } })).id;
+        playerId = (await tx.player.create({ data: { name: p.name, teamId, gameId } })).id;
       }
     }
     if (out.some((o) => o.playerId === playerId)) throw fail(400, "A player is listed twice", "มีผู้เล่นซ้ำในรายชื่อ");
     // The player now carries the UID, unless another player already owns it.
     if (p.uid) {
       const pl = await tx.player.findUnique({ where: { id: playerId }, select: { uid: true } });
-      if (pl && !pl.uid && !(await findByUid(tx, p.uid, p.server, playerId))) {
+      if (pl && !pl.uid && !(await findByUid(tx, p.uid, p.server, playerId, gameId))) {
         await tx.player.update({ where: { id: playerId }, data: { uid: p.uid, server: p.server } });
       }
     }
@@ -324,7 +325,7 @@ export async function register(tournamentId: string, body: unknown, memberDiscor
       }
       const entry = await tx.tournamentEntry.create({ data: { tournamentId, teamId: team.id, captainDiscordId: input.captainDiscordId ?? null, memberDiscordIds: JSON.stringify(members) } });
       await assertTwoTeamCapacity(tx, tournamentId, []);
-      const roster = picked ? picked.map((p) => ({ playerId: p.id, discordId: p.discordId, uid: p.uid, server: p.server })) : await resolveRoster(tx, team.id, input.players);
+      const roster = picked ? picked.map((p) => ({ playerId: p.id, discordId: p.discordId, uid: p.uid, server: p.server })) : await resolveRoster(tx, team.id, input.players, t.gameId);
       await assertOnSeason(tx, t, roster.map((r) => r.playerId));
       await replaceRoster(tx, entry.id, roster);
       // A new team invalidates a seeded-but-not-started bracket.
@@ -357,7 +358,7 @@ export async function setRoster(tournamentId: string, teamId: string, body: unkn
         }
         await tx.tournamentEntry.update({ where: { id: entry.id }, data: { captainDiscordId: input.captainDiscordId } });
       }
-      const roster = await resolveRoster(tx, teamId, input.players);
+      const roster = await resolveRoster(tx, teamId, input.players, t.gameId);
       await assertOnSeason(tx, t, roster.map((r) => r.playerId));
       await replaceRoster(tx, entry.id, roster);
     });

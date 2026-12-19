@@ -77,7 +77,7 @@ export const playerInput = z.object({
   nickname: optionalText(100),
   country: optionalText(60),
   /** Position: GUARD, FORWARD, CENTER or ALL (All Around). */
-  role: positionField,
+  role: z.string().trim().max(60).nullish().transform((v) => v ? (toPosition(v) ?? v) : null),
   avatarUrl: imageUrl,
   teamId: optionalId,
   /** In-game UID: the same player across name changes. */

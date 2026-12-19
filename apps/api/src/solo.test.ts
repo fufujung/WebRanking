@@ -243,3 +243,41 @@ describe("SOLO tournament", () => {
     assert.ok(lines.every((l) => rostered.has(l.playerId)), "no new players were made from scoreboard names");
   });
 });
+
+test("prediction-only members need no character; configured games isolate profiles and preserve rank history", async () => {
+  const discord = "555111111111111111";
+  assert.deepEqual((await ok("GET", `/members/${discord}`)).data, []);
+  assert.deepEqual((await ok("GET", `/members/${discord}/registrations`)).data, []);
+  await ok("POST", `/predict/members/${discord}/daily`, { name: "Viewer" });
+  const wallet = await ok("GET", `/predict/members/${discord}`);
+  assert.ok(wallet.coins > 0);
+  assert.deepEqual((await ok("GET", `/members/${discord}`)).data, []);
+
+  const a = await ok("POST", "/games", { name: "Config Game A", positions: [] });
+  const b = await ok("POST", "/games", { name: "Config Game B", positions: [] });
+  assert.deepEqual(a.ranks, []);
+  assert.deepEqual(a.positions, []);
+  assert.deepEqual((await ok("GET", `/members/${discord}/player-ranks?gameId=${b.id}`)).data, []);
+  const configured = await ok("PATCH", `/games/${a.id}`, { ranks: [{ name: "Beginner" }, { name: "Expert" }], positions: [{ id: "ATTACK", label: "Attacker" }] });
+  await ok("PATCH", `/games/${b.id}`, { ranks: [{ name: "Silver" }] });
+  const first = await ok("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "same-uid", name: "First" });
+  const second = await ok("POST", `/players/discord/${discord}/claim`, { gameId: b.id, uid: "same-uid", name: "Second" });
+  assert.notEqual(first.id, second.id);
+  assert.equal((await call("POST", `/members/${discord}/player-profile`, { playerId: first.id, gameId: b.id, position: "ALL", inGameRank: "Silver" })).status, 400);
+  assert.equal((await call("POST", `/members/${discord}/player-profile`, { playerId: first.id, position: "GUARD", inGameRank: "Expert" })).status, 400);
+  await ok("POST", `/members/${discord}/player-profile`, { playerId: first.id, position: "ATTACK", inGameRank: "Expert" });
+  await ok("POST", `/members/${discord}/player-profile`, { playerId: second.id, position: "ALL", inGameRank: "Silver" });
+  const cup = await ok("POST", "/tournaments", { name: "Configured Cup", gameId: a.id, startDate: "2030-01-01", entryMode: "SOLO", registrationOpen: true });
+  await ok("POST", `/members/${discord}/solo/${cup.id}/join`, { playerId: first.id });
+  assert.deepEqual((await ok("GET", `/members/${discord}/registrations?gameId=${a.id}`)).data.map((t: any) => t.id), [cup.id]);
+  assert.deepEqual((await ok("GET", `/members/${discord}/registrations?gameId=${b.id}`)).data, []);
+  const renamed = await ok("PATCH", `/games/${a.id}`, { ranks: configured.rankSettings.map((r: any) => ({ id: r.id, name: r.name === "Expert" ? "Master" : r.name, iconUrl: r.iconUrl })) });
+  assert.equal(renamed.rankSettings[1].id, configured.rankSettings[1].id);
+  assert.equal((await ok("GET", `/players/${first.id}`)).inGameRank, "Master");
+  assert.equal((await ok("GET", `/players/${second.id}`)).inGameRank, "Silver");
+  assert.equal((await ok("GET", `/tournaments/${cup.id}/solo`)).signups[0].rank, "Expert", "old signup stays as registered");
+  await ok("PATCH", `/games/${a.id}`, { ranks: renamed.rankSettings.map((r: any) => ({ id: r.id, name: r.name, iconUrl: r.iconUrl, archived: r.name === "Master" })) });
+  assert.deepEqual((await ok("GET", `/members/${discord}/player-ranks?gameId=${a.id}`)).data.map((r: any) => r.name), ["Beginner"]);
+  assert.equal((await call("POST", `/members/${discord}/player-profile`, { playerId: first.id, position: "ATTACK", inGameRank: "Master" })).status, 400);
+  assert.equal((await ok("GET", `/predict/members/${discord}`)).coins, wallet.coins, "game profiles do not change prediction wallet");
+});

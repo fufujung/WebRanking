@@ -69,7 +69,7 @@ export function HomeTournamentCard({ tournament: t }: { tournament: Tournament }
                     {[
                       t.game,
                       t.entryMode === "SOLO"
-                        ? "ลงเดี่ยว / สุ่มทีม"
+                        ? "Solo Tournament · ลงเดี่ยว"
                         : t.format
                           ? formatLabel[t.format]
                           : "สมัครเป็นทีม",

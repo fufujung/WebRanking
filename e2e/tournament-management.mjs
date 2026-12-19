@@ -75,6 +75,17 @@ try {
   const signature = createHmac("sha256", env.SESSION_SECRET).update(expires).digest("hex");
   await context.addCookies([{ name: "tr_admin", value: `${expires}.${signature}`, url: base }]);
   const page = await context.newPage();
+  await page.goto(base + "/admin/tournaments/new");
+  await page.locator('[name="name"]').fill("Creation confirmation browser cup");
+  await page.locator('[name="startDate"]').fill("2030-01-01T12:00");
+  await page.getByRole("button", { name: "สร้างทัวร์นาเมนต์", exact: true }).click();
+  await page.waitForURL(/\/admin\/tournaments\/[^/?#]+\?created=1$/);
+  await page.getByRole("status").filter({ hasText: "สร้างทัวร์นาเมนต์สำเร็จ" }).waitFor();
+  const topics = page.locator(".admin-topics");
+  assert.equal(await topics.locator(".admin-topic-icon").count(), 0);
+  await topics.locator('[data-topic="settings"]').click();
+  await page.locator('[data-topic-panel="settings"]').waitFor({ state: "visible" });
+  assert.equal(await topics.locator('[aria-pressed="true"]').getAttribute("data-topic"), "settings");
   await page.goto(base + "/admin/tournaments");
   await page.locator(`a[href="/admin/tournaments/${fixture.id}#settings"]`).click();
   const settings = page.locator('[data-topic-panel="settings"]');

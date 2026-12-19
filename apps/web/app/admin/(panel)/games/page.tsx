@@ -20,7 +20,7 @@ export default async function AdminGames() {
         <div className="table-wrap admin-table">
           <table>
             <thead>
-              <tr><th>ชื่อเกม</th><th className="num">ผู้เล่น</th><th className="num">ทีม</th><th className="num hide-sm">ทัวร์</th><th /></tr>
+              <tr><th>ชื่อเกม</th><th className="num">ผู้เล่น</th><th className="num">ทีม</th><th className="num hide-sm">ทัวร์</th><th className="num">แรงค์</th><th>สถานะ</th><th /></tr>
             </thead>
             <tbody>
               {games.map((g) => <GameRow key={g.id} game={g} />)}

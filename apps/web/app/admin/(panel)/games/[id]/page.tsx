@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { apiOrNull } from "@/lib/api";
 import type { Game } from "@/lib/types";
 import { RankEditor } from "@/components/admin/RankEditor";
+import { GameSettingsForm } from "@/components/admin/GameSettingsForm";
 import { requireAdmin } from "@/lib/auth";
 
-export const metadata = { title: "แรงค์ในเกม" };
+export const metadata = { title: "ตั้งค่าเกม" };
 
 export default async function GameRanks({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();
@@ -15,12 +16,19 @@ export default async function GameRanks({ params }: { params: Promise<{ id: stri
     <>
       <div className="page-head">
         <div>
-          <h1>แรงค์ในเกม: {game.name}</h1>
-          <p className="muted" style={{ margin: 0 }}>เรียงจากต่ำไปสูง ผู้เล่นเลือกแรงค์ตอนลงทัวร์เดี่ยว และระบบใช้คละทีมให้แรงค์สูงอยู่กับแรงค์น้อย</p>
+          <h1>{game.name}</h1>
+          <p className="muted" style={{ margin: 0 }}>จัดการข้อมูลเกม ตำแหน่ง และแรงค์สำหรับผู้เล่น</p>
         </div>
         <Link className="btn btn-sm" href="/admin/games">← กลับไปหน้าเกม</Link>
       </div>
-      <RankEditor gameId={game.id} initial={game.ranks ?? []} />
+      <div className="stack">
+        <GameSettingsForm game={game} />
+        <section>
+          <h2>แรงค์ในเกม</h2>
+          <p className="muted small">เรียงจากต่ำไปสูง เก็บถาวรแรงค์ที่เลิกใช้เพื่อรักษาประวัติการสมัคร</p>
+          <RankEditor gameId={game.id} initial={game.rankSettings ?? []} />
+        </section>
+      </div>
     </>
   );
 }

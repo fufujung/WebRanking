@@ -8,10 +8,7 @@ import type {
   ReservePlayer,
   SpecialSeason,
   GameRank,
-  Wallet,
 } from "@/lib/types";
-import { fmtDate } from "@/lib/format";
-import { ConfirmReward } from "@/app/predict/PredictForms";
 import { siteOrigin } from "@/lib/site";
 import { allGames } from "@/lib/games";
 import { Avatar } from "@/components/ui";
@@ -21,6 +18,9 @@ import { TeamPanel } from "./TeamPanel";
 import { GuildPanel } from "./GuildPanel";
 import { memberLogout } from "./actions";
 import { DiscordMark } from "@/components/DiscordMark";
+import { PlayerRegistrationForm } from "@/components/RegistrationForms";
+import { gamePositionText } from "@/lib/solo";
+import { RankBadge } from "@/components/RankBadge";
 
 export const metadata = { title: "โปรไฟล์ของฉัน", robots: { index: false } };
 
@@ -54,7 +54,7 @@ function RankLine({ p }: { p: MyCharacter }) {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; joined?: string }>;
+  searchParams: Promise<{ error?: string; joined?: string; game?: string; add?: string }>;
 }) {
   const sp = await searchParams;
   const me = await getMember();
@@ -68,43 +68,28 @@ export default async function MePage({
   const [
     { data: mine },
     games,
-    origin,
-    { data: reserves },
-    wallet,
     { pending },
   ] = await Promise.all([
     api<{ data: MyCharacter[] }>(`/members/${me.id}`),
     allGames(),
-    siteOrigin(),
-    api<{ data: (ReservePlayer & { player: { gameId: string | null } })[] }>(
-      `/members/${me.id}/reserves`,
-    ),
-    api<Wallet>(`/predict/members/${me.id}`),
     api<{ pending: PendingLink[] }>(`/players/discord/${me.id}`),
   ]);
-  const { data: seasons } = await api<{ data: SpecialSeason[] }>("/special/seasons");
-  // เล่นเก่งปากเก่ง keeps a list per game (UIDs and names differ between games): one form for each game the member plays.
-  const byGame = [
-    ...new Map(mine.map((c) => [c.game?.id ?? "", c.game])).values(),
-  ];
-  const reserveForms = await Promise.all(
-    byGame.map(async (game) => ({
-      game,
-      characters: mine.filter((c) => (c.game?.id ?? "") === (game?.id ?? "")),
-      current:
-        reserves.find((r) => (r.player.gameId ?? "") === (game?.id ?? "")) ??
-        null,
-      ranks: (
-        await api<{ data: GameRank[] }>(
-          `/special/ranks${qs({ gameId: game?.id })}`,
-        )
-      ).data,
-      // Seasons taking substitutes for this game (or for any game).
-      openSeasons: seasons
-        .filter((s) => s.reserveOpen && (!s.gameId || !game || s.gameId === game.id))
-        .map(({ id, name }) => ({ id, name })),
-    })),
-  );
+  const byGame = [...new Map(mine.map((c) => [c.game?.id ?? "unassigned", { id: c.game?.id ?? "unassigned", name: c.game?.name ?? "ยังไม่ระบุเกม" }])).values()];
+  const selection = byGame.find((g) => g.id === sp.game) ?? byGame[0];
+  const selected = games.find((g) => g.id === selection?.id);
+  const characters = mine.filter((c) => (c.game?.id ?? "unassigned") === selection?.id);
+  const activeGames = games.filter((g) => g.active !== false && !mine.some((p) => p.game?.id === g.id));
+  const gameHref = `/me${qs({ game: selection?.id })}`;
+  const [origin, reserves, seasons, rankResponse, registrations] = await Promise.all([
+    characters.length ? siteOrigin() : Promise.resolve(""),
+    characters.length ? api<{ data: (ReservePlayer & { player: { gameId: string | null } })[] }>(`/members/${me.id}/reserves`) : Promise.resolve({ data: [] }),
+    characters.length ? api<{ data: SpecialSeason[] }>("/special/seasons") : Promise.resolve({ data: [] }),
+    characters.length && !selected ? api<{ data: GameRank[] }>(`/members/${me.id}/player-ranks`) : Promise.resolve(null),
+    selection ? api<{ data: { id: string; name: string; status: string; teamName: string | null; placement: number | null; entryMode: string }[] }>(`/members/${me.id}/registrations${qs({ gameId: selection.id })}`) : Promise.resolve({ data: [] }),
+  ]);
+  const ranks = selected?.ranks ?? rankResponse?.data ?? [];
+  const currentReserve = reserves.data.find((r) => (r.player.gameId ?? "unassigned") === selection?.id) ?? null;
+  const openSeasons = selected?.showReserve === false ? [] : seasons.data.filter((s) => s.reserveOpen && (!s.gameId || s.gameId === selected?.id)).map(({ id, name }) => ({ id, name }));
   return (
     <div className="me-page">
       <div className="page-head">
@@ -116,14 +101,6 @@ export default async function MePage({
               {me.testSession ? "บัญชีทดสอบ" : <><DiscordMark /> เข้าสู่ระบบด้วย Discord</>}
             </span>
           </div>
-        </div>
-        <div className="row">
-          <a className="btn" href={mine.length ? "#my-teams" : "#claim-profile"}>
-            {mine.length ? "จัดการทีมของฉัน" : "ผูกโปรไฟล์ผู้เล่น"}
-          </a>
-          <Link className="btn" href="/me/player">
-            ข้อมูลสมัครแข่งขัน
-          </Link>
         </div>
       </div>
       {error && (
@@ -137,69 +114,19 @@ export default async function MePage({
         </div>
       )}
 
-      <section
-        id="rewards"
-        className="card me-coins"
-        style={{ marginBottom: 24 }}
-      >
-        <div className="row between">
-          <h2 style={{ margin: 0 }}> ทายผล · {wallet.coins} เหรียญ</h2>
-          <Link href="/predict" className="btn btn-sm btn-primary">
-            {wallet.dailyClaimed ? "ไปทายผล" : "รับเหรียญวันนี้"}
-          </Link>
-        </div>
-        {wallet.rewards.length === 0 ? (
-          <p className="muted small" style={{ marginBottom: 0 }}>
-            ยังไม่มีรางวัล
-            ติดอันดับคนทายของรายการหรือซีซั่นเพื่อลุ้นโค้ดส่วนลดและอุปกรณ์เกมมิ่ง
-          </p>
-        ) : (
-          <ul className="reward-list">
-            {wallet.rewards.map((r) => (
-              <li key={r.id}>
-                <div>
-                  <strong> {r.title}</strong>
-                  {r.place ? (
-                    <span className="muted small"> · อันดับ {r.place}</span>
-                  ) : null}
-                  <span className="muted small"> · {fmtDate(r.createdAt)}</span>
-                  {r.note && <div className="muted small">{r.note}</div>}
-                </div>
-                {r.code ? (
-                  <code
-                    className="reward-code"
-                    title={r.codeLabel ?? undefined}
-                  >
-                    {r.code}
-                  </code>
-                ) : r.status === "RECEIVED" ? (
-                  <span className="badge">ได้รับแล้ว</span>
-                ) : (
-                  <span className="row" style={{ gap: 8 }}>
-                    <span className="badge">
-                      {r.status === "SENT"
-                        ? "ส่งแล้ว"
-                        : "รอผู้จัดส่ง (ติดต่อทาง Discord DM)"}
-                    </span>
-                    {r.status === "SENT" && <ConfirmReward id={r.id} />}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {wallet.rewards.some((r) => r.code) && (
-          <p className="muted small" style={{ marginBottom: 0 }}>
-            นำโค้ดไปใช้ที่ร้าน Overtimeboosboos ได้เลย โค้ดใช้ได้ครั้งเดียว
-            อย่าส่งให้คนอื่น
-          </p>
-        )}
+      <section className="me-games" aria-label="เกมของฉัน">
+        <h2 style={{ margin: 0 }}>เกมของฉัน</h2>
+        {byGame.length > 0 ? <nav className="me-game-nav" aria-label="เลือกเกม">
+          {byGame.map((g) => { const info = games.find((game) => game.id === g.id); return <Link key={g.id} href={`/me${qs({ game: g.id })}`} className="me-game-option" aria-current={selection?.id === g.id ? "page" : undefined}>
+            {info?.logoUrl && <img alt="" src={info.logoUrl} />}{g.name}
+          </Link>; })}
+          {activeGames.length > 0 && <Link className="me-game-option me-game-add" href={`/me${qs({ game: selection?.id, add: 1 })}#add-game`}>+ เพิ่มตัวละคร / เกม</Link>}
+        </nav> : <p className="muted">ยังไม่มีตัวละครในเกม หากต้องการสมัครแข่งขันหรือจัดการทีม สามารถเพิ่มตัวละครได้ภายหลัง</p>}
       </section>
 
-      {mine.length > 0 && (
+      {characters.length > 0 && (
         <section id="my-teams" className="stack" style={{ marginBottom: 24 }}>
-          <h2 style={{ margin: 0 }}>โปรไฟล์ของคุณ ({mine.length})</h2>
-          {mine.map((p) => (
+          {characters.map((p) => (
             <div key={p.id} className="card me-player">
               <div className="row between" style={{ marginBottom: 12 }}>
                 <Link href={`/players/${p.id}`} className="entity">
@@ -220,9 +147,19 @@ export default async function MePage({
                 </Link>
               </div>
               <RankLine p={p} />
-              <h3 className="me-sub">ทีม</h3>
-              <TeamPanel me={p} inviteBase={origin} />
-              <details className="me-disclosure" open={p.guildInvites.length > 0 && !p.guild ? true : undefined}>
+              <div className="me-competition-summary">
+                <div><span className="muted small">แรงค์ในเกม</span><strong>{p.inGameRank ? <RankBadge rank={p.inGameRank} ranks={ranks} /> : "ยังไม่ระบุ"}</strong>{p.inGameRank && !ranks.some((r) => r.name === p.inGameRank) && <span className="muted small">กรุณาเลือกแรงค์ใหม่ก่อนสมัครเดี่ยว</span>}</div>
+                {selected?.positions?.length !== 0 && <div><span className="muted small">ตำแหน่ง</span><strong>{gamePositionText(p.role, selected?.positions) ?? "ยังไม่ระบุ"}</strong></div>}
+              </div>
+              <details className="me-disclosure">
+                <summary>ข้อมูลสมัครแข่งขัน</summary>
+                <div className="me-disclosure-content"><PlayerRegistrationForm player={p} ranks={ranks} positions={selected?.positions} gameId={p.game?.id} next={gameHref} embedded /></div>
+              </details>
+              {(selected?.showTeams !== false || p.team) && <details className="me-disclosure">
+                <summary>ทีม{p.team ? ` · ${p.team.name}` : ""}</summary>
+                <div className="me-disclosure-content"><TeamPanel me={p} inviteBase={origin} /></div>
+              </details>}
+              {(selected?.showGuilds !== false || p.guild || p.guildInvites.length > 0) && <details className="me-disclosure" open={p.guildInvites.length > 0 && !p.guild ? true : undefined}>
                 <summary>
                 <span>กิลด์</span>
                 {p.guildInvites.length > 0 && !p.guild ? (
@@ -232,7 +169,7 @@ export default async function MePage({
                 ) : null}
                 </summary>
                 <div className="me-disclosure-content"><GuildPanel me={p} /></div>
-              </details>
+              </details>}
               <details className="me-disclosure">
                 <summary>แก้ไขโปรไฟล์</summary>
                 <div className="me-disclosure-content"><EditMyPlayer player={{ ...p, team: null }} /></div>
@@ -241,27 +178,24 @@ export default async function MePage({
           ))}
         </section>
       )}
-      {mine.length > 0 ? (
-        reserveForms.map((f, n) => (
+      {characters.length > 0 && (currentReserve || (selected?.showReserve !== false && openSeasons.length > 0)) && (
           <ReserveForm
-            key={f.game?.id ?? "none"}
-            anchor={n === 0}
-            game={games.length > 1 ? f.game : null}
-            characters={f.characters}
-            current={f.current}
-            ranks={f.ranks}
-            openSeasons={f.openSeasons}
+            key={selection.id}
+            anchor
+            game={selected ?? null}
+            characters={characters}
+            current={currentReserve}
+            ranks={ranks}
+            positions={selected?.positions}
+            openSeasons={openSeasons}
           />
-        ))
-      ) : (
-        <section id="reserve" className="card mt">
-          <h2 style={{ marginTop: 0 }}> ลงชื่อตัวสำรอง เล่นเก่งปากเก่ง</h2>
-          <p className="muted" style={{ margin: 0 }}>
-            ผูกตัวละครของคุณด้านล่างก่อน (ใส่ชื่อในเกมและ UID)
-            แล้วฟอร์มลงชื่อตัวสำรองจะขึ้นตรงนี้
-          </p>
-        </section>
       )}
+      {selection && <section className="card stack" style={{ marginBottom: 24 }}>
+        <div className="row between"><h2 style={{ margin: 0 }}>การแข่งขันของฉัน</h2>{selection.id !== "unassigned" && <Link className="btn" href={`/tournaments${qs({ game: selection.id })}`}>ดูรายการแข่งขันของเกมนี้</Link>}</div>
+        {registrations.data.length === 0 ? <p className="muted small" style={{ margin: 0 }}>ยังไม่มีรายการแข่งขันที่ลงทะเบียน</p> : <div className="stack">
+          {registrations.data.map((t) => <div className="row between" key={t.id}><div><Link href={`/tournaments/${t.id}`}><strong>{t.name}</strong></Link><div className="muted small">{t.teamName ? `ทีม ${t.teamName}` : t.entryMode === "SOLO" ? "ลงทะเบียนเดี่ยวแล้ว" : "ลงทะเบียนแล้ว"}</div></div><span className="muted small">{t.placement ? `อันดับ ${t.placement}` : t.status === "COMPLETED" ? "จบการแข่งขัน" : t.status === "ONGOING" ? "กำลังแข่งขัน" : "รอการแข่งขัน"}</span></div>)}
+        </div>}
+      </section>}
       {pending.length > 0 && (
         <div className="notice mt" data-pending-links>
           ⏳ รอผู้จัดอนุมัติการผูกตัวละคร:{" "}
@@ -274,15 +208,15 @@ export default async function MePage({
           · อนุมัติแล้วตัวละครจะขึ้นในหน้านี้เอง
         </div>
       )}
-      {mine.length === 0 ? <ClaimForm first games={games} /> : <details className="card me-add-profile">
-        <summary>ผูกตัวละครอื่นเพิ่ม</summary>
-        <ClaimForm first={false} games={games} />
+      {activeGames.length > 0 && <details id="add-game" className="card me-add-profile" open={sp.add === "1" ? true : undefined}>
+        <summary>ผูกตัวละครเพิ่ม</summary>
+        <ClaimForm first={mine.length === 0} games={activeGames} />
       </details>}
-      <p className="muted small mt">
+      {mine.length > 0 && <p className="muted small mt">
         ชื่อในเกม ทีม และสถิติ อัปเดตจากผลการแข่งและบอท Discord อัตโนมัติ
         ถ้าข้อมูลผิด แจ้งผู้จัดได้เลย
-      </p>
-      <div className="me-logout"><form action={memberLogout}><button className="btn" type="submit">ออกจากระบบ</button></form></div>
+      </p>}
+      <form action={memberLogout} className="me-logout"><button className="btn" type="submit">ออกจากระบบ</button></form>
     </div>
   );
 }

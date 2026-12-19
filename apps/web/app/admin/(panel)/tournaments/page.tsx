@@ -24,7 +24,7 @@ export default async function AdminTournaments({ searchParams }: { searchParams:
   const q = (sp.q ?? "").trim().toLowerCase();
   const rows = all.filter((t) => (!status || t.status === status) && (!q || t.name.toLowerCase().includes(q) || t.game?.toLowerCase().includes(q)));
   return (
-    <>
+    <div className="tournament-admin-list">
       <LiveRefresh />
       <ListHead title="ทัวร์นาเมนต์" sub={`${all.length} รายการ · จัดสาย เปิดรับสมัคร และบันทึกผลจากที่นี่`} action={{ href: "/admin/tournaments/new", label: "+ สร้างทัวร์นาเมนต์" }} />
       {sp.deleted && <div className="success" style={{ marginBottom: 16 }}>ย้ายไปถังขยะแล้ว กู้คืนได้ภายใน 30 วันที่ <Link href="/admin/trash">ถังขยะ</Link></div>}
@@ -39,13 +39,17 @@ export default async function AdminTournaments({ searchParams }: { searchParams:
         />
         <ListSearch q={sp.q} placeholder="ค้นหาชื่อรายการหรือเกม" keep={{ status }} />
       </div>
+      <div className="tournament-results-meta">
+        <span>แสดง {rows.length} จาก {all.length} รายการ</span>
+        {(q || status) && <Link href="/admin/tournaments">ล้างตัวกรองทั้งหมด</Link>}
+      </div>
       {rows.length === 0 ? (
         <Empty>{all.length === 0 ? "ยังไม่มีทัวร์นาเมนต์ กด + สร้างทัวร์นาเมนต์ เพื่อเริ่ม" : "ไม่พบรายการ"}</Empty>
       ) : (
         <div className="table-wrap admin-table">
           <table>
             <thead>
-              <tr><th>รายการ</th><th>สถานะ</th><th className="hide-sm">รูปแบบ</th><th className="num">ทีม</th><th className="num hide-sm">แมตช์</th><th className="hide-sm">เริ่ม</th><th /></tr>
+              <tr><th scope="col">รายการ</th><th scope="col">สถานะ</th><th scope="col" className="hide-sm">รูปแบบ</th><th scope="col" className="num">ทีม</th><th scope="col" className="num hide-sm">แมตช์</th><th scope="col" className="hide-sm">เริ่ม</th><th scope="col" className="right">จัดการ</th></tr>
             </thead>
             <tbody>
               {rows.map((t) => (
@@ -69,8 +73,8 @@ export default async function AdminTournaments({ searchParams }: { searchParams:
                   <td className="hide-sm muted nowrap">{fmtDate(t.startDate)}</td>
                   <td className="right">
                     <span className="row-actions">
-                      <Link className="btn btn-sm btn-primary" href={`/admin/matches/new?tournamentId=${t.id}`}>บันทึกผล</Link>
-                      <Link className="btn btn-sm" href={`/admin/tournaments/${t.id}`}>จัดการ</Link>
+                      <Link className="btn btn-sm btn-primary" href={`/admin/tournaments/${t.id}`}>จัดการ</Link>
+                      <Link className="btn btn-sm" href={`/admin/matches/new?tournamentId=${t.id}`}>บันทึกผล</Link>
                       <Link className="btn btn-sm" href={`/admin/tournaments/${t.id}#settings`}>แก้ไขรายละเอียด</Link>
                       <DeleteButton kind="tournaments" id={t.id} label={`ทัวร์นาเมนต์ ${t.name} พร้อมแมตช์ทั้งหมดในรายการ`} />
                     </span>
@@ -81,6 +85,6 @@ export default async function AdminTournaments({ searchParams }: { searchParams:
           </table>
         </div>
       )}
-    </>
+    </div>
   );
 }

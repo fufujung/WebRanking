@@ -8,14 +8,14 @@ import type {
   PredictTournament,
   Wallet,
 } from "@/lib/types";
-import { fmtThaiTime } from "@/lib/format";
+import { fmtDate, fmtThaiTime } from "@/lib/format";
 import { getMember } from "@/lib/member";
 import { discordEnabled } from "@/lib/discord";
 import { siteSettings } from "@/lib/settings";
 import { DiscordJoin } from "@/components/DiscordJoin";
 import { Avatar, Empty } from "@/components/ui";
 import { PredictTournamentPicker } from "./PredictTournamentPicker";
-import { DailyButton, PickForm } from "./PredictForms";
+import { ConfirmReward, DailyButton, PickForm } from "./PredictForms";
 import { isAdmin } from "@/lib/auth";
 import { LockAll, MarketLock } from "@/components/predict/PredictAdminButtons";
 
@@ -511,12 +511,67 @@ export default async function PredictPage({
             </li>
           </ul>
           {member && (
-            <Link href="/me#rewards" className="btn btn-sm">
+            <Link href="#rewards" className="btn btn-sm">
               ดูรางวัลของฉัน
             </Link>
           )}
         </div>
       </section>
+      {wallet && (
+        <section
+          id="rewards"
+          className="card mt predict-rewards"
+          style={{ marginBottom: 24 }}
+        >
+          <h2>รางวัลของฉัน</h2>
+          {wallet.rewards.length === 0 ? (
+            <p className="muted small" style={{ marginBottom: 0 }}>
+              ยังไม่มีรางวัล
+              ติดอันดับคนทายของรายการหรือซีซั่นเพื่อลุ้นโค้ดส่วนลดและอุปกรณ์เกมมิ่ง
+            </p>
+          ) : (
+            <ul className="reward-list">
+              {wallet.rewards.map((r) => (
+                <li key={r.id}>
+                  <div>
+                    <strong> {r.title}</strong>
+                    {r.place ? (
+                      <span className="muted small"> · อันดับ {r.place}</span>
+                    ) : null}
+                    <span className="muted small"> · {fmtDate(r.createdAt)}</span>
+                    {r.note && <div className="muted small">{r.note}</div>}
+                  </div>
+                  {r.code ? (
+                    <code
+                      className="reward-code"
+                      title={r.codeLabel ?? undefined}
+                    >
+                      {r.code}
+                    </code>
+                  ) : r.status === "RECEIVED" ? (
+                    <span className="badge">ได้รับแล้ว</span>
+                  ) : (
+                    <span className="row" style={{ gap: 8 }}>
+                      <span className="badge">
+                        {r.status === "SENT"
+                          ? "ส่งแล้ว"
+                          : "รอผู้จัดส่ง (ติดต่อทาง Discord DM)"}
+                      </span>
+                      {r.status === "SENT" && <ConfirmReward id={r.id} />}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {wallet.rewards.some((r) => r.code) && (
+            <p className="muted small" style={{ marginBottom: 0 }}>
+              นำโค้ดไปใช้ที่ร้าน Overtimeboosboos ได้เลย โค้ดใช้ได้ครั้งเดียว
+              อย่าส่งให้คนอื่น
+            </p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

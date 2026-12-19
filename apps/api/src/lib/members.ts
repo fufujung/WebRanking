@@ -4,6 +4,7 @@ import { prisma } from "./db.js";
 import { fail, notFound } from "./errors.js";
 import { findByUid } from "./players.js";
 import { teamSummary } from "./selects.js";
+import { configFor } from "./games.js";
 
 /** A Discord user id (a "snowflake"): digits only. */
 export const discordId = z.string().regex(/^\d{5,25}$/, "Invalid Discord id");
@@ -39,7 +40,9 @@ export async function playersOfDiscord(id: string) {
 export async function claimByUid(id: string, input: z.input<typeof claimInput>, opts: { trusted?: boolean } = {}) {
   const parsed = claimInput.parse(input);
   return prisma.$transaction(async (tx) => {
-    const owner = await findByUid(tx, parsed.uid, parsed.server);
+    const owner = await findByUid(tx, parsed.uid, parsed.server, undefined, parsed.gameId);
+    const chosenGame = parsed.gameId ? await gameFor(tx, parsed.gameId) : owner?.gameId ?? await gameFor(tx, null);
+    if (chosenGame && owner?.discordId !== id && !(await configFor(chosenGame, tx)).active && !opts.trusted) throw fail(409, "Game inactive", "เกมนี้ปิดรับการผูกตัวละครใหม่");
     if (owner) {
       if (owner.discordId && owner.discordId !== id) {
         throw fail(409, "This player is linked to another Discord account", `UID ${parsed.uid} ผูกกับบัญชี Discord อื่นอยู่แล้ว ถ้าเป็นของคุณจริงให้ติดต่อผู้จัด`);
@@ -56,7 +59,7 @@ export async function claimByUid(id: string, input: z.input<typeof claimInput>, 
       }
       const player = await tx.player.update({
         where: { id: owner.id },
-        data: { discordId: id, ...(owner.gameId ? {} : { gameId: await gameFor(tx, parsed.gameId) }) },
+        data: { discordId: id, ...(owner.gameId ? {} : { gameId: chosenGame }) },
         include: { team: teamSummary },
       });
       await tx.playerLinkRequest.deleteMany({ where: { playerId: owner.id } });
@@ -64,7 +67,7 @@ export async function claimByUid(id: string, input: z.input<typeof claimInput>, 
     }
     if (!parsed.name) throw fail(400, "No player has this UID yet; send a name to create one", `ยังไม่มีผู้เล่น UID ${parsed.uid} ในระบบ ใส่ชื่อในเกมเพื่อสร้างโปรไฟล์ใหม่`, { needsName: true });
     const player = await tx.player.create({
-      data: { name: parsed.name, uid: parsed.uid, server: parsed.server, discordId: id, gameId: await gameFor(tx, parsed.gameId) },
+      data: { name: parsed.name, uid: parsed.uid, server: parsed.server, discordId: id, gameId: chosenGame },
       include: { team: teamSummary },
     });
     return { player, created: true, pending: false };

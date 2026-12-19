@@ -12,6 +12,7 @@ import { syncPredictions } from "../lib/predict.js";
 import { checkReserve, joinReserve, leaveReserve, myReserve, myReserves } from "../lib/special.js";
 import { acceptInvite, cancelInvite, createGuild, declineInvite, editGuild, inviteToGuild, kickFromGuild, leaveGuild, passLeader } from "../lib/guilds.js";
 import { createTeam, inviteInfo, joinTeam, kickMember, leaveTeam, makeCaptain, memberView, resetInvite } from "../lib/teamSelf.js";
+import { prisma } from "../lib/db.js";
 
 /**
  * A logged-in player's own page and team, on behalf of their Discord account.
@@ -27,6 +28,19 @@ members.get("/invites/:code", async (req, res) => {
 });
 members.get("/:discordId", async (req, res) => {
   res.json({ data: await memberView(who(req.params.discordId)) });
+});
+members.get("/:discordId/registrations", async (req, res) => {
+  const id = who(req.params.discordId);
+  const { gameId } = z.object({ gameId: z.string().min(1).max(40).optional() }).parse(req.query);
+  const tournament = gameId ? { gameId: gameId === "unassigned" ? null : gameId } : {};
+  const select = { id: true, name: true, status: true, startDate: true, gameId: true, entryMode: true } as const;
+  const [signups, entries] = await Promise.all([
+    prisma.soloSignup.findMany({ where: { tournament, OR: [{ discordId: id }, { player: { discordId: id } }] }, select: { tournament: { select } } }),
+    prisma.tournamentEntry.findMany({ where: { tournament, OR: [{ captainDiscordId: id }, { roster: { some: { OR: [{ discordId: id }, { player: { discordId: id } }] } } }] }, select: { tournament: { select }, team: { select: { name: true } }, placement: true } }),
+  ]);
+  const data = new Map(signups.map(({ tournament: t }) => [t.id, { ...t, teamName: null as string | null, placement: null as number | null }]));
+  for (const entry of entries) data.set(entry.tournament.id, { ...entry.tournament, teamName: entry.team.name, placement: entry.placement });
+  res.json({ data: [...data.values()].sort((a, b) => b.startDate.getTime() - a.startDate.getTime()) });
 });
 members.post("/:discordId/teams", async (req, res) => {
   res.status(201).json(await createTeam(who(req.params.discordId), req.body));

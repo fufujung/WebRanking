@@ -2,20 +2,16 @@
 
 import { useState, useTransition } from "react";
 import { saveGameRanks } from "@/app/admin/actions";
-import type { GameRank } from "@/lib/types";
+import type { ConfiguredRank, GameRank } from "@/lib/types";
 import { ImageDrop } from "../ImageDrop";
 
-/** Kuroko's season ranks, lowest first: the same defaults the API uses until a game has its own. */
-const DEFAULT = ["แม่ทัพไร้มงกุฎ", "ซูเปอร์สตาร์ ม.ปลาย", "รุ่นแห่งปาฏิหาริย์", "เจ้าแห่ง ZONE"];
-
 /** Edits a game's ranks, lowest first: name, icon, order. */
-export function RankEditor({ gameId, initial }: { gameId: string; initial: GameRank[] }) {
-  const [rows, setRows] = useState<(GameRank & { key: number })[]>(
-    (initial.length ? initial : DEFAULT.map((name) => ({ name, iconUrl: null }))).map((r, key) => ({ ...r, key })),
-  );
+type Row = GameRank & { key: number; id?: string; archived?: boolean };
+export function RankEditor({ gameId, initial }: { gameId: string; initial: ConfiguredRank[] }) {
+  const [rows, setRows] = useState<Row[]>(initial.map((r, key) => ({ ...r, key })));
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>({});
   const [pending, start] = useTransition();
-  const set = (i: number, patch: Partial<GameRank>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const set = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const move = (i: number, by: number) =>
     setRows((rs) => {
       const a = [...rs];
@@ -29,19 +25,23 @@ export function RankEditor({ gameId, initial }: { gameId: string; initial: GameR
       className="card form rank-editor"
       onSubmit={(e) => {
         e.preventDefault();
-        start(async () => setMsg((await saveGameRanks(gameId, rows.filter((r) => r.name.trim()).map(({ name, iconUrl }) => ({ name: name.trim(), iconUrl })))) ?? {}));
+        start(async () => {
+          const result = await saveGameRanks(gameId, rows.map(({ id, name, iconUrl, archived }) => ({ id, name: name.trim(), iconUrl, archived })));
+          setMsg(result ?? {});
+          if (result?.ranks) setRows(result.ranks.map((r, key) => ({ ...r, key })));
+        });
       }}
     >
-      {!initial.length && <div className="notice small">ยังไม่ได้ตั้งแรงค์ของเกมนี้ ตอนนี้ใช้รายการเริ่มต้น แก้ชื่อ ใส่รูป แล้วกดบันทึกได้เลย</div>}
+      {!rows.length && <p className="muted">ยังไม่ได้ตั้งแรงค์ของเกมนี้ เพิ่มแรงค์จากต่ำไปสูงก่อนเปิดรับสมัครเดี่ยว</p>}
       {rows.map((r, i) => (
         <div key={r.key} className="rank-editor-row">
-          <strong className="muted">{i + 1}</strong>
+          <strong className="muted">{i + 1}{r.archived && <span className="small"> · ปิดใช้</span>}</strong>
           <input value={r.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={30} required aria-label={`ชื่อแรงค์ที่ ${i + 1}`} placeholder="ชื่อแรงค์" />
           <ImageDrop name={`icon-${r.key}`} value={r.iconUrl} onChange={(v) => set(i, { iconUrl: v })} compact label="ลากรูปไอคอนมาวาง หรือคลิกเลือกไฟล์" />
           <span className="row-actions">
             <button type="button" className="btn btn-sm" onClick={() => move(i, -1)} disabled={i === 0} aria-label="เลื่อนขึ้น">↑</button>
             <button type="button" className="btn btn-sm" onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label="เลื่อนลง">↓</button>
-            <button type="button" className="btn btn-sm btn-danger" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} disabled={rows.length === 1}>ลบ</button>
+            <button type="button" className="btn btn-sm" onClick={() => r.id ? set(i, { archived: !r.archived }) : setRows((rs) => rs.filter((_, j) => j !== i))}>{r.id ? r.archived ? "เปิดใช้" : "เก็บถาวร" : "ลบ"}</button>
           </span>
         </div>
       ))}

@@ -10,7 +10,11 @@ export function DailyButton({ amount, claimed }: { amount: number; claimed: bool
   const [pending, start] = useTransition();
   return (
     <div className="predict-daily">
-      <button type="button" className="btn btn-primary" disabled={pending || claimed || Boolean(state?.ok)} onClick={() => start(async () => setState(await claimDaily()))}>
+      <button type="button" className="btn btn-primary" disabled={pending || claimed || Boolean(state?.ok)} onClick={() => start(async () => {
+        const result = await claimDaily();
+        setState(result);
+        if (result?.ok) window.dispatchEvent(new Event("notifications-changed"));
+      })}>
         {claimed || state?.ok ? "รับเหรียญวันนี้แล้ว" : pending ? "กำลังรับ…" : `รับ ${amount} เหรียญวันนี้`}
       </button>
       {state?.ok && <span className="success small">{state.ok}</span>}

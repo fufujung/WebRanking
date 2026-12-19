@@ -132,7 +132,7 @@ export async function saveTournament(id: string | null, _: FormState, form: Form
   });
   if (result) return result;
   revalidatePath("/", "layout");
-  redirect(id ? `/admin/tournaments/${savedId}?saved=1#settings` : `/admin/tournaments/${savedId}`);
+  redirect(id ? `/admin/tournaments/${savedId}?saved=1#settings` : `/admin/tournaments/${savedId}?created=1`);
 }
 
 /** Bracket settings from the tournament form. Fields locked by a running bracket are not sent. */
@@ -350,7 +350,7 @@ export async function removeSoloSignup(tournamentId: string, playerId: string): 
 export async function addGame(_: FormState, form: FormData): Promise<FormState> {
   const name = text(form, "name");
   const result = await run(async () => {
-    await api("/games", { method: "POST", json: { name } });
+    await api("/games", { method: "POST", json: { name, positions: [] } });
   });
   if (result) return result;
   revalidatePath("/", "layout");
@@ -367,13 +367,21 @@ export async function renameGame(id: string, _: FormState, form: FormData): Prom
 }
 
 /** Replaces a game's in-game ranks (lowest first), each with an optional icon. */
-export async function saveGameRanks(id: string, ranks: { name: string; iconUrl: string | null }[]): Promise<FormState> {
+export async function saveGameRanks(id: string, ranks: { id?: string; name: string; iconUrl: string | null; archived?: boolean }[]): Promise<(NonNullable<FormState> & { ranks?: import("@/lib/types").ConfiguredRank[] }) | undefined> {
+  let saved: import("@/lib/types").ConfiguredRank[] | undefined;
   const result = await run(async () => {
-    await api(`/games/${encodeURIComponent(id)}`, { method: "PATCH", json: { ranks } });
+    saved = (await api<{ rankSettings: import("@/lib/types").ConfiguredRank[] }>(`/games/${encodeURIComponent(id)}`, { method: "PATCH", json: { ranks } })).rankSettings;
   });
   if (result) return result;
   revalidatePath("/", "layout");
-  return { ok: "บันทึกแรงค์แล้ว" };
+  return { ok: "บันทึกแรงค์แล้ว", ranks: saved };
+}
+
+export async function saveGameSettings(id: string, settings: { name: string; logoUrl: string | null; active: boolean; showTeams: boolean; showGuilds: boolean; showReserve: boolean; allowSolo: boolean; positions: { id: string; label: string; flexible: boolean }[] }): Promise<FormState> {
+  const result = await run(async () => { await api(`/games/${encodeURIComponent(id)}`, { method: "PATCH", json: settings }); });
+  if (result) return result;
+  revalidatePath("/", "layout");
+  return { ok: "บันทึกการตั้งค่าเกมสำเร็จ" };
 }
 
 export async function deleteGame(id: string): Promise<FormState> {
