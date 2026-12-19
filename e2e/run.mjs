@@ -1009,8 +1009,8 @@ step("logged out");
 
 console.log("— Players log in with Discord");
 await page.goto(base + "/notifications");
-const notificationLogin = new URL(page.url());
-if (notificationLogin.pathname !== "/login" || notificationLogin.searchParams.get("next") !== "/notifications") throw new Error("notifications did not require member login");
+// Next.js may deliver a redirect in a streamed response after navigation commits.
+await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === "/notifications");
 await page.goto(base + "/me");
 if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   step("Discord login is not configured on this website: skipped");
