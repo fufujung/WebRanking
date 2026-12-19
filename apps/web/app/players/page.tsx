@@ -3,7 +3,8 @@ import { api, qs } from "@/lib/api";
 import type { Page, Player, Team } from "@/lib/types";
 import { Empty, Pager, PlayerLink, TeamLink, pageOffset } from "@/components/ui";
 import { TeamFilter } from "@/components/TeamFilter";
-import { positionText } from "@/lib/solo";
+import { gamePositionText } from "@/lib/solo";
+import { allGames } from "@/lib/games";
 
 export const metadata = { title: "ผู้เล่น" };
 const LIMIT = 50;
@@ -11,9 +12,10 @@ const LIMIT = 50;
 export default async function PlayersPage({ searchParams }: { searchParams: Promise<{ q?: string; teamId?: string; page?: string }> }) {
   const sp = await searchParams;
   const offset = pageOffset(sp.page, LIMIT);
-  const [page, teams] = await Promise.all([
+  const [page, teams, games] = await Promise.all([
     api<Page<Player>>(`/players${qs({ search: sp.q, teamId: sp.teamId, limit: LIMIT, offset })}`),
     api<Page<Team>>("/teams?limit=200"),
+    allGames(),
   ]);
   return (
     <div className="public-page-flow">
@@ -38,7 +40,7 @@ export default async function PlayersPage({ searchParams }: { searchParams: Prom
                 <tr key={p.id}>
                   <td><PlayerLink player={p} /></td>
                   <td>{p.team ? <TeamLink team={p.team} /> : <span className="muted">ไม่มีสังกัด</span>}</td>
-                  <td className="muted">{positionText(p.role) ?? "-"}</td>
+                  <td className="muted">{gamePositionText(p.role, games.find((g) => g.id === p.gameId)?.positions) ?? "-"}</td>
                   <td className="muted">{p.country ?? "-"}</td>
                 </tr>
               ))}

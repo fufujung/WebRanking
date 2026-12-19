@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { GameRank, SoloPosition } from "@/lib/types";
-import { POSITIONS, positionLabel, positionText } from "@/lib/solo";
+import type { GamePosition, GameRank, SoloPosition } from "@/lib/types";
+import { defaultPositions, gamePositionText } from "@/lib/solo";
 
 export interface DrawPerson {
   id: string;
@@ -32,7 +32,7 @@ function shuffle<T>(xs: T[]) {
  * and how many sides, then presses สุ่ม. One person can be redrawn (🔁) without touching the others.
  * Players who play All Around count for any position, as in the Discord /pool draw.
  */
-export function ReserveDraw({ people, ranks }: { people: DrawPerson[]; ranks: GameRank[] }) {
+export function ReserveDraw({ people, ranks, positions = defaultPositions }: { people: DrawPerson[]; ranks: GameRank[]; positions?: GamePosition[] }) {
   const [chosenRanks, setChosenRanks] = useState<string[]>([]);
   const [position, setPosition] = useState<SoloPosition | "">("");
   const [count, setCount] = useState(3);
@@ -44,7 +44,7 @@ export function ReserveDraw({ people, ranks }: { people: DrawPerson[]; ranks: Ga
 
   const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const fits = (p: DrawPerson) =>
-    (!chosenRanks.length || (p.rank !== null && chosenRanks.includes(p.rank))) && (!position || p.position === position || p.position === "ALL");
+    (!chosenRanks.length || (p.rank !== null && chosenRanks.includes(p.rank))) && (!position || p.position === position || positions.some((r) => r.id === p.position && r.flexible));
   const pool = people.filter(fits);
   const total = count * sides;
 
@@ -73,7 +73,7 @@ export function ReserveDraw({ people, ranks }: { people: DrawPerson[]; ranks: Ga
 
   const sideName = (s: number) => (sides === 1 ? "รายชื่อที่สุ่มได้" : `ฝั่ง ${String.fromCharCode(65 + s)}`);
   const text = picked
-    .map((ids, s) => [`${sideName(s)}`, ...ids.map((id, n) => { const p = byId.get(id)!; return `${n + 1}. ${p.name} (UID ${p.uid ?? "-"}) ${p.rank ?? ""} ${positionText(p.position) ?? ""}`.trim(); })].join("\n"))
+    .map((ids, s) => [`${sideName(s)}`, ...ids.map((id, n) => { const p = byId.get(id)!; return `${n + 1}. ${p.name} (UID ${p.uid ?? "-"}) ${p.rank ?? ""} ${gamePositionText(p.position, positions) ?? ""}`.trim(); })].join("\n"))
     .join("\n\n");
 
   return (
@@ -97,7 +97,7 @@ export function ReserveDraw({ people, ranks }: { people: DrawPerson[]; ranks: Ga
           ตำแหน่ง
           <select name="drawPosition" value={position} onChange={(e) => setPosition(e.target.value as SoloPosition | "")}>
             <option value="">ทุกตำแหน่ง</option>
-            {POSITIONS.filter((p) => p !== "ALL").map((p) => <option key={p} value={p}>{positionLabel[p]}</option>)}
+            {positions.filter((p) => !p.flexible).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
         </label>
         <label>
@@ -113,7 +113,7 @@ export function ReserveDraw({ people, ranks }: { people: DrawPerson[]; ranks: Ga
         </label>
         <button type="button" className="btn btn-primary" onClick={draw}>🎲 สุ่ม</button>
       </div>
-      <span className="muted small">ตรงเงื่อนไข {pool.length} คน · คนที่เล่นได้ทุกตำแหน่ง (All Around) นับทุกตำแหน่ง</span>
+      <span className="muted small">ตรงเงื่อนไข {pool.length} คน{positions.some((p) => p.flexible) ? " · คนที่เล่นได้ทุกตำแหน่งนับทุกตำแหน่ง" : ""}</span>
       {note && <div className={picked.length ? "success small" : "error small"}>{note}</div>}
       {picked.length > 0 && (
         <>
@@ -127,7 +127,7 @@ export function ReserveDraw({ people, ranks }: { people: DrawPerson[]; ranks: Ga
                     return (
                       <li key={id} data-draw-pick={id}>
                         <span>
-                          <strong>{p.name}</strong> <span className="muted small">UID {p.uid ?? "-"} · {p.rank ?? "-"} · {positionText(p.position) ?? "-"}</span>
+                  <strong>{p.name}</strong> <span className="muted small">UID {p.uid ?? "-"} · {p.rank ?? "-"} · {gamePositionText(p.position, positions) ?? "-"}</span>
                         </span>
                         <button type="button" className="btn btn-sm" title="สุ่มคนอื่นแทนคนนี้" onClick={() => redraw(s, id)}>🔁 สุ่มแทน</button>
                       </li>

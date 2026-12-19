@@ -37,10 +37,11 @@ if (process.argv[2] === "--fixture-api") {
   await prisma.match.create({ data: { tournamentId: normal.id, teamAId: teamA.id, teamBId: teamB.id, scoreA: 1, scoreB: 0 } });
   await prisma.match.create({ data: { tournamentId: other.id, teamAId: teamA.id, teamBId: teamB.id, scoreA: 2, scoreB: 0 } });
   for (let i = 0; i < 3; i++) await prisma.match.create({ data: { tournamentId: other.id, teamAId: teamA.id, teamBId: teamB.id, scoreA: 3, scoreB: 0 } });
+  const extras = await Promise.all([0, 1].map((i) => prisma.player.create({ data: { name: `Solo Fixture ${i}`, uid: `88101${i}`, discordId: `88000000000000001${i}`, gameId: game.id } })));
   const key = (await createApiKey("isolated browser", "admin")).key;
   const server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
-  fs.writeFileSync(path.join(process.argv[3], "fixture.json"), JSON.stringify({ api: `http://127.0.0.1:${server.address().port}`, key, game, otherGame, captain, mate, normal, special, solo, other }));
+  fs.writeFileSync(path.join(process.argv[3], "fixture.json"), JSON.stringify({ api: `http://127.0.0.1:${server.address().port}`, key, game, otherGame, captain, mate, normal, special, solo, other, soloPlayers: [captain, mate, ...extras] }));
 } else {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tr-registration-browser-"));
   const out = path.join(root, "e2e/screenshots");
@@ -60,9 +61,12 @@ if (process.argv[2] === "--fixture-api") {
     return p;
   };
   try {
-    child(["--import", "tsx", self, "--fixture-api", tmp], env);
+    const fixtureProcess = child(["--import", "tsx", self, "--fixture-api", tmp], env);
     const fixtureFile = path.join(tmp, "fixture.json");
-    for (let i = 0; i < 100 && !fs.existsSync(fixtureFile); i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 600 && !fs.existsSync(fixtureFile); i++) {
+      if (fixtureProcess.exitCode !== null) throw Error(`Fixture API exited: ${fixtureProcess.exitCode}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
     const f = JSON.parse(fs.readFileSync(fixtureFile, "utf8"));
     const socket = net.createServer().listen(0, "127.0.0.1"); await once(socket, "listening");
     const port = socket.address().port; await new Promise((r) => socket.close(r));
@@ -143,6 +147,7 @@ if (process.argv[2] === "--fixture-api") {
     };
     await login(context, users.captain);
     await page.goto(base + `/tournaments/${f.solo.id}`);
+    await page.getByText(/Solo Tournament/).first().waitFor();
     await page.locator(".tournament-join-action").getByRole("link", { name: "กรอกข้อมูลผู้เล่น" }).click();
     await page.waitForURL(/\/me\/player/);
     const profile = page.locator("form").filter({ has: page.locator('input[name="playerId"]') }).first();
@@ -195,6 +200,48 @@ if (process.argv[2] === "--fixture-api") {
     await page.waitForFunction(() => document.activeElement === document.querySelector(".header-search input"));
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "ค้นหา", exact: true }).waitFor();
+    // Create the solo event through the same admin form as any tournament.
+    const adminCtx = await browser.newContext();
+    const expires = String(Date.now() + 3600000);
+    const signature = createHmac("sha256", secret).update(expires).digest("hex");
+    await adminCtx.addCookies([{ name: "tr_admin", value: `${expires}.${signature}`, url: base }]);
+    const admin = await adminCtx.newPage();
+    await admin.goto(base + "/admin/tournaments/new");
+    await admin.locator('[name="name"]').fill("Solo Admin Browser Cup");
+    await admin.locator('[name="gameId"]').selectOption(f.game.id);
+    await admin.locator('[name="startDate"]').fill("2030-01-01T12:00");
+    await admin.locator('[name="format"]').selectOption("SINGLE_ELIMINATION");
+    await admin.locator('[name="entryMode"]').selectOption("SOLO");
+    await admin.locator('[name="teamSize"]').fill("2");
+    await admin.locator('[name="maxTeams"]').fill("2");
+    await admin.locator('[name="registrationOpen"]').check();
+    await admin.getByRole("button", { name: "สร้างทัวร์นาเมนต์", exact: true }).click();
+    await admin.waitForURL(/\/admin\/tournaments\/(?!new\?)[^/?#]+\?created=1$/);
+    await admin.getByRole("status").filter({ hasText: "สร้างทัวร์นาเมนต์สำเร็จ" }).waitFor();
+    const soloId = new URL(admin.url()).pathname.split("/").at(-1);
+    for (const [i, p] of f.soloPlayers.entries()) {
+      const res = await fetch(`${f.api}/api/v1/members/${p.discordId}/solo/${soloId}`, {
+        method: "POST", headers: { "X-API-Key": f.key, "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId: p.id, position: i % 2 ? "CENTER" : "GUARD", rank: i % 2 ? "Gold" : "Silver" }),
+      });
+      assert.equal(res.status, 200, await res.text());
+    }
+    await admin.goto(base + `/admin/tournaments/${soloId}#draw`);
+    await admin.reload();
+    const draw = admin.locator(".solo-admin");
+    await draw.getByRole("button", { name: /สุ่มทีม$/ }).click();
+    await draw.locator(".solo-team").first().waitFor();
+    assert.equal(await draw.locator(".solo-team").count(), 2);
+    await draw.getByRole("button", { name: /ยืนยันทีมชุดนี้/ }).click();
+    await draw.getByText("สุ่มทีมแล้ว", { exact: true }).waitFor();
+    await admin.goto(base + `/admin/tournaments/${soloId}#settings`);
+    assert.equal(await admin.locator('[name="registrationOpen"]').isDisabled(), true);
+    await page.goto(base + `/tournaments/${soloId}`);
+    await page.getByText(/Solo Tournament/).first().waitFor();
+    await page.getByText(/ยืนยันทีมแล้ว/).first().waitFor();
+    assert.equal(await page.locator(".tournament-join-action").getByRole("button", { name: "ถอนชื่อ", exact: true }).count(), 0);
+    await adminCtx.close();
+    console.log("PASS Admin solo creation, balanced draw, confirmation and post-draw registration lock");
     assert.deepEqual(errors, []);
     console.log("PASS Home, category lists, tournament-only search, prediction links, mobile overflow and keyboard search");
   } catch (e) {

@@ -51,7 +51,7 @@ export function GameRow({ game }: { game: Game }) {
             <button type="button" className="btn btn-sm" onClick={() => setEditing(false)}>ยกเลิก</button>
           </form>
         ) : (
-          <strong>{game.name}</strong>
+          <span className="entity">{game.logoUrl && <img className="avatar" alt="" src={game.logoUrl} />}<strong>{game.name}</strong></span>
         )}
         {state?.error && <div className="error small">{state.error}</div>}
         {error && <div className="error small">{error}</div>}
@@ -59,9 +59,11 @@ export function GameRow({ game }: { game: Game }) {
       <td className="num">{game.players ?? 0}</td>
       <td className="num">{game.teams ?? 0}</td>
       <td className="num hide-sm">{game.tournaments ?? 0}</td>
+      <td className="num">{game.ranks?.length ?? 0}</td>
+      <td><span className={`pill ${game.active === false ? "" : "pill-ok"}`}>{game.active === false ? "ปิดรับตัวละคร" : "เปิดใช้งาน"}</span></td>
       <td className="right">
         <span className="row-actions">
-          <a className="btn btn-sm" href={`/admin/games/${game.id}`}>แรงค์{game.ranks?.length ? ` (${game.ranks.length})` : ""}</a>
+          <a className="btn btn-sm btn-primary" href={`/admin/games/${game.id}`}>จัดการ</a>
           {!editing && <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>เปลี่ยนชื่อ</button>}
           <button
             type="button"

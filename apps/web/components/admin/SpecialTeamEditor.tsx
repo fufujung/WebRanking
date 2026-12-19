@@ -3,13 +3,14 @@
 import { useState, useTransition } from "react";
 import { saveSpecialTeamSides } from "@/app/admin/actions";
 import type { Candidate } from "./PickPlayers";
-import { positionLabel } from "@/lib/solo";
+import { defaultPositions } from "@/lib/solo";
+import type { GamePosition } from "@/lib/types";
 
 type Slot = { playerId?: string; name: string } | null;
 type Side = { teamId?: string; name: string; slots: Slot[] };
 export interface SpecialTeamsView { size: number; locked: boolean; teams: Side[] }
 
-export function SpecialTeamEditor({ tournamentId, eventName, view, candidates, maxSlots, rosterMin }: { tournamentId: string; eventName: string; view: SpecialTeamsView; candidates: Candidate[]; maxSlots: number; rosterMin: number }) {
+export function SpecialTeamEditor({ tournamentId, eventName, view, candidates, maxSlots, rosterMin, positions = defaultPositions }: { tournamentId: string; eventName: string; view: SpecialTeamsView; candidates: Candidate[]; maxSlots: number; rosterMin: number; positions?: GamePosition[] }) {
   const [size, setSize] = useState(view.size);
   const [sides, setSides] = useState<Side[]>(() => [0, 1].map((i) => view.teams[i] ?? { name: `${eventName.slice(0, 85)} ทีม ${i ? "B" : "A"}`, slots: Array.from({ length: view.size }, () => null) }));
   const [rank, setRank] = useState("");
@@ -19,7 +20,7 @@ export function SpecialTeamEditor({ tournamentId, eventName, view, candidates, m
   const locked = view.locked || view.teams.length > 2;
   const disabled = locked || pending;
   const used = sides.flatMap((s) => s.slots.filter((p): p is NonNullable<Slot> => p !== null));
-  const pool = candidates.filter((c) => (!rank || c.rank === rank) && (!position || c.position === position || c.position === "ALL") &&
+  const pool = candidates.filter((c) => (!rank || c.rank === rank) && (!position || c.position === position || positions.some((p) => p.id === c.position && p.flexible)) &&
     !used.some((p) => p.playerId === c.playerId || p.name.trim().toLowerCase() === c.name.trim().toLowerCase()));
   const setSlot = (side: number, slot: number, value: Slot) => {
     setMessage({});
@@ -59,7 +60,7 @@ export function SpecialTeamEditor({ tournamentId, eventName, view, candidates, m
       <div className="form-row">
         <label>จำนวนช่องต่อทีม<input aria-label="จำนวนช่องต่อทีม" type="number" min={1} max={maxSlots} value={size} disabled={disabled} onChange={(e) => resize(Number(e.target.value))} /></label>
         <label>แรงค์สำหรับเลือก / สุ่ม<select value={rank} disabled={disabled} onChange={(e) => setRank(e.target.value)}><option value="">ทุกแรงค์</option>{[...new Set(candidates.flatMap((c) => c.rank ? [c.rank] : []))].map((r) => <option key={r}>{r}</option>)}</select></label>
-        <label>ตำแหน่งสำหรับเลือก / สุ่ม<select value={position} disabled={disabled} onChange={(e) => setPosition(e.target.value)}><option value="">ทุกตำแหน่ง</option>{["GUARD", "FORWARD", "CENTER"].map((p) => <option key={p} value={p}>{positionLabel[p as keyof typeof positionLabel]}</option>)}</select></label>
+        {positions.length > 0 && <label>ตำแหน่งสำหรับเลือก / สุ่ม<select value={position} disabled={disabled} onChange={(e) => setPosition(e.target.value)}><option value="">ทุกตำแหน่ง</option>{positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>}
       </div>
       <p className="muted small">เหลือผู้เล่นตรงเงื่อนไข {pool.length} คน · <a href="/admin/reserve">จัดการรายชื่อตัวสำรอง</a></p>
       <div className="form-row">

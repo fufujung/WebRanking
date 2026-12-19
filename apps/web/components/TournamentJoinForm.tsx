@@ -3,13 +3,13 @@
 import Link from "@/components/LoadingLink";
 import { useActionState, useState } from "react";
 import { joinTournament } from "@/app/tournaments/[id]/joinActions";
-import { POSITIONS } from "@/lib/solo";
-import type { MyCharacter } from "@/lib/types";
+import { defaultPositions } from "@/lib/solo";
+import type { GamePosition, MyCharacter } from "@/lib/types";
 
 type JoinCharacter = Pick<MyCharacter, "id" | "name" | "role" | "inGameRank" | "team">;
 
-export function TournamentJoinForm({ id, solo, characters, ranks, registered, closed, rosterMin, rosterMax, gameId }: {
-  id: string; solo: boolean; characters: JoinCharacter[]; ranks: string[]; registered: boolean; closed: string | null; rosterMin: number; rosterMax: number; gameId?: string | null;
+export function TournamentJoinForm({ id, solo, characters, ranks, positions = defaultPositions, registered, drawn, canWithdraw, closed, rosterMin, rosterMax, gameId }: {
+  id: string; solo: boolean; characters: JoinCharacter[]; ranks: string[]; positions?: GamePosition[]; registered: boolean; drawn: boolean; canWithdraw: boolean; closed: string | null; rosterMin: number; rosterMax: number; gameId?: string | null;
 }) {
   const [playerId, setPlayerId] = useState(characters[0]?.id ?? "");
   const [state, action, pending] = useActionState(joinTournament.bind(null, id, solo), undefined);
@@ -21,7 +21,7 @@ export function TournamentJoinForm({ id, solo, characters, ranks, registered, cl
   const members = team?.members ?? [];
   const needsSelection = !solo && members.length > rosterMax;
   const picked = needsSelection ? [playerId, ...selected.filter((v) => v !== playerId)] : members.map((p) => p.id);
-  const readyProfile = player && POSITIONS.some((p) => p === player.role) && ranks.includes(player.inGameRank ?? "");
+  const readyProfile = player && (!positions.length || positions.some((p) => p.id === player.role)) && ranks.includes(player.inGameRank ?? "");
   const params = new URLSearchParams({ next: `/tournaments/${id}` });
   if (gameId) params.set("gameId", gameId);
   if (playerId) params.set("playerId", playerId);
@@ -30,7 +30,7 @@ export function TournamentJoinForm({ id, solo, characters, ranks, registered, cl
   const tooSmall = !solo && members.length < rosterMin;
   const validSelection = picked.length >= rosterMin && picked.length <= rosterMax;
   return <div className="stack">
-    {succeeded ? <p role="status" className="success">Join success / สมัครสำเร็จแล้ว{solo ? " · รอผู้จัดสุ่มทีม" : ""}</p> : closed ? <>
+    {succeeded ? <p role="status" className="success">Join success / สมัครสำเร็จแล้ว{solo ? (drawn ? " · ยืนยันทีมแล้ว" : " · รอผู้จัดสุ่มทีม") : ""}</p> : closed ? <>
       {closed !== "ปิดรับสมัคร" && <p role="status" className="notice">{closed}</p>}
       <button type="button" className="btn btn-primary tournament-join-closed" disabled>ปิดรับสมัคร</button>
     </> : <>
@@ -49,6 +49,6 @@ export function TournamentJoinForm({ id, solo, characters, ranks, registered, cl
         {solo && !readyProfile ? <div><p>กรอกตำแหน่งและแรงค์ในเกมก่อน แล้วกลับมากด Join ได้เลย</p><Link className="btn btn-primary" href={setup}>กรอกข้อมูลผู้เล่น</Link></div> : !solo && !team ? <div><p>คุณยังไม่มีทีม สร้างทีมและเชิญเพื่อนเพื่อสมัครรายการนี้</p><Link href={`/teams/new?tournamentId=${id}`} className="btn btn-primary">สร้างทีม</Link></div> : !solo && !team?.isCaptain ? <p className="notice">ให้หัวหน้าทีมกด Join Tournament เพื่อสมัครทั้งทีม</p> : <button className="btn btn-primary" disabled={pending || Boolean(closed) || tooSmall || (!solo && !validSelection)}>{pending ? "กำลังสมัคร…" : "Join Tournament"}</button>}
       </form>}
     </>}
-    {succeeded && <><Link href={solo ? "#teams" : "/me#my-teams"}>ดู{solo ? "รายชื่อผู้สมัคร" : "ทีมของฉัน"}</Link>{solo && !closed && <form action={action}><input type="hidden" name="intent" value="leave" /><button className="btn" disabled={pending}>{pending ? "กำลังถอนชื่อ…" : "ถอนชื่อ"}</button></form>}{state?.error && <p role="alert" className="error">{state.error}</p>}</>}
+    {succeeded && <><Link href={solo ? "#teams" : "/me#my-teams"}>ดู{solo ? "รายชื่อผู้สมัคร" : "ทีมของฉัน"}</Link>{solo && canWithdraw && <form action={action}><input type="hidden" name="intent" value="leave" /><button className="btn" disabled={pending}>{pending ? "กำลังถอนชื่อ…" : "ถอนชื่อ"}</button></form>}{state?.error && <p role="alert" className="error">{state.error}</p>}</>}
   </div>;
 }

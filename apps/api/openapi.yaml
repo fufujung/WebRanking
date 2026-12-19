@@ -1491,7 +1491,7 @@ paths:
       summary: Propose balanced teams from the sign-ups; nothing is saved (admin)
       description: Every team covers Guard, Forward and Center where it can (ALL fills any), with rank totals and MMR as even as possible. The latest sign-ups are reserves when the count doesn't divide by teamSize. Each call draws again.
       responses:
-        "200": { description: "{ teams: [{ players, rankTotal, mmrAverage, positionsOk }], reserves }" }
+        "200": { description: "{ teams: [{ players, rankTotal, mmrAverage, positionsOk }], reserves, revision }" }
         "409": { description: Fewer than two teams of players, or not a SOLO tournament }
   /api/v1/tournaments/{id}/solo/teams:
     parameters: [{ $ref: "#/components/parameters/id" }]
@@ -1504,13 +1504,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [teams]
+              required: [teams, revision]
               properties:
+                revision: { type: string, description: Revision returned by the draw preview; stale previews must be drawn again }
                 teams: { type: array, items: { type: array, items: { type: string, description: playerId } } }
                 replace: { type: boolean, default: false, description: Replace teams drawn before (no matches played yet) }
       responses:
         "200": { description: The sign-up view with drawn true }
-        "409": { description: "Teams were drawn already (details.needsReplace), or matches were played" }
+        "409": { description: "Teams were drawn already (details.needsReplace), preview stale (details.staleDraw), or matches were played" }
   /api/v1/tournaments/{id}/solo/{playerId}:
     parameters:
       - { $ref: "#/components/parameters/id" }

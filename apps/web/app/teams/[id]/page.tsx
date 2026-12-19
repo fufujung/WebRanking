@@ -6,10 +6,11 @@ import type { TeamDetail } from "@/lib/types";
 import { fmtDate, fmtRating } from "@/lib/format";
 import { Avatar, Delta, Empty, PlayerLink, Result, StatTile, StatusBadge, TeamLink } from "@/components/ui";
 import { Form, RankMove, TierBadge, TierEmblem, TierProgress } from "@/components/Tier";
-import { positionText } from "@/lib/solo";
+import { gamePositionText } from "@/lib/solo";
+import { allGames } from "@/lib/games";
 
 export default async function TeamPage({ params }: { params: Promise<{ id: string }> }) {
-  const team = await apiOrNull<TeamDetail>(`/teams/${encodeURIComponent((await params).id)}`);
+  const [team, games] = await Promise.all([apiOrNull<TeamDetail>(`/teams/${encodeURIComponent((await params).id)}`), allGames()]);
   if (!team) notFound();
   const s = team.stats;
   return (
@@ -56,7 +57,7 @@ export default async function TeamPage({ params }: { params: Promise<{ id: strin
                   <td><PlayerLink player={p} />{p.id === team.captainId && <span className="captain-chip" title="หัวหน้าทีม">  หัวหน้า</span>}</td>
                   <td>{p.stats.games ? <TierBadge tier={p.tier} size={20} /> : <span className="muted">-</span>}</td>
                   <td className="num"><strong>{p.stats.games ? p.mmr : "-"}</strong></td>
-                  <td className="muted">{positionText(p.role) ?? "-"}</td>
+              <td className="muted">{gamePositionText(p.role, games.find((g) => g.id === team.gameId)?.positions) ?? "-"}</td>
                   <td className="num">{p.stats.games}</td>
                   <td className="num"><strong>{fmtRating(p.stats.avgRating)}</strong></td>
                   <td className="num">{p.stats.ppg}</td>

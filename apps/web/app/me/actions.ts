@@ -54,7 +54,7 @@ export async function updateMyPlayer(id: string, _: MeState, form: FormData): Pr
     const avatar = text(form, "avatarUrl");
     await api(`/players/${encodeURIComponent(id)}`, {
       method: "PATCH",
-      json: { nickname: text(form, "nickname") || null, role: text(form, "role") || null, country: text(form, "country") || null, avatarUrl: avatar || null },
+      json: { nickname: text(form, "nickname") || null, country: text(form, "country") || null, avatarUrl: avatar || null },
     });
   } catch (e) {
     return { error: explain(e) };

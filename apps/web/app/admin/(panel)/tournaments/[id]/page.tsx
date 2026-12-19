@@ -29,7 +29,6 @@ import { requireAdmin } from "@/lib/auth";
 import { AdminTabs, type AdminTab } from "@/components/admin/AdminTabs";
 import { ReserveDraw } from "@/components/admin/ReserveDraw";
 import { TournamentLifecycle } from "@/components/admin/TournamentLifecycle";
-import { LogoMark } from "@/components/public/LogoMark";
 
 export const metadata = { title: "แก้ไขทัวร์นาเมนต์" };
 
@@ -38,7 +37,7 @@ export default async function EditTournament({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; created?: string }>;
 }) {
   await requireAdmin();
   const [t, teams, sp, games, seasons] = await Promise.all([
@@ -51,6 +50,7 @@ export default async function EditTournament({
     allSeasons(),
   ]);
   if (!t) notFound();
+  const positions = games.find((g) => g.id === t.gameId)?.positions;
   const specialTeams = t.special ? await api<SpecialTeamsView>(`/tournaments/${t.id}/special-teams`) : null;
   const [bracket, solo] = await Promise.all([
     t.format ? apiOrNull<Bracket>(`/tournaments/${t.id}/bracket`) : null,
@@ -120,13 +120,11 @@ export default async function EditTournament({
   const tabs: AdminTab[] = [
     {
       key: "register",
-      icon: "📝",
       label: t.special ? "จัดทีม 2 ฝั่ง" : "ลงทะเบียน / ทีม",
-      hint: "เพิ่มทีม ใส่อันดับ สร้างทีมจากรายชื่อ",
       count: t.teams.length,
       aliases: t.special ? ["pick", "teams", "draw", "solo", "roster"] : ["pick", "teams"],
       content: t.special && specialTeams ? <>
-        <SpecialTeamEditor key={t.id} tournamentId={t.id} eventName={t.name} view={specialTeams} candidates={candidates} maxSlots={t.rosterMax} rosterMin={t.rosterMin} />
+        <SpecialTeamEditor key={t.id} tournamentId={t.id} eventName={t.name} view={specialTeams} candidates={candidates} maxSlots={t.rosterMax} rosterMin={t.rosterMin} positions={positions} />
         {t.teams.length > 2 && <EntryManager tournamentId={t.id} entries={t.teams} teams={teams} />}
       </> : (
         <>
@@ -144,6 +142,7 @@ export default async function EditTournament({
                 {season ? ` ${season.name}` : "ตัวสำรอง"}
               </h3>
               <PickTeam
+                positions={positions}
                 tournamentId={t.id}
                 candidates={candidates}
                 source={season ? `รายชื่อ ${season.name}` : "รายชื่อตัวสำรอง"}
@@ -158,15 +157,13 @@ export default async function EditTournament({
     },
     {
       key: "draw",
-      icon: "🎲",
       label: "สุ่มทีม",
-      hint: solo ? "คนลงเดี่ยว สุ่มจัดทีม" : "สุ่มรายชื่อตามแรงค์และตำแหน่ง",
       count: solo ? solo.signups.length : undefined,
       aliases: ["solo"],
       content: solo ? (
         <>
           <h2 id="solo">ลงเดี่ยว / สุ่มทีม</h2>
-          <SoloAdmin tournamentId={t.id} view={solo} started={started} />
+          <SoloAdmin tournamentId={t.id} view={solo} started={started || t.status === "COMPLETED"} />
         </>
       ) : (
         <>
@@ -176,6 +173,7 @@ export default async function EditTournament({
             ทีม" ติ๊กชื่อที่สุ่มได้เพื่อสร้างทีม
           </p>
           <ReserveDraw
+            positions={positions}
             ranks={ranks}
             people={candidates
               .filter((c) => !c.takenBy)
@@ -194,14 +192,13 @@ export default async function EditTournament({
       ? [
           {
             key: "roster",
-            icon: "👥",
             label: "รายชื่อทีม",
-            hint: "ผู้เล่นในแต่ละทีม แก้ก่อนล็อก",
             count: bracket.teams.length,
             content: (
               <>
                 <h2>รายชื่อผู้เล่น</h2>
                 <RosterManager
+                  positions={positions}
                   tournamentId={t.id}
                   entries={bracket.teams}
                   rosterMin={t.rosterMin}
@@ -219,9 +216,7 @@ export default async function EditTournament({
       ? [
           {
             key: "bracket",
-            icon: <LogoMark size={24} />,
             label: "สายการแข่งขัน",
-            hint: "จัดสาย เริ่มแข่ง บันทึกผล",
             content: (
               <>
                 <h2 id="bracket">สายการแข่งขัน</h2>
@@ -238,9 +233,7 @@ export default async function EditTournament({
       : []),
     {
       key: "predict",
-      icon: "",
       label: "ทายผล",
-      hint: "เปิด/ปิดรับทาย ตั้งคู่เอง",
       content: (
         <>
           <h2 id="predict"> ทายผล</h2>
@@ -255,22 +248,18 @@ export default async function EditTournament({
     },
     {
       key: "story",
-      icon: "📖",
       label: "ต้นเรื่อง",
-      hint: "ลิงก์โพสต์ Facebook",
       count: stories.length,
       content: (
         <>
-          <h2 id="story">📖 ต้นเรื่อง ({stories.length})</h2>
+          <h2 id="story">ต้นเรื่อง ({stories.length})</h2>
           <StoryEditor owner={{ tournamentId: t.id }} stories={stories} />
         </>
       ),
     },
     {
       key: "results",
-      icon: "",
       label: "ผลการแข่งขัน",
-      hint: "ดูและแก้ไขผลกับสถิติที่บันทึกแล้ว",
       count: t.matches.length,
       content: (
         <>
@@ -294,15 +283,14 @@ export default async function EditTournament({
     },
     {
       key: "settings",
-      icon: "⚙️",
       label: "รายละเอียดและตั้งค่า",
-      hint: "ชื่อ วันที่ รูปแบบ จำนวนคน",
       content: (
         <>
           <h2>รายละเอียดและตั้งค่า</h2>
           <TournamentForm
             key={t.gameId ?? ""}
             tournament={t}
+            registrationLocked={t.entryMode === "SOLO" && t.teams.length > 0}
             participantsLocked={t.teams.length > 0 || t.matches.length > 0 || (solo?.signups.length ?? 0) > 0}
             games={games}
             seasons={seasons}
@@ -331,9 +319,9 @@ export default async function EditTournament({
           <Link className="btn btn-sm" href={`/admin/tournaments/${t.id}#settings`}>แก้ไขรายละเอียด</Link>
         </div>
       </div>
-      {sp.saved && (
-        <div className="success" style={{ marginBottom: 16 }}>
-          บันทึกแล้ว
+      {(sp.created === "1" || sp.saved === "1") && (
+        <div className="success" role="status" style={{ marginBottom: 16 }}>
+          {sp.created === "1" ? "สร้างทัวร์นาเมนต์สำเร็จ" : "บันทึกการแก้ไขสำเร็จ"}
         </div>
       )}
       <TournamentLifecycle

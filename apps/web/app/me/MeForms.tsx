@@ -3,8 +3,8 @@
 import { startTransition, useActionState, useState } from "react";
 import { claimPlayer, leaveMyReserve, saveMyReserve, unlinkMyPlayer, updateMyPlayer, type MeState } from "./actions";
 import { ImageDrop } from "@/components/ImageDrop";
-import type { Game, Player, ReservePlayer, GameRank } from "@/lib/types";
-import { PositionSelect } from "@/components/PositionSelect";
+import type { Game, Player, ReservePlayer, GameRank, GamePosition } from "@/lib/types";
+import { defaultPositions } from "@/lib/solo";
 
 function useSubmit(action: (s: MeState, f: FormData) => Promise<MeState>) {
   const [state, dispatch, pending] = useActionState<MeState, FormData>(action, undefined);
@@ -23,11 +23,11 @@ export function ClaimForm({ first, games }: { first: boolean; games: Game[] }) {
       <div>
         <h2 style={{ margin: 0 }}>{first ? "ผูกโปรไฟล์ผู้เล่นของคุณ" : "ผูกตัวละครอื่นเพิ่ม"}</h2>
         <p className="muted small" style={{ margin: 0 }}>
-          ใส่ UID ในเกม ถ้ามีโปรไฟล์อยู่แล้วระบบจะผูกให้ทันที สถิติและ MMR เดิมยังอยู่ครบ ถ้ายังไม่มี ใส่ชื่อในเกมเพื่อสร้างใหม่
+          ใส่ UID ในเกม หากพบโปรไฟล์เดิมที่ยังไม่ผูกบัญชี ผู้จัดจะตรวจสอบก่อนอนุมัติ สถิติและ MMR เดิมยังอยู่ครบ
         </p>
       </div>
       <div className="form-row">
-        {games.length > 1 && (
+        {games.length === 1 ? <input type="hidden" name="gameId" value={games[0].id} /> : games.length > 1 && (
           <label>
             เกม *
             <select name="gameId" required defaultValue="">
@@ -36,7 +36,7 @@ export function ClaimForm({ first, games }: { first: boolean; games: Game[] }) {
             </select>
           </label>
         )}
-        <label>UID ในเกม *<input name="uid" required maxLength={40} inputMode="numeric" placeholder="เช่น 812345678" /></label>
+        <label>UID ในเกม *<input name="uid" required maxLength={40} placeholder="เช่น 812345678" /></label>
         <label>Server<input name="server" maxLength={40} placeholder="เช่น Asia" /></label>
         <label>ชื่อในเกม {state?.needsName ? "*" : "(ถ้าสร้างใหม่)"}<input name="name" maxLength={100} required={state?.needsName} autoFocus={state?.needsName} /></label>
       </div>
@@ -56,7 +56,6 @@ export function EditMyPlayer({ player }: { player: Player }) {
     <form onSubmit={onSubmit} className="form">
       <div className="form-row">
         <label>ชื่อเล่น<input name="nickname" maxLength={100} defaultValue={player.nickname ?? ""} /></label>
-        <PositionSelect value={player.role} />
         <label>ประเทศ<input name="country" maxLength={60} defaultValue={player.country ?? ""} /></label>
       </div>
       <label>
@@ -94,13 +93,15 @@ export function ReserveForm({
   characters,
   current,
   ranks,
+  positions = defaultPositions,
   game,
   anchor,
   openSeasons,
 }: {
-  characters: Pick<Player, "id" | "name" | "uid">[];
+  characters: Pick<Player, "id" | "name" | "uid" | "role" | "inGameRank">[];
   current: ReservePlayer | null;
   ranks: GameRank[];
+  positions?: GamePosition[];
   /** The game this list is for: each game keeps its own list. */
   game: { id: string; name: string } | null;
   anchor?: boolean;
@@ -110,6 +111,10 @@ export function ReserveForm({
   const [state, onSubmit, pending] = useSubmit(saveMyReserve);
   const [left, setLeft] = useState<MeState>();
   const [leaving, setLeaving] = useState(false);
+  const [characterId, setCharacterId] = useState(current?.playerId ?? characters[0]?.id ?? "");
+  const character = characters.find((c) => c.id === characterId);
+  const initialRole = character?.role ?? (current?.playerId === characterId ? current?.position : null);
+  const initialRank = character?.inGameRank ?? (current?.playerId === characterId ? current?.rank : null);
   const joined = current?.seasons ?? [];
   const toJoin = openSeasons.filter((s) => !joined.some((j) => j.id === s.id));
   const leave = async (season?: { id: string; name: string }) => {
@@ -163,20 +168,20 @@ export function ReserveForm({
       <div className="form-row">
         <label>
           ตัวละคร *
-          <select name="playerId" required defaultValue={current?.playerId ?? characters[0]?.id}>
+          <select name="playerId" required value={characterId} onChange={(e) => setCharacterId(e.target.value)}>
             {characters.map((c) => <option key={c.id} value={c.id}>{c.name}{c.uid ? ` (UID ${c.uid})` : ""}</option>)}
           </select>
         </label>
-        <PositionSelect value={current?.position} name="position" />
+        {positions.length ? <label>ตำแหน่ง *<select key={characterId} name="position" required defaultValue={positions.some((p) => p.id === initialRole) ? initialRole! : ""}><option value="" disabled>เลือกตำแหน่ง</option>{positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label> : <input type="hidden" name="position" value="ALL" />}
         <label>Facebook *<input name="facebook" required minLength={2} maxLength={200} defaultValue={current?.facebook ?? ""} placeholder="ชื่อ Facebook หรือลิงก์ facebook.com" /></label>
         <label>เบอร์โทร (ไม่ใส่ก็ได้)<input name="phone" maxLength={20} inputMode="tel" defaultValue={current?.phone ?? ""} placeholder="เช่น 0812345678" /></label>
       </div>
       <fieldset className="rank-field">
         <legend>แรงค์ในเกมตอนนี้ *</legend>
-        <div className="rank-pick">
+        <div className="rank-pick" key={characterId}>
           {ranks.map((r, i) => (
             <label key={r.name}>
-              <input type="radio" name="rank" value={r.name} required defaultChecked={current?.rank === r.name} />
+              <input type="radio" name="rank" value={r.name} required defaultChecked={initialRank === r.name} />
               {r.iconUrl && <img src={r.iconUrl} alt="" />}
               <span>{r.name}</span>
               {i === 0 && <span className="muted small">ต่ำสุด</span>}
@@ -188,7 +193,7 @@ export function ReserveForm({
       {(state?.error || left?.error) && <div className="error">{state?.error ?? left?.error}</div>}
       {(state?.ok || left?.ok) && <div className="success">{left?.ok ?? state?.ok}</div>}
       <div className="row">
-        <button className="btn btn-primary" disabled={pending}>{pending ? "กำลังบันทึก…" : current ? "บันทึก" : "ลงชื่อตัวสำรอง"}</button>
+        <button className="btn btn-primary" disabled={pending || !ranks.length}>{pending ? "กำลังบันทึก…" : current ? "บันทึก" : "ลงชื่อตัวสำรอง"}</button>
         {current && <button type="button" className="btn" disabled={leaving} onClick={() => leave()}>ถอนชื่อทุกซีซั่น</button>}
       </div>
     </form>

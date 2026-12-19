@@ -7,7 +7,7 @@ import type { Format, Game, SpecialSeason, Tournament } from "@/lib/types";
 import { TournamentGameField } from "./GameForms";
 import { formatLabel, statusLabel, toBangkokInput, toDateInput } from "@/lib/format";
 
-export function TournamentForm({ tournament, games, seasons = [], participantsLocked = false }: { participantsLocked?: boolean; tournament?: Tournament; games: Game[]; seasons?: SpecialSeason[] }) {
+export function TournamentForm({ tournament, games, seasons = [], participantsLocked = false, registrationLocked = false }: { participantsLocked?: boolean; registrationLocked?: boolean; tournament?: Tournament; games: Game[]; seasons?: SpecialSeason[] }) {
   const [state, onSubmit, pending] = useFormAction(saveTournament.bind(null, tournament?.id ?? null), undefined);
   const [format, setFormat] = useState<Format | "">(tournament?.format ?? "");
   const [mode, setMode] = useState<"TEAM" | "SOLO">(tournament?.entryMode ?? "TEAM");
@@ -15,7 +15,8 @@ export function TournamentForm({ tournament, games, seasons = [], participantsLo
   // The shape of a started bracket can't change; reset the bracket first.
   const started = tournament?.bracketStatus === "LIVE" || tournament?.bracketStatus === "DONE";
   return (
-    <form onSubmit={onSubmit} className="form card">
+    <form onSubmit={onSubmit} className="form card tournament-admin-form">
+      <h2 className="tournament-form-heading">ข้อมูลรายการ</h2>
       <div className="form-row">
         <label>ชื่อรายการ *<input name="name" required maxLength={150} defaultValue={tournament?.name} autoFocus={!tournament} /></label>
         <TournamentGameField games={games} value={tournament?.gameId} legacyName={tournament?.game} disabled={participantsLocked || started} />
@@ -51,7 +52,7 @@ export function TournamentForm({ tournament, games, seasons = [], participantsLo
         </label>
       )}
 
-      <h3 style={{ margin: "8px 0 0" }}>การจัดสายแข่ง</h3>
+      <h2 className="tournament-form-heading">รูปแบบการแข่งขัน</h2>
       {tournament?.bracketStatus === "DRAFT" && <p className="muted small">การเปลี่ยนรูปแบบสาย แมตช์ชิงอันดับ 3 หรือกติกาแกรนด์ไฟนอลจะล้างสายร่าง ต้องจัดสายใหม่ก่อนเริ่มแข่ง</p>}
       {started && <p className="muted small">เริ่มแข่งแล้ว กติกาคะแนนและเวลาเลทถูกล็อก หากต้องเปลี่ยนให้รีเซ็ตสายที่เมนูสายการแข่งขัน</p>}
       <div className="form-row">
@@ -87,7 +88,7 @@ export function TournamentForm({ tournament, games, seasons = [], participantsLo
               การสมัคร
               <select name="entryMode" disabled={participantsLocked || started} value={mode} onChange={(e) => setMode(e.target.value as "TEAM" | "SOLO")}>
                 <option value="TEAM">สมัครเป็นทีม</option>
-                <option value="SOLO">ลงเดี่ยว แล้วระบบสุ่มจัดทีม</option>
+                <option value="SOLO">Solo Tournament · ลงเดี่ยว แล้วระบบสุ่มจัดทีม</option>
               </select>
             </label>
             {mode === "SOLO" && (
@@ -106,9 +107,9 @@ export function TournamentForm({ tournament, games, seasons = [], participantsLo
           <label>รับสูงสุด (ทีม){special ? <input value={tournament?.maxTeams ?? 2} readOnly /> : <input type="number" name="maxTeams" min={2} max={256} defaultValue={tournament?.maxTeams ?? ""} placeholder="ไม่จำกัด" />}</label>
           {special && <p className="muted small">เล่นเก่งปากเก่งมี 2 ทีม ตั้งชื่อทีมและเติมช่องผู้เล่นได้ที่แท็บจัดทีม 2 ฝั่ง</p>}
           <div className="row" style={{ flexWrap: "wrap", gap: 16 }}>
-            {!started && tournament?.status !== "COMPLETED" && <input type="hidden" name="registrationOpenPresent" value="1" />}
+            {!registrationLocked && !started && tournament?.status !== "COMPLETED" && <input type="hidden" name="registrationOpenPresent" value="1" />}
             <label className="row" style={{ gap: 6 }}>
-              <input type="checkbox" name="registrationOpen" disabled={started || tournament?.status === "COMPLETED"} defaultChecked={tournament?.registrationOpen ?? false} /> {mode === "SOLO" ? "เปิดรับลงทะเบียนเดี่ยว (หน้าเว็บ)" : "เปิดรับสมัครทาง Discord"}
+              <input type="checkbox" name="registrationOpen" disabled={registrationLocked || started || tournament?.status === "COMPLETED"} defaultChecked={!registrationLocked && (tournament?.registrationOpen ?? false)} /> {mode === "SOLO" ? "เปิดรับสมัครผู้เล่นเดี่ยว" : "เปิดรับสมัครทีม"}
             </label>
             {format !== "ROUND_ROBIN" && (
               <>
@@ -127,6 +128,7 @@ export function TournamentForm({ tournament, games, seasons = [], participantsLo
               </>
             )}
           </div>
+          <p className="muted small tournament-registration-help">ผู้เล่นสมัครผ่านเว็บไซต์ได้เมื่อเปิดรับสมัคร และสมัครผ่านบอท Discord ได้หากผู้จัดตั้งค่าและเปิดโพสต์รับสมัครไว้</p>
         </>
       )}
       {state?.error && <div className="error">{state.error}</div>}

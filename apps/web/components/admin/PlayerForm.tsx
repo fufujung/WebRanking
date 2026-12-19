@@ -13,6 +13,7 @@ export function PlayerForm({ player, teams, games, defaultTeamId }: { player?: P
   const [state, onSubmit, pending] = useFormAction(savePlayer.bind(null, player?.id ?? null), undefined);
   const [avatar, setAvatar] = useState<string | null>(player?.avatarUrl ?? null);
   const [teamId, setTeamId] = useState<string | null>(player?.teamId ?? defaultTeamId ?? null);
+  const [gameId, setGameId] = useState(player?.gameId ?? (games.length === 1 ? games[0].id : ""));
   return (
     <form onSubmit={onSubmit} className="form card">
       <div className="form-row">
@@ -26,14 +27,14 @@ export function PlayerForm({ player, teams, games, defaultTeamId }: { player?: P
           <span className="muted small">UID เดิมคือคนเดิม เปลี่ยนชื่อในเกมได้ สถิติและ MMR ยังต่อเนื่อง</span>
         </label>
         <label>Server<input name="server" maxLength={40} defaultValue={player?.server ?? ""} placeholder="เช่น Asia" /></label>
-        <GameSelect games={games} value={player?.gameId} />
+        {games.length > 0 && <label>เกม<select name="gameId" value={gameId} onChange={(e) => setGameId(e.target.value)}><option value="">ไม่ระบุ</option>{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
       </div>
       <div className="form-row">
         <label>
           ทีม
           <TeamPicker teams={teams} value={teamId} onChange={setTeamId} name="teamId" placeholder="ไม่มีสังกัด (พิมพ์เพื่อหาทีม)" />
         </label>
-        <PositionSelect value={player?.role} />
+        <PositionSelect key={gameId} value={player?.role} positions={games.find((g) => g.id === gameId)?.positions} />
         <label>ประเทศ<input name="country" maxLength={60} defaultValue={player?.country ?? ""} /></label>
       </div>
       <label>

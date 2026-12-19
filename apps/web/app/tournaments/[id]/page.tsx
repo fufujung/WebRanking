@@ -51,7 +51,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
               <span className="badge">BO{t.bestOf}</span>
               {t.finalBestOf && t.finalBestOf !== t.bestOf && t.format !== "ROUND_ROBIN" && <span className="badge">รอบชิง BO{t.finalBestOf}</span>}
               <span className="badge">เลทได้ {t.lateMinutes} นาที</span>
-              {t.entryMode === "SOLO" && <span className="badge">ลงเดี่ยว · สุ่มทีมละ {t.teamSize} คน</span>}
+              {t.entryMode === "SOLO" && <span className="badge">Solo Tournament · สุ่มทีมละ {t.teamSize} คน</span>}
               {registration === "เปิดรับสมัคร" && t.entryMode !== "SOLO" && <span className="badge badge-accent">เปิดรับสมัครบนเว็บไซต์</span>}
               {stories.length > 0 && <a href="#story" className="badge"> ต้นเรื่อง ({stories.length})</a>}
               {drafts && drafts.games > 0 && <Link href={`/tournaments/${t.id}/picks`} className="badge badge-accent"> สถิติแบน/พิค ({drafts.games} เกม)</Link>}

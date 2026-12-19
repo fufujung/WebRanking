@@ -13,7 +13,8 @@ import { findByUid } from "./players.js";
 import { MMR_K, MVP_BONUS, PLACEMENT_K, PLACEMENT_SERIES, START_MMR, SVP_BONUS } from "./mmr.js";
 import { MOVEMENT_DAYS, playerBoard, tierCounts, tierInfo, withRanks } from "./leaderboard.js";
 import { emptyPlayerStats, statLineSelect, statsByPlayer } from "./stats.js";
-import { positionField } from "./validate.js";
+import { toPosition } from "./validate.js";
+import { configFor, positionAllowed } from "./games.js";
 import { teamSummary } from "./selects.js";
 import { ranksOf } from "./solo.js";
 import { currentSeason, forGame, listSeasons, openReserveSeasons, seasonPlayerIds } from "./seasons.js";
@@ -52,6 +53,7 @@ export const phoneField = z
   .refine((v) => v === null || (/^[0-9+\-() ]+$/.test(v) && (v.match(/\d/g)?.length ?? 0) >= 6), { message: "Phone must be at least 6 digits" });
 
 const rankField = z.string().trim().max(30).regex(noControl).nullish().transform((v) => v || null);
+const positionField = z.string().trim().max(60).nullish().transform((v) => v ? (toPosition(v) ?? v) : null);
 
 export const reserveInput = z.object({
   /** One of the member's characters, or uid (+ name for a new one) to link or create it on the way. */
@@ -81,7 +83,7 @@ const THAI_PROBLEMS: Record<string, string> = {
   playerId: "เลือกตัวละครก่อน",
   uid: "ใส่ UID",
   name: "ชื่อตัวละครยาวเกินไป",
-  position: "เลือกตำแหน่ง: บอลหลัก, บอลรอง, เซนเตอร์ หรือ All Around",
+  position: "เลือกตำแหน่งของเกมนี้",
   facebook: "ใส่ชื่อ Facebook หรือลิงก์ facebook.com (2-200 ตัวอักษร)",
   phone: "เบอร์โทรต้องเป็นตัวเลขอย่างน้อย 6 หลัก (ไม่ใส่ก็ได้)",
   rank: "เลือกแรงค์ของคุณ",
@@ -146,6 +148,7 @@ export async function reserveList(withContact = false, gameId?: string | null, s
  */
 async function signupSeason(seasonId: string | undefined, gameId: string | null, discordId: string) {
   if (!seasonId && (await prisma.reservePlayer.findFirst({ where: { discordId, ...inGame(gameId) }, select: { id: true } }))) return null;
+  if (!(await configFor(gameId)).showReserve) throw fail(409, "Substitutes disabled", "เกมนี้ปิดรับตัวสำรองใหม่");
   if (seasonId) {
     const season = await prisma.specialSeason.findUnique({ where: { id: seasonId }, select: { id: true, name: true, gameId: true, reserveOpen: true } });
     if (!season) throw fail(404, "Season not found", "ไม่พบซีซั่นนี้", { field: "seasonId" });
@@ -176,7 +179,7 @@ export async function reserveGame(gameId?: string | null) {
 /** The game of the character a form names, before anything is linked or created. */
 async function formGame(discordId: string, input: { playerId?: string; uid?: string; gameId?: string }) {
   if (input.playerId) return (await ownPlayer(discordId, input.playerId)).gameId ?? (await reserveGame(input.gameId));
-  const owner = input.uid ? await findByUid(prisma, input.uid, null) : null;
+  const owner = input.uid ? await findByUid(prisma, input.uid, null, undefined, input.gameId) : null;
   return owner?.gameId ?? (await reserveGame(input.gameId));
 }
 
@@ -194,12 +197,13 @@ async function checkRank(rank: string, gameId: string | null) {
 export async function checkReserve(discordId: string, body: unknown) {
   const input = parseThai(reserveInput.extend({ rank: rankField }), body);
   const game = await formGame(discordId, input);
+  if (!positionAllowed(await configFor(game), input.position)) throw fail(400, "Unknown position", "เลือกตำแหน่งของเกมนี้", { field: "position" });
   if (input.rank) await checkRank(input.rank, game);
   await signupSeason(input.seasonId, game, discordId);
   if (input.playerId) {
     await ownPlayer(discordId, input.playerId);
   } else if (input.uid) {
-    const owner = await findByUid(prisma, input.uid, null);
+    const owner = await findByUid(prisma, input.uid, null, undefined, game);
     if (owner?.discordId && owner.discordId !== discordId) throw fail(409, "This player is linked to another Discord account", `UID ${input.uid} ผูกกับบัญชี Discord อื่นอยู่แล้ว ถ้าเป็นของคุณจริงให้ติดต่อผู้จัด`);
     if (!owner && !input.name) throw fail(400, "Send a name for a new character", "ใส่ชื่อตัวละคร");
   } else throw fail(400, "Send playerId or uid", THAI_PROBLEMS.playerId);
@@ -213,6 +217,7 @@ export async function joinReserve(discordId: string, body: unknown) {
   const input = parseThai(reserveInput, body);
   // Everything is checked before a character is linked or created, so a bad form leaves nothing behind.
   const game = await formGame(discordId, input);
+  if (!positionAllowed(await configFor(game), input.position)) throw fail(400, "Unknown position", "เลือกตำแหน่งของเกมนี้", { field: "position" });
   await checkRank(input.rank!, game);
   const season = await signupSeason(input.seasonId, game, discordId);
   let playerId = input.playerId ?? null;
@@ -323,6 +328,7 @@ export async function editReserve(playerId: string, body: unknown) {
   const row = await prisma.reservePlayer.findUnique({ where: { playerId }, include: { player: { select: { gameId: true } } } });
   if (!row) throw notFound("Reserve player");
   if (input.rank) await checkRank(input.rank, row.player.gameId);
+  if (input.position && !positionAllowed(await configFor(row.player.gameId), input.position)) throw fail(400, "Unknown position", "เลือกตำแหน่งของเกมนี้");
   const saved = await prisma.$transaction(async (tx) => {
     if (input.position || input.rank) await tx.player.update({ where: { id: playerId }, data: { ...(input.position ? { role: input.position } : {}), ...(input.rank ? { inGameRank: input.rank } : {}) } });
     return tx.reservePlayer.update({ where: { playerId }, data: input, include: reserveInclude });

@@ -6,9 +6,10 @@ export const bracketStatusLabel = {
 
 export function registrationLabel(t: Tournament, teams: number) {
   if (t.status === "COMPLETED" || t.bracketStatus === "DONE") return "สิ้นสุดการรับสมัคร";
-  if (t.bracketStatus === "LIVE" || !t.registrationOpen) return "ปิดรับสมัคร";
-  // The solo API treats any confirmed tournament teams as a completed draw.
+  if (t.bracketStatus === "LIVE") return "ปิดรับสมัคร";
+  // A confirmed draw takes precedence over the now-closed registration toggle.
   if (t.entryMode === "SOLO" && teams > 0) return "สุ่มทีมแล้ว / ปิดรับสมัคร";
+  if (!t.registrationOpen) return "ปิดรับสมัคร";
   if (t.maxTeams != null && teams >= t.maxTeams) return "ทีมครบแล้ว";
   return "เปิดรับสมัคร";
 }

@@ -4,7 +4,7 @@ import { currentGame } from "@/lib/games";
 import { GameTabs } from "@/components/GameTabs";
 import type { GameRank, ReservePlayer, SpecialSeason } from "@/lib/types";
 import { fmtDateTime } from "@/lib/format";
-import { positionText, POSITIONS, positionLabel } from "@/lib/solo";
+import { defaultPositions, gamePositionText } from "@/lib/solo";
 import { facebookHref } from "@/lib/special";
 import { Avatar, Empty } from "@/components/ui";
 import { FilterTabs, ListHead, ListSearch, href } from "@/components/admin/ListParts";
@@ -20,6 +20,7 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   // Each game keeps its own list (UIDs and names differ between games).
   const { games, game } = await currentGame(sp.game);
+  const positions = (game ?? (games.length === 1 ? games[0] : null))?.positions ?? defaultPositions;
   const seasons = (await api<{ data: SpecialSeason[] }>("/special/seasons")).data.filter((x) => !x.gameId || !game || x.gameId === game.id);
   // The season picked, else the newest one taking sign-ups, else the newest one; "all" shows everyone.
   const season = sp.season === "all" ? null : (seasons.find((x) => x.id === sp.season) ?? seasons.find((x) => x.reserveOpen) ?? seasons[0] ?? null);
@@ -29,7 +30,7 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
     api<{ data: ReservePlayer[] }>(`/special/reserve${qs({ gameId: game?.id })}`),
   ]);
   const keep = { game: sp.game, season: season ? season.id : "all" };
-  const pos = (POSITIONS as string[]).includes(sp.pos ?? "") ? sp.pos! : "all";
+  const pos = positions.some((p) => p.id === sp.pos) ? sp.pos! : "all";
   const q = (sp.q ?? "").trim().toLowerCase();
   const rows = data
     .filter((r) => pos === "all" || r.position === pos)
@@ -56,6 +57,7 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
       {data.length > 0 && (
         <ReserveDraw
           ranks={ranks}
+          positions={positions}
           people={data.map((r) => ({ id: r.playerId, name: r.player.nickname || r.player.name, uid: r.player.uid, rank: r.rank, position: r.position }))}
         />
       )}
@@ -65,7 +67,7 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
           active={pos}
           tabs={[
             { key: "all", label: "ทั้งหมด", count: data.length, href: href("/admin/reserve", { ...keep, q: sp.q }) },
-            ...POSITIONS.map((p) => ({ key: p, label: positionLabel[p], count: data.filter((r) => r.position === p).length, href: href("/admin/reserve", { ...keep, q: sp.q, pos: p }) })),
+            ...positions.map((p) => ({ key: p.id, label: p.label, count: data.filter((r) => r.position === p.id).length, href: href("/admin/reserve", { ...keep, q: sp.q, pos: p.id }) })),
           ]}
         />
         <ListSearch q={sp.q} placeholder="ค้นหาชื่อ UID Facebook หรือเบอร์" keep={{ ...keep, pos: pos === "all" ? undefined : pos }} />
@@ -93,7 +95,7 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
                       </Link>
                     </td>
                     <td className="small">
-                      {r.position ? positionText(r.position) : <span className="pill pill-warn">ยังไม่ระบุ</span>}
+                      {r.position ? gamePositionText(r.position, positions) : <span className="pill pill-warn">ยังไม่ระบุ</span>}
                       {!season && <><br /><span className="muted">{r.seasons?.length ? r.seasons.map((x) => x.name).join(", ") : "ยังไม่ได้สมัครซีซั่นไหน"}</span></>}
                       <br /><span className="muted">{r.rank ? `แรงค์ ${r.rank}` : "ยังไม่เลือกแรงค์"}</span>
                     </td>
@@ -103,7 +105,7 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
                     </td>
                     <td className="num hide-sm">{r.player.specialMmr}</td>
                     <td className="hide-sm muted small">{fmtDateTime(r.createdAt)}</td>
-                    <td className="right"><ReserveActions row={r} ranks={ranks} seasons={seasons} /></td>
+                    <td className="right"><ReserveActions row={r} ranks={ranks} seasons={seasons} positions={positions} /></td>
                   </tr>
                 );
               })}

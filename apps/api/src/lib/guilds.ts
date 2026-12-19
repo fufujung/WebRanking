@@ -10,6 +10,7 @@ import { fail, notFound } from "./errors.js";
 import { imageUrl, normaliseName } from "./validate.js";
 import { playerBoard, tierInfo, withRanks } from "./leaderboard.js";
 import { findByUid } from "./players.js";
+import { configFor } from "./games.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -93,6 +94,7 @@ export function createGuild(discordId: string, body: unknown) {
   const input = createGuildInput.parse(body);
   return prisma.$transaction(async (tx) => {
     const p = await own(tx, discordId, input.playerId);
+    if (!(await configFor(p.gameId, tx)).showGuilds) throw fail(409, "Guilds disabled", "เกมนี้ปิดการสร้างกิลด์ใหม่");
     if (p.guildId) throw fail(409, "Leave your guild first", "ตัวละครนี้อยู่ในกิลด์อื่นแล้ว ต้องออกจากกิลด์เดิมก่อน");
     await assertNameFree(tx, input.name);
     const { playerId, ...fields } = input;
@@ -117,7 +119,8 @@ export function inviteToGuild(discordId: string, body: unknown) {
   const input = inviteInput.parse(body);
   return prisma.$transaction(async (tx) => {
     const { guild } = await asLeader(tx, discordId, input.playerId);
-    const target = await findByUid(tx, input.uid, input.server);
+    if (!(await configFor(guild.gameId, tx)).showGuilds) throw fail(409, "Guilds disabled", "เกมนี้ปิดการเชิญเข้ากิลด์");
+    const target = await findByUid(tx, input.uid, input.server, undefined, guild.gameId) ?? await findByUid(tx, input.uid, input.server);
     if (!target) throw fail(404, "No player has this UID", `ไม่พบผู้เล่น UID ${input.uid} ให้เพื่อนผูก UID ที่หน้าโปรไฟล์ของฉันก่อน`);
     if (target.guildId === guild.id) throw fail(409, "Already a member", `${target.name} อยู่ในกิลด์นี้แล้ว`);
     if (guild.gameId && target.gameId && guild.gameId !== target.gameId) throw fail(400, "This player plays another game", `${target.name} เล่นคนละเกมกับกิลด์นี้`);
@@ -154,6 +157,7 @@ export function acceptInvite(discordId: string, body: unknown) {
   const input = inviteIdInput.parse(body);
   return prisma.$transaction(async (tx) => {
     const { player, invite } = await ownInvite(tx, discordId, input.playerId, input.inviteId);
+    if (!(await configFor(invite.guild.gameId ?? player.gameId, tx)).showGuilds) throw fail(409, "Guilds disabled", "เกมนี้ปิดการเข้าร่วมกิลด์ใหม่");
     const guild = invite.guild;
     if (player.guildId) throw fail(409, "Leave your guild first", "ตัวละครนี้อยู่ในกิลด์อื่นแล้ว ต้องออกจากกิลด์เดิมก่อน");
     const count = await tx.player.count({ where: { guildId: guild.id } });

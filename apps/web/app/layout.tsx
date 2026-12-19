@@ -15,6 +15,7 @@ import { getMember } from "@/lib/member";
 import { Brand } from "@/components/public/Brand";
 import { PublicNavigation } from "@/components/public/PublicNavigation";
 import { HeaderSearch } from "@/components/public/HeaderSearch";
+import { NotificationBell } from "@/components/public/NotificationBell";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { MobileHeader } from "@/components/MobileHeader";
 import { WatchCoins } from "@/components/WatchCoins";
@@ -59,29 +60,32 @@ export default async function RootLayout({
               </Link>
             )}
             {member && (
-              <Link
-                href="/me"
-                className="tr-profile-link"
-                aria-label="โปรไฟล์ของฉัน"
-                title="โปรไฟล์ของฉัน"
-              >
-                {member.avatar ? (
-                  <img src={member.avatar} alt="" width="24" height="24" />
-                ) : (
-                  <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    aria-hidden="true"
-                  >
-                    <circle cx="12" cy="8" r="4" />
-                    <path d="M5 20a7 7 0 0 1 14 0" />
-                  </svg>
-                )}
-              </Link>
+              <div className="tr-account-tools">
+                <NotificationBell />
+                <Link
+                  href="/me"
+                  className="tr-profile-link"
+                  aria-label="โปรไฟล์ของฉัน"
+                  title="โปรไฟล์ของฉัน"
+                >
+                  {member.avatar ? (
+                    <img src={member.avatar} alt="" width="24" height="24" />
+                  ) : (
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="8" r="4" />
+                      <path d="M5 20a7 7 0 0 1 14 0" />
+                    </svg>
+                  )}
+                </Link>
+              </div>
             )}
             <div className="header-tools">
               <HeaderSearch />

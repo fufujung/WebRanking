@@ -2,8 +2,8 @@
 
 import { useMemo, useState, useTransition, useEffect } from "react";
 import { registerPickedTeam, type FormState } from "@/app/admin/actions";
-import { POSITIONS, positionLabel } from "@/lib/solo";
-import type { SoloPosition } from "@/lib/types";
+import { defaultPositions, gamePositionText } from "@/lib/solo";
+import type { GamePosition, SoloPosition } from "@/lib/types";
 
 /** A player the organizer can put on a team: from the substitutes list, or the season's list. */
 export interface Candidate {
@@ -22,7 +22,7 @@ export interface Candidate {
 const label = (c: Candidate) => `${c.name}${c.uid ? ` · UID ${c.uid}` : ""}`;
 
 /** Search, position and rank filters over the list. */
-function useFilter(candidates: Candidate[]) {
+function useFilter(candidates: Candidate[], positions: GamePosition[]) {
   const [q, setQ] = useState("");
   const [position, setPosition] = useState<string>("");
   const [rank, setRank] = useState("");
@@ -30,19 +30,19 @@ function useFilter(candidates: Candidate[]) {
   const shown = candidates.filter(
     (c) =>
       (!q || label(c).toLowerCase().includes(q.toLowerCase())) &&
-      (!position || c.position === position || (position !== "ALL" && c.position === "ALL")) &&
+      (!position || c.position === position || positions.some((p) => p.id === c.position && p.flexible)) &&
       (!rank || c.rank === rank),
   );
   const bar = (
     <div className="form-row pick-filter">
       <label>ค้นหา<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ชื่อหรือ UID" /></label>
-      <label>
+      {positions.length > 0 && <label>
         ตำแหน่ง
         <select value={position} onChange={(e) => setPosition(e.target.value)}>
           <option value="">ทุกตำแหน่ง</option>
-          {POSITIONS.map((p) => <option key={p} value={p}>{positionLabel[p]}</option>)}
+          {positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
-      </label>
+      </label>}
       {ranks.length > 0 && (
         <label>
           แรงค์
@@ -72,7 +72,7 @@ export function parseTyped(text: string): { name: string; uid: string | null }[]
 }
 
 /** Put a new team together by typing players in and/or ticking them on a list (name, UID and Discord come from the list). */
-export function PickTeam({ tournamentId, candidates, source, rosterMin, rosterMax, nextName }: { tournamentId: string; candidates: Candidate[]; source: string; rosterMin: number; rosterMax: number; nextName: string }) {
+export function PickTeam({ tournamentId, candidates, source, rosterMin, rosterMax, nextName, positions = defaultPositions }: { tournamentId: string; candidates: Candidate[]; source: string; rosterMin: number; rosterMax: number; nextName: string; positions?: GamePosition[] }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [typedText, setTypedText] = useState("");
   const [teamName, setTeamName] = useState(nextName);
@@ -81,7 +81,7 @@ export function PickTeam({ tournamentId, candidates, source, rosterMin, rosterMa
   const [captain, setCaptain] = useState("");
   const [state, setState] = useState<FormState>();
   const [pending, start] = useTransition();
-  const { shown, bar } = useFilter(candidates);
+  const { shown, bar } = useFilter(candidates, positions);
   const byId = new Map(candidates.map((c) => [c.playerId, c]));
   const typed = parseTyped(typedText);
   const total = picked.length + typed.length;
@@ -127,7 +127,7 @@ export function PickTeam({ tournamentId, candidates, source, rosterMin, rosterMa
                     <span className="muted small"> · {c.uid ? `UID ${c.uid}` : "ไม่มี UID"}</span>
                   </span>
                   <span className="small muted pick-meta">
-                    {[c.position ? positionLabel[c.position] : null, c.rank, `${c.mmr} MMR`, c.takenBy ? `อยู่ทีม ${c.takenBy}` : null].filter(Boolean).join(" · ")}
+                    {[gamePositionText(c.position, positions), c.rank, `${c.mmr} MMR`, c.takenBy ? `อยู่ทีม ${c.takenBy}` : null].filter(Boolean).join(" · ")}
                   </span>
                 </label>
               );
@@ -162,7 +162,7 @@ export function PickTeam({ tournamentId, candidates, source, rosterMin, rosterMa
 }
 
 /** In the roster editor: add one player from the list as a new line. */
-export function CandidateSelect({ candidates, exclude, onPick }: { candidates: Candidate[]; exclude: string[]; onPick: (c: Candidate) => void }) {
+export function CandidateSelect({ candidates, exclude, onPick, positions = defaultPositions }: { candidates: Candidate[]; exclude: string[]; onPick: (c: Candidate) => void; positions?: GamePosition[] }) {
   const options = candidates.filter((c) => !c.takenBy && !exclude.includes(c.uid ?? `#${c.playerId}`));
   if (!options.length) return null;
   return (
@@ -178,7 +178,7 @@ export function CandidateSelect({ candidates, exclude, onPick }: { candidates: C
         <option value="">เลือกผู้เล่น…</option>
         {options.map((c) => (
           <option key={c.playerId} value={c.playerId}>
-            {label(c)}{c.position ? ` · ${positionLabel[c.position]}` : ""}{c.rank ? ` · ${c.rank}` : ""}
+            {[label(c), gamePositionText(c.position, positions), c.rank].filter(Boolean).join(" · ")}
           </option>
         ))}
       </select>

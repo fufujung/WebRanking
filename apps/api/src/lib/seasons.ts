@@ -185,7 +185,7 @@ export async function addSeasonPlayers(seasonId: string, body: unknown) {
         continue;
       }
     } else if (row.uid) {
-      player = await findByUid(prisma, row.uid, null);
+      player = await findByUid(prisma, row.uid, null, undefined, season.gameId) ?? await findByUid(prisma, row.uid, null);
       if (!player) {
         if (!row.name) {
           problems.push({ line: row.line, text: label, reason: "UID นี้ยังไม่มีในระบบ ใส่ชื่อตัวละครด้วย" });
