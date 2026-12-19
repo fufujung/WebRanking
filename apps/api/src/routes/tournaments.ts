@@ -124,6 +124,9 @@ tournaments.patch("/:id", requireAdmin, async (req, res) => {
     if ((statusChanged || next.registrationOpen !== existing.registrationOpen) && next.registrationOpen && (started || next.status === "COMPLETED")) {
       throw fail(409, "Registration cannot reopen", "รายการที่เริ่มสายหรือจบแล้วเปิดรับสมัครไม่ได้");
     }
+    if (input.registrationOpen === true && !existing.registrationOpen && next.entryMode === "SOLO" && existing.entries.length > 0) {
+      throw fail(409, "Teams have been drawn", "จัดทีมแล้ว ไม่สามารถเปิดรับสมัครเดี่ยวอีกครั้งได้");
+    }
     if (capacityChanged && next.maxTeams !== null && (existing.entries.length > next.maxTeams || (next.entryMode === "SOLO" && existing.soloSignups.length > next.maxTeams * next.teamSize))) {
       throw fail(409, "Capacity is below participation", "จำนวนทีมสูงสุดน้อยกว่าทีมหรือผู้สมัครปัจจุบัน");
     }
