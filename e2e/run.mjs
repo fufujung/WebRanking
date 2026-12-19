@@ -1213,10 +1213,13 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
 
   // Solo uses saved player details; missing details return to this tournament after setup.
   await page.goto(base + '/me/player?next=' + encodeURIComponent('/tournaments/' + soloId));
-  const registrationProfile = page.locator('form.registration-form').filter({ has: page.locator('h2:has-text("Disc-' + uniq + '")') }).first();
+  await page.locator('.profile-setup-game', { hasText: DEFAULT_GAME }).getByRole('radio').check();
+  await page.getByRole('button', { name: 'ถัดไป' }).click();
+  const registrationProfile = page.locator('form.profile-setup-form');
+  if (await registrationProfile.locator('select[name="playerId"]').count()) await registrationProfile.locator('select[name="playerId"]').selectOption({ label: 'Disc-' + uniq });
   await registrationProfile.locator('select[name="position"]').selectOption('FORWARD');
   await registrationProfile.locator('select[name="inGameRank"]').selectOption('เจ้าแห่ง ZONE');
-  await registrationProfile.getByRole('button', { name: 'บันทึกและกลับ' }).click();
+  await registrationProfile.getByRole('button', { name: 'บันทึกโปรไฟล์' }).click();
   await page.waitForURL(base + '/tournaments/' + soloId);
   const joinForm = page.locator('#join');
   if (await joinForm.locator('select[name="playerId"]').count()) await joinForm.locator('select[name="playerId"]').selectOption({ label: 'Disc-' + uniq });
