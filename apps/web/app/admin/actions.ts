@@ -324,13 +324,14 @@ export async function drawSolo(tournamentId: string): Promise<{ draw?: SoloDraw;
 }
 
 /** Saves drawn teams; replace=true swaps out teams drawn before. */
-export async function confirmSolo(tournamentId: string, teams: string[][], replace: boolean): Promise<FormState & { needsReplace?: boolean }> {
+export async function confirmSolo(tournamentId: string, teams: string[][], replace: boolean, revision: string): Promise<FormState & { needsReplace?: boolean; staleDraw?: boolean }> {
   await requireAdmin();
   try {
-    await api(`/tournaments/${encodeURIComponent(tournamentId)}/solo/teams`, { method: "POST", json: { teams, replace } });
+    await api(`/tournaments/${encodeURIComponent(tournamentId)}/solo/teams`, { method: "POST", json: { teams, replace, revision } });
   } catch (e) {
     const needsReplace = e instanceof ApiError && Boolean((e.details as { needsReplace?: boolean } | undefined)?.needsReplace);
-    return { error: explain(e), needsReplace };
+    const staleDraw = e instanceof ApiError && Boolean((e.details as { staleDraw?: boolean } | undefined)?.staleDraw);
+    return { error: explain(e), needsReplace, staleDraw };
   }
   revalidatePath("/", "layout");
   return { ok: `บันทึก ${teams.length} ทีมแล้ว จัดสายแข่งต่อได้เลย` };

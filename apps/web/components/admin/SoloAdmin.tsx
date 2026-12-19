@@ -7,11 +7,13 @@ import type { GamePosition, GameRank, SoloDraw, SoloSignup, SoloView } from "@/l
 import { RankBadge } from "../RankBadge";
 
 const Player = ({ p, ranks, positions }: { p: SoloSignup; ranks: GameRank[]; positions?: GamePosition[] }) => (
-  <li>
-    {positions?.length !== 0 && <span className="pos-chip">{gamePositionText(p.position, positions)}</span>}
-    <strong>{p.nickname || p.name}</strong>
-    <RankBadge rank={p.rank} ranks={ranks} />
-    <span className="muted small">{p.mmr} MMR</span>
+  <li className="solo-player">
+    <strong className="solo-player-name">{p.nickname || p.name}</strong>
+    <div className="solo-player-details">
+      {positions?.length !== 0 && <span className="solo-player-detail"><span className="solo-player-label">ตำแหน่ง</span><span>{gamePositionText(p.position, positions) || "—"}</span></span>}
+      <span className="solo-player-detail"><span className="solo-player-label">แรงค์</span><RankBadge rank={p.rank} ranks={ranks} /></span>
+      <span className="solo-player-detail"><span className="solo-player-label">MMR</span><span>{p.mmr.toLocaleString()}</span></span>
+    </div>
   </li>
 );
 
@@ -67,9 +69,9 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
           <div className="grid grid-3 solo-teams">
             {draw.teams.map((t, i) => (
               <div key={i} className="card solo-team">
-                <div className="row between">
+                <div className="solo-team-header">
                   <strong>ทีม {i + 1}</strong>
-                  <span className="muted small">แรงค์รวม {t.rankTotal} · MMR เฉลี่ย {t.mmrAverage}</span>
+                  <span className="muted small">แรงค์รวม {t.rankTotal} <span aria-hidden="true">·</span> MMR เฉลี่ย {t.mmrAverage.toLocaleString()}</span>
                 </div>
                 <ul>{t.players.map((p) => <Player key={p.playerId} p={p} ranks={view.ranks} positions={view.positions} />)}</ul>
                 {!t.positionsOk && <div className="notice small">ตำแหน่งไม่ครบ (คนลงตำแหน่งนี้ไม่พอ)</div>}
