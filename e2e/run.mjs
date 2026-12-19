@@ -961,8 +961,8 @@ await page.goto(base + "/admin");
 console.log("— Solo tournament");
 // The game's in-game ranks, lowest first, with an icon for the top one.
 await page.goto(base + "/admin/games");
-await page.locator("tr", { hasText: DEFAULT_GAME }).locator("a:has-text('แรงค์')").click();
-await page.locator("h1:has-text('แรงค์ในเกม')").waitFor();
+await page.locator("tr", { hasText: DEFAULT_GAME }).getByRole("link", { name: "จัดการ", exact: true }).click();
+await page.getByRole("heading", { name: "แรงค์ในเกม", exact: true }).waitFor();
 if ((await page.locator(".rank-editor-row").count()) !== 4) throw new Error("default ranks not offered");
 await page.locator(".rank-editor-row").nth(3).locator('input[type="file"]').setInputFiles(LOGO);
 await page.locator(".rank-editor-row").nth(3).locator(".drop img").waitFor();
@@ -1459,9 +1459,8 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await page.locator(".notification-item button:has-text('รับ 120 เหรียญวันนี้')").click();
   await page.locator(".notification-item .success:has-text('รับ 120 เหรียญแล้ว')").waitFor();
   await page.reload();
-  const claimedNotice = page.locator(".notification-item button:has-text('รับเหรียญวันนี้แล้ว')");
-  await claimedNotice.waitFor();
-  if (!(await claimedNotice.isDisabled())) throw new Error("the daily reward can be claimed again on /notifications");
+  await page.getByRole("status").filter({ hasText: "ไม่มีรายการแจ้งเตือนใหม่" }).waitFor();
+  if (await page.locator(".notification-item button").count()) throw new Error("the daily reward can be claimed again on /notifications");
   await page.setViewportSize({ width: 375, height: 812 });
   if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error("/notifications is wider than a phone screen");
   await page.setViewportSize({ width: 1280, height: 900 });
