@@ -24,12 +24,29 @@ export function AdminTabs({ tabs, initial }: { tabs: AdminTab[]; initial: string
   useEffect(() => {
     const fromHash = () => {
       const h = decodeURIComponent(location.hash.slice(1));
-      const tab = tabs.find((t) => t.key === h || t.aliases?.includes(h));
+      const tab = tabs.find((t) => t.key === h) ?? tabs.find((t) => t.aliases?.includes(h));
       if (tab) setActive(tab.key);
+    };
+    const followTopicLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#"]') : null;
+      if (!link) return;
+      const hash = link.getAttribute("href")?.slice(1);
+      if (!hash) return;
+      const key = decodeURIComponent(hash);
+      const tab = tabs.find((t) => t.key === key) ?? tabs.find((t) => t.aliases?.includes(key));
+      if (!tab) return;
+      event.preventDefault();
+      setActive(tab.key);
+      history.replaceState(null, "", `#${encodeURIComponent(key)}`);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>(`[data-topic-panel="${CSS.escape(tab.key)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }));
     };
     fromHash();
     window.addEventListener("hashchange", fromHash);
-    return () => window.removeEventListener("hashchange", fromHash);
+    document.addEventListener("click", followTopicLink);
+    return () => { window.removeEventListener("hashchange", fromHash); document.removeEventListener("click", followTopicLink); };
   }, [tabs]);
   const open = (key: string) => {
     setActive(key);

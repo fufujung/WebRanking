@@ -11,7 +11,7 @@ datasource db {
 model Game {
   id        String   @id @default(cuid())
   name      String   @unique
-  /// In-game ranks, lowest first, as JSON [{ name, iconUrl }]. Players pick one when signing up alone.
+  /// Game feature settings, positions and ordered ranks as JSON; also accepts legacy rank arrays.
   ranks     String   @default("[]")
   createdAt DateTime @default(now())
 

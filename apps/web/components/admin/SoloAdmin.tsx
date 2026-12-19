@@ -2,16 +2,18 @@
 
 import { useState, useTransition } from "react";
 import { confirmSolo, drawSolo, removeSoloSignup } from "@/app/admin/actions";
-import { positionLabel, positionShort } from "@/lib/solo";
-import type { GameRank, SoloDraw, SoloSignup, SoloView } from "@/lib/types";
+import { gamePositionText } from "@/lib/solo";
+import type { GamePosition, GameRank, SoloDraw, SoloSignup, SoloView } from "@/lib/types";
 import { RankBadge } from "../RankBadge";
 
-const Player = ({ p, ranks }: { p: SoloSignup; ranks: GameRank[] }) => (
-  <li>
-    <span className={`pos-chip pos-${p.position.toLowerCase()}`} title={positionLabel[p.position]}>{positionShort[p.position]}</span>
-    <strong>{p.nickname || p.name}</strong>
-    <RankBadge rank={p.rank} ranks={ranks} />
-    <span className="muted small">{p.mmr} MMR</span>
+const Player = ({ p, ranks, positions }: { p: SoloSignup; ranks: GameRank[]; positions?: GamePosition[] }) => (
+  <li className="solo-player">
+    <strong className="solo-player-name">{p.nickname || p.name}</strong>
+    <div className="solo-player-details">
+      {positions?.length !== 0 && <span className="solo-player-detail"><span className="solo-player-label">ตำแหน่ง</span><span>{gamePositionText(p.position, positions) || "—"}</span></span>}
+      <span className="solo-player-detail"><span className="solo-player-label">แรงค์</span><RankBadge rank={p.rank} ranks={ranks} /></span>
+      <span className="solo-player-detail"><span className="solo-player-label">MMR</span><span>{p.mmr.toLocaleString()}</span></span>
+    </div>
   </li>
 );
 
@@ -30,13 +32,14 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
     start(async () => {
       if (!draw) return;
       const teams = draw.teams.map((t) => t.players.map((p) => p.playerId));
-      let res = await confirmSolo(tournamentId, teams, false);
+      if (view.drawn && !confirm("ต้องการแทนที่ทีมเดิมที่ยืนยันไว้แล้วหรือไม่?")) return;
+      let res = await confirmSolo(tournamentId, teams, view.drawn, draw.revision);
       if (res?.needsReplace) {
         if (!confirm("สุ่มทีมไว้แล้ว ต้องการแทนที่ทีมเดิมด้วยชุดนี้?")) return;
-        res = await confirmSolo(tournamentId, teams, true);
+        res = await confirmSolo(tournamentId, teams, true, draw.revision);
       }
       setMsg(res ?? {});
-      if (!res?.error) setDraw(null);
+      if (!res?.error || res.staleDraw) setDraw(null);
     });
   const count = Math.floor(view.signups.length / view.teamSize);
   return (
@@ -56,7 +59,7 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
         </span>
       </div>
       <p className="muted small" style={{ margin: 0 }}>
-        ระบบคละแรงค์ให้แต่ละทีมรวมแรงค์ใกล้เคียงกัน และให้มี Guard, Forward, Center ครบ (All Around แทนตำแหน่งไหนก็ได้) กดสุ่มใหม่ได้จนพอใจ แล้วกดยืนยัน
+        ระบบคละทีมตามแรงค์และ MMR{view.positions?.length !== 0 ? " พร้อมจัดตำแหน่งตามที่ตั้งค่าไว้ในเกม" : ""} กดสุ่มใหม่ได้ก่อนยืนยัน
       </p>
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.ok && <div className="success">{msg.ok}</div>}
@@ -66,11 +69,11 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
           <div className="grid grid-3 solo-teams">
             {draw.teams.map((t, i) => (
               <div key={i} className="card solo-team">
-                <div className="row between">
+                <div className="solo-team-header">
                   <strong>ทีม {i + 1}</strong>
-                  <span className="muted small">แรงค์รวม {t.rankTotal} · MMR เฉลี่ย {t.mmrAverage}</span>
+                  <span className="muted small">แรงค์รวม {t.rankTotal} <span aria-hidden="true">·</span> MMR เฉลี่ย {t.mmrAverage.toLocaleString()}</span>
                 </div>
-                <ul>{t.players.map((p) => <Player key={p.playerId} p={p} ranks={view.ranks} />)}</ul>
+                <ul>{t.players.map((p) => <Player key={p.playerId} p={p} ranks={view.ranks} positions={view.positions} />)}</ul>
                 {!t.positionsOk && <div className="notice small">ตำแหน่งไม่ครบ (คนลงตำแหน่งนี้ไม่พอ)</div>}
               </div>
             ))}
@@ -78,7 +81,7 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
           {draw.reserves.length > 0 && (
             <div>
               <strong className="small">สำรอง</strong>
-              <ul className="solo-reserves">{draw.reserves.map((p) => <Player key={p.playerId} p={p} ranks={view.ranks} />)}</ul>
+              <ul className="solo-reserves">{draw.reserves.map((p) => <Player key={p.playerId} p={p} ranks={view.ranks} positions={view.positions} />)}</ul>
             </div>
           )}
           <div className="row">
@@ -100,7 +103,7 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
                 {view.signups.map((s) => (
                   <tr key={s.playerId}>
                     <td>{s.nickname || s.name}{s.uid ? <span className="muted small"> · UID {s.uid}</span> : null}</td>
-                    <td>{positionLabel[s.position]}</td>
+                    <td>{view.positions?.length === 0 ? "—" : gamePositionText(s.position, view.positions)}</td>
                     <td><RankBadge rank={s.rank} ranks={view.ranks} /></td>
                     <td className="num">{s.mmr}</td>
                     <td className="right">

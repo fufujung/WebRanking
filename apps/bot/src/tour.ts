@@ -382,8 +382,8 @@ export class TourManager {
   private now: () => Date;
   /** Teams being put together, by "user:tournament:new" (sign-up) or "user:tournament:teamId" (roster change). */
   private builders = new Map<string, Builder>();
-  /** An organizer's latest SOLO draw (player ids per team), waiting for them to confirm it. Keyed by user:tournament. */
-  private soloDraws = new Map<string, string[][]>();
+  /** Organizer SOLO draw previews, keyed by user:tournament:message. */
+  private soloDraws = new Map<string, SoloDraw>();
   /** The last reason each match room could not be made, so the same problem is reported once. */
   private roomFailures = new Map<string, string>();
   /** Tournaments being synced right now, so overlapping ticks don't create a room twice. */
@@ -1072,24 +1072,31 @@ export class TourManager {
       if (i.message.flags.has(MessageFlags.Ephemeral)) await i.deferUpdate();
       else await i.deferReply({ ephemeral: true });
       const [v, d] = await Promise.all([this.soloView(tid), this.api.post<SoloDraw>(`/tournaments/${tid}/solo/draw`, {})]);
-      this.soloDraws.set(key, d.teams.map((t) => t.players.map((p) => p.playerId)));
-      return void (await i.editReply(drawView(tid, d, v.drawn)));
+      const message = await i.editReply(drawView(tid, d, v.drawn));
+      if (this.soloDraws.size >= 200) this.soloDraws.delete(this.soloDraws.keys().next().value!);
+      this.soloDraws.set(`${key}:${message.id}`, d);
+      return;
     }
     // tdc: save the draw.
-    const teams = this.soloDraws.get(key);
-    if (!teams) return void (await i.reply({ ephemeral: true, content: "ไม่พบผลสุ่มนี้แล้ว กด 🎲 สุ่มทีม ใหม่อีกครั้ง" }));
+    const previewKey = `${key}:${i.message.id}`;
+    const draw = this.soloDraws.get(previewKey);
+    if (!draw) return void (await i.reply({ ephemeral: true, content: "ไม่พบผลสุ่มนี้แล้ว กด 🎲 สุ่มทีม ใหม่อีกครั้ง" }));
     await i.deferUpdate();
     try {
-      await this.api.post(`/tournaments/${tid}/solo/teams`, { teams, replace: extra === "r" });
+      await this.api.post(`/tournaments/${tid}/solo/teams`, { teams: draw.teams.map((t) => t.players.map((p) => p.playerId)), revision: draw.revision, replace: extra === "r" });
     } catch (e) {
       if (e instanceof ApiError && (e.details as { needsReplace?: boolean } | undefined)?.needsReplace) {
         const d = await this.api.post<SoloDraw>(`/tournaments/${tid}/solo/draw`, {});
-        this.soloDraws.set(key, d.teams.map((t) => t.players.map((p) => p.playerId)));
+        this.soloDraws.set(previewKey, d);
         return void (await i.editReply(drawView(tid, d, true)));
+      }
+      if (e instanceof ApiError && (e.details as { staleDraw?: boolean } | undefined)?.staleDraw) {
+        this.soloDraws.delete(previewKey);
+        return void (await i.editReply({ content: "รายชื่อหรือข้อมูลผู้เล่นเปลี่ยนแล้ว กดสุ่มทีมใหม่จากประกาศ", embeds: [], components: [] }));
       }
       throw e;
     }
-    this.soloDraws.delete(key);
+    this.soloDraws.delete(previewKey);
     await this.refreshPanel(i.client, tour);
     const b = await this.bracket(tid);
     const players = b.teams.flatMap((t) => t.roster.map((r) => r.discordId)).filter((x): x is string => Boolean(x));
@@ -1914,7 +1921,7 @@ export class TourManager {
       solo?.entryMode === "SOLO"
         ? solo.drawn
           ? { embeds: [drawnPanel(b, this.siteUrl)], components: drawnButtons(tour.tournamentId), allowedMentions: { parse: [] } }
-          : { embeds: [soloPanel(b, solo, this.siteUrl)], components: soloButtons(tour.tournamentId, open && solo.registrationOpen), allowedMentions: { parse: [] } }
+          : { embeds: [soloPanel(b, solo, this.siteUrl)], components: soloButtons(tour.tournamentId, open && solo.registrationOpen, b.status !== "LIVE" && b.status !== "DONE"), allowedMentions: { parse: [] } }
         : { embeds: [registrationPanel(b, this.siteUrl)], components: panelButtons(tour.tournamentId, open), allowedMentions: { parse: [] } };
     if (tour.name !== b.name) this.save(tour.tournamentId, { name: b.name });
     const fresh = this.tours.get(tour.tournamentId)!;

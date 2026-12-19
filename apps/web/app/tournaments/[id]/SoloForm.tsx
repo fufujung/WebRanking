@@ -2,19 +2,21 @@
 
 import { startTransition, useActionState, useState, useTransition } from "react";
 import { soloLeave, soloSignUp, type SoloState } from "./actions";
-import { POSITIONS, positionLabel } from "@/lib/solo";
-import type { GameRank, SoloPosition } from "@/lib/types";
+import { defaultPositions } from "@/lib/solo";
+import type { GamePosition, GameRank, SoloPosition } from "@/lib/types";
 
 /** Sign-up for a SOLO tournament: character, position and in-game rank. */
 export function SoloForm({
   tournamentId,
   characters,
   ranks,
+  positions = defaultPositions,
   current,
 }: {
   tournamentId: string;
   characters: { id: string; label: string }[];
   ranks: GameRank[];
+  positions?: GamePosition[];
   current: { playerId: string; position: SoloPosition; rank: string } | null;
 }) {
   const [state, dispatch, pending] = useActionState<SoloState, FormData>(soloSignUp.bind(null, tournamentId), undefined);
@@ -46,13 +48,13 @@ export function SoloForm({
             <input readOnly value={characters[0].label} aria-label="ตัวละคร" />
           </label>
         )}
-        <label>
+        {positions.length ? <label>
           ตำแหน่งที่เล่น *
-          <select name="position" required defaultValue={current?.position ?? ""}>
+          <select name="position" required defaultValue={positions.some((p) => p.id === current?.position) ? current!.position : ""}>
             <option value="" disabled>เลือกตำแหน่ง</option>
-            {POSITIONS.map((p) => <option key={p} value={p}>{positionLabel[p]}</option>)}
+            {positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
-        </label>
+        </label> : <input type="hidden" name="position" value="ALL" />}
       </div>
       <fieldset className="rank-field">
         <legend>แรงค์ในเกมตอนนี้ *</legend>
@@ -71,7 +73,7 @@ export function SoloForm({
       {shown?.error && <div className="error">{shown.error}</div>}
       {shown?.ok && <div className="success">{shown.ok}</div>}
       <div className="row">
-        <button className="btn btn-primary" disabled={pending}>{pending ? "กำลังบันทึก…" : current ? "บันทึกการเปลี่ยนแปลง" : "ลงทะเบียน"}</button>
+        <button className="btn btn-primary" disabled={pending || !ranks.length}>{pending ? "กำลังบันทึก…" : current ? "บันทึกการเปลี่ยนแปลง" : "ลงทะเบียน"}</button>
         {current && (
           <button
             type="button"

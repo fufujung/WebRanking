@@ -193,8 +193,18 @@ describe("SOLO tournament", () => {
     assert.equal(draw.reserves.length, 1);
     assert.equal(draw.reserves[0].playerId, ids[6].player, "the latest sign-up is the reserve");
     const teams = draw.teams.map((t: { players: { playerId: string }[] }) => t.players.map((p) => p.playerId));
-    assert.equal((await call("POST", `/tournaments/${tid}/solo/teams`, { teams: [teams[0], teams[1].slice(0, 2)] })).status, 400);
-    const saved = await ok("POST", `/tournaments/${tid}/solo/teams`, { teams });
+    assert.equal((await call("POST", `/tournaments/${tid}/solo/teams`, { teams: [teams[0], teams[1].slice(0, 2)], revision: draw.revision })).status, 400);
+    // Editing after preview invalidates it, even if the same players remain.
+    await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "ALL", rank: "Gold" });
+    const stale = await call("POST", `/tournaments/${tid}/solo/teams`, { teams, revision: draw.revision });
+    assert.equal(stale.status, 409);
+    assert.equal(stale.body.details.staleDraw, true);
+    const fresh = await ok("POST", `/tournaments/${tid}/solo/draw`);
+    const saved = await ok("POST", `/tournaments/${tid}/solo/teams`, { teams, revision: fresh.revision });
+    assert.equal(saved.registrationOpen, false);
+    assert.equal((await call("DELETE", `/members/${ids[0].discord}/solo/${tid}`)).status, 409);
+    assert.equal((await call("DELETE", `/tournaments/${tid}/solo/${ids[0].player}`)).status, 409);
+    assert.equal((await call("PATCH", `/tournaments/${tid}`, { registrationOpen: true })).status, 409);
     assert.equal(saved.drawn, true);
     const t = await ok("GET", `/tournaments/${tid}`);
     assert.equal(t.teams.length, 2);
@@ -207,10 +217,11 @@ describe("SOLO tournament", () => {
     // Sign-ups are closed after the draw.
     assert.equal((await call("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Gold" })).status, 409);
     // Drawing again must replace on purpose; the old drawn teams are removed.
-    const again = await call("POST", `/tournaments/${tid}/solo/teams`, { teams });
+    const again = await call("POST", `/tournaments/${tid}/solo/teams`, { teams, revision: fresh.revision });
     assert.equal(again.status, 409);
     assert.equal(again.body.details.needsReplace, true);
-    await ok("POST", `/tournaments/${tid}/solo/teams`, { teams: [teams[1], teams[0]], replace: true });
+    const redraw = await ok("POST", `/tournaments/${tid}/solo/draw`);
+    await ok("POST", `/tournaments/${tid}/solo/teams`, { teams: [teams[1], teams[0]], replace: true, revision: redraw.revision });
     assert.equal((await call("GET", `/teams/${t.teams[0].id}`)).status, 404);
     assert.equal((await ok("GET", `/tournaments/${tid}`)).teams.length, 2);
   });
