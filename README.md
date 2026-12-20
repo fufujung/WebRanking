@@ -34,6 +34,19 @@ npm run setup
 npm run dev
 ```
 
+For a local solo tournament, register the first N development clients (the
+players must already be linked to the tournament's game and have a valid
+position and rank):
+
+```powershell
+$env:NODE_ENV = 'development'
+$env:TEST_LOGIN_ENABLED = '1'
+npm run register:dev-clients -- <tournament-id> <number-of-clients>
+```
+
+The script uses the configured local SQLite database, skips clients already
+registered, and reports individual failures. Registration must be open.
+
 The setup command initializes the local SQLite database, generates server-side API keys and admin credentials, and seeds sample data. It also creates the local environment configuration files. To initialize an empty database without sample data, use `npm run setup -- --no-demo` instead.
 
 | Service           | Technology                            | Local address                                     |
