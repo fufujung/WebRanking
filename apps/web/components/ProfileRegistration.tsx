@@ -9,12 +9,13 @@ import type { Game, GameRank, MyCharacter } from "@/lib/types";
 type Props = {
   games: Game[];
   characters: MyCharacter[];
+  registeredGameIds: string[];
   ranksByGame: Record<string, GameRank[]>;
   initialGameId?: string;
   next: string;
 };
 
-export function ProfileRegistration({ games, characters, ranksByGame, initialGameId, next }: Props) {
+export function ProfileRegistration({ games, characters, registeredGameIds, ranksByGame, initialGameId, next }: Props) {
   const validInitialGame = games.some((g) => g.id === initialGameId) ? initialGameId : undefined;
   const [gameId, setGameId] = useState(validInitialGame ?? "");
   const initialPlayer = characters.find((p) => p.game?.id === initialGameId || (initialGameId && !p.game));
@@ -30,6 +31,7 @@ export function ProfileRegistration({ games, characters, ranksByGame, initialGam
   const setupParams = new URLSearchParams({ gameId, next });
 
   function chooseGame() {
+    if (!game || registeredGameIds.includes(game.id)) return;
     const first = characters.find((p) => p.game?.id === gameId || !p.game);
     setPlayerId(first?.id ?? "");
     setStep(first ? 3 : 2);
@@ -48,13 +50,16 @@ export function ProfileRegistration({ games, characters, ranksByGame, initialGam
       {step === 1 && <>
         <fieldset className="profile-setup-games">
           <legend className="sr-only">เลือกเกม</legend>
-          {games.map((item) => <label className="profile-setup-game" key={item.id}>
-            <input type="radio" name="setupGame" value={item.id} checked={gameId === item.id} onChange={() => setGameId(item.id)} />
-            <span><strong>{item.name}</strong>{characters.some((p) => p.game?.id === item.id) && <small>มีโปรไฟล์แล้ว</small>}</span>
-          </label>)}
+          {games.map((item) => {
+            const registered = registeredGameIds.includes(item.id);
+            return <label className={`profile-setup-game${registered ? " profile-setup-game-disabled" : ""}`} key={item.id}>
+              <input type="radio" name="setupGame" value={item.id} checked={!registered && gameId === item.id} disabled={registered} onChange={() => setGameId(item.id)} />
+              <span><strong>{item.name}</strong>{registered && <small>มีโปรไฟล์แล้ว</small>}</span>
+            </label>;
+          })}
           {!games.length && <p className="muted">ยังไม่มีเกมที่เปิดให้เพิ่มโปรไฟล์</p>}
         </fieldset>
-        <div className="profile-setup-actions"><Link className="btn" href={next}>ยกเลิก</Link><button type="button" className="btn btn-primary" disabled={!game} onClick={chooseGame}>ถัดไป</button></div>
+        <div className="profile-setup-actions"><Link className="btn" href={next}>ยกเลิก</Link><button type="button" className="btn btn-primary" disabled={!game || registeredGameIds.includes(game.id)} onClick={chooseGame}>ถัดไป</button></div>
       </>}
 
       {step === 2 && <form action={claim} className="profile-setup-form">

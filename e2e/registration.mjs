@@ -146,6 +146,21 @@ if (process.argv[2] === "--fixture-api") {
       await ctx.addCookies([{ name: "tr_member", value: `${payload}.${sig}`, url: base, httpOnly: true, sameSite: "Lax" }]);
     };
     await login(context, users.captain);
+    await page.goto(base + "/me");
+    for (let i = 0; i < 2; i++) {
+      await page.getByRole("link", { name: "+ เพิ่มตัวละคร / เกม" }).click();
+      await page.waitForURL((url) => url.pathname === "/me/player");
+      await page.getByRole("heading", { name: "เลือกเกมที่คุณต้องการเพิ่มโปรไฟล์" }).waitFor();
+      const registeredGame = page.locator(".profile-setup-game", { hasText: f.game.name });
+      const availableGame = page.locator(".profile-setup-game", { hasText: f.otherGame.name });
+      assert.equal(await registeredGame.getByRole("radio").isDisabled(), true);
+      assert.equal(await availableGame.getByRole("radio").isEnabled(), true);
+      assert.equal(await availableGame.locator("span").evaluate((el) => getComputedStyle(el).textAlign), "left");
+      await availableGame.getByRole("radio").check();
+      assert.equal(await page.getByRole("button", { name: "ถัดไป" }).isEnabled(), true);
+      await page.getByRole("link", { name: "ยกเลิก" }).click();
+      await page.waitForURL((url) => url.pathname === "/me");
+    }
     await page.goto(base + `/tournaments/${f.solo.id}`);
     await page.getByText(/Solo Tournament/).first().waitFor();
     await page.locator(".tournament-join-action").getByRole("link", { name: "กรอกข้อมูลผู้เล่น" }).click();
@@ -153,7 +168,7 @@ if (process.argv[2] === "--fixture-api") {
     const profile = page.locator("form").filter({ has: page.locator('input[name="playerId"]') }).first();
     await profile.locator('select[name="position"]').selectOption("GUARD");
     await profile.locator('select[name="inGameRank"]').selectOption("Gold");
-    await profile.getByRole("button", { name: "บันทึกและกลับ" }).click();
+    await profile.getByRole("button", { name: "บันทึกโปรไฟล์" }).click();
     await page.waitForURL(base + `/tournaments/${f.solo.id}`);
     await page.locator(".tournament-join-action").getByRole("button", { name: "Join Tournament", exact: true }).click();
     await page.locator(".tournament-join-action .success").waitFor();

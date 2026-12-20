@@ -21,5 +21,5 @@ export default async function PlayerSetupPage({ searchParams }: { searchParams: 
     game.id,
     (await api<{ data: GameRank[] }>(`/members/${member.id}/player-ranks${qs({ gameId: game.id })}`)).data,
   ])));
-  return <ProfileRegistration games={activeGames} characters={characters} ranksByGame={ranksByGame} initialGameId={sp.gameId} next={next} />;
+  return <ProfileRegistration games={activeGames} characters={characters} registeredGameIds={mine.data.flatMap((player) => player.game ? [player.game.id] : [])} ranksByGame={ranksByGame} initialGameId={sp.gameId} next={next} />;
 }

@@ -120,7 +120,7 @@ export default async function MePage({
           {byGame.map((g) => { const info = games.find((game) => game.id === g.id); return <Link key={g.id} href={`/me${qs({ game: g.id })}`} className="me-game-option" aria-current={selection?.id === g.id ? "page" : undefined}>
             {info?.logoUrl && <img alt="" src={info.logoUrl} />}{g.name}
           </Link>; })}
-          {activeGames.length > 0 && <Link className="me-game-option me-game-add" href={`/me${qs({ game: selection?.id, add: 1 })}#add-game`}>+ เพิ่มตัวละคร / เกม</Link>}
+          {activeGames.length > 0 && <Link className="me-game-option me-game-add" href={`/me/player${qs({ next: gameHref })}`}>+ เพิ่มตัวละคร / เกม</Link>}
         </nav> : <p className="muted">ยังไม่มีตัวละครในเกม หากต้องการสมัครแข่งขันหรือจัดการทีม สามารถเพิ่มตัวละครได้ภายหลัง</p>}
       </section>
 

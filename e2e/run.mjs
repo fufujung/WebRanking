@@ -1213,8 +1213,8 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
 
   // Solo uses saved player details; missing details return to this tournament after setup.
   await page.goto(base + '/me/player?next=' + encodeURIComponent('/tournaments/' + soloId));
-  await page.locator('.profile-setup-game', { hasText: DEFAULT_GAME }).getByRole('radio').check();
-  await page.getByRole('button', { name: 'ถัดไป' }).click();
+  const registeredGameId = await page.locator('.profile-setup-game', { hasText: DEFAULT_GAME }).getByRole('radio').inputValue();
+  await page.goto(base + '/me/player?gameId=' + encodeURIComponent(registeredGameId) + '&next=' + encodeURIComponent('/tournaments/' + soloId));
   const registrationProfile = page.locator('form.profile-setup-form');
   if (await registrationProfile.locator('select[name="playerId"]').count()) await registrationProfile.locator('select[name="playerId"]').selectOption({ label: 'Disc-' + uniq });
   await registrationProfile.locator('select[name="position"]').selectOption('FORWARD');
