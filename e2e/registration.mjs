@@ -145,8 +145,17 @@ if (process.argv[2] === "--fixture-api") {
       const sig = createHmac("sha256", `member:${secret}`).update(payload).digest("base64url");
       await ctx.addCookies([{ name: "tr_member", value: `${payload}.${sig}`, url: base, httpOnly: true, sameSite: "Lax" }]);
     };
+    const newMemberContext = await browser.newContext();
+    await login(newMemberContext, "880000000000000099");
+    const newMemberPage = await newMemberContext.newPage();
+    await newMemberPage.goto(base + "/me");
+    await newMemberPage.getByRole("link", { name: "+ เพิ่มตัวละคร / เกม" }).click();
+    await newMemberPage.waitForURL((url) => url.pathname === "/me/player");
+    await newMemberPage.getByRole("heading", { name: "เลือกเกมที่คุณต้องการเพิ่มโปรไฟล์" }).waitFor();
+    await newMemberContext.close();
     await login(context, users.captain);
     await page.goto(base + "/me");
+    assert.equal(await page.locator("#add-game").count(), 0);
     for (let i = 0; i < 2; i++) {
       await page.getByRole("link", { name: "+ เพิ่มตัวละคร / เกม" }).click();
       await page.waitForURL((url) => url.pathname === "/me/player");
