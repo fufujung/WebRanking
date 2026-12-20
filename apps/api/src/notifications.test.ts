@@ -19,7 +19,7 @@ execSync("npx prisma db push --skip-generate", { stdio: "ignore", env: process.e
 const { createApp } = await import("./app.js");
 const { createApiKey } = await import("./lib/apiKeys.js");
 const { prisma } = await import("./lib/db.js");
-const { remindDueMatches, pruneRead, KEEP_READ_MS } = await import("./lib/notifications.js");
+const { remindDueMatches, pruneRead, KEEP_READ_MS, backfillSoloDrawAlerts } = await import("./lib/notifications.js");
 
 let server: Server;
 let base: string;
@@ -190,6 +190,11 @@ describe("solo draw", () => {
       people.push(id);
     }
     const draw = await ok("POST", `/tournaments/${t.id}/solo/draw`);
+    const registration = async (id: string) => (await ok("GET", `/members/${id}/registrations`)).data.find((r: { id: string }) => r.id === t.id);
+    const preview = await registration(people[0]);
+    assert.equal(preview.assignment, "WAITING");
+    assert.deepEqual(preview.roster, []);
+    assert.equal((await inbox(people[0])).unread, 0, "a preview sends nothing");
     await ok("POST", `/tournaments/${t.id}/solo/teams`, { teams: draw.teams.map((x: { players: { playerId: string }[] }) => x.players.map((p) => p.playerId)), revision: draw.revision });
 
     const drawn = people.slice(0, 6);
@@ -197,15 +202,50 @@ describe("solo draw", () => {
       const box = await inbox(id);
       assert.equal(box.data.length, 1);
       assert.equal(box.data[0].kind, "TEAM_DRAWN");
-      assert.match(box.data[0].title, /คุณอยู่ทีม Alert Solo ทีม [12]/);
+      assert.equal(box.data[0].title, "ประกาศผลการจัดทีมแล้ว");
+      assert.match(box.data[0].body, /Alert Solo ทีม [12]/);
+      const profile = await registration(id);
+      assert.equal(profile.assignment, "ASSIGNED");
+      assert.equal(profile.roster.length, 3);
+      assert.equal(profile.roster.filter((p: { isMe: boolean }) => p.isMe).length, 1);
+      const expected = draw.teams.find((team: { players: { discordId: string }[] }) => team.players.some((p) => p.discordId === id)).players.map((p: { discordId: string }) => p.discordId).sort();
+      assert.deepEqual(profile.roster.map((p: { discordId: string }) => p.discordId).sort(), expected);
+      assert.ok(profile.roster.every((p: { role: string; inGameRank: string }) => p.role && p.inGameRank));
+      assert.ok(profile.roster.every((p: object) => !("phone" in p) && !("facebook" in p)));
+      const href = new URL(box.data[0].link!, "https://test.example");
+      assert.equal(href.pathname, "/me");
+      assert.equal(href.searchParams.get("game"), profile.gameId ?? "unassigned");
+      assert.equal(href.searchParams.get("tournament"), t.id);
+      assert.equal(href.hash, `#competition-${t.id}`);
     }
     const reserve = await inbox(people[6]);
     assert.equal(reserve.data[0].kind, "RESERVE");
     assert.match(reserve.data[0].title, /ตัวสำรอง/);
+    assert.equal((await registration(people[6])).assignment, "RESERVE");
+    assert.deepEqual((await registration(people[6])).roster, []);
+    assert.equal(await registration(discord()), undefined, "outsiders cannot see a roster");
 
     const again = await ok("POST", `/tournaments/${t.id}/solo/draw`);
     await ok("POST", `/tournaments/${t.id}/solo/teams`, { teams: again.teams.map((x: { players: { playerId: string }[] }) => x.players.map((p) => p.playerId)), revision: again.revision, replace: true });
-    assert.equal((await inbox(drawn[0])).data.filter((x) => x.kind === "TEAM_DRAWN").length, 2, "the replacing draw is a new alert");
+    const replacement = (await inbox(drawn[0])).data.filter((x) => x.kind === "TEAM_DRAWN");
+    assert.equal(replacement.length, 1, "the new draw replaces the outdated announcement");
+    assert.equal((await inbox(drawn[0])).unread, 1);
     assert.equal((await inbox(people[6])).data.length, 1, "same reserves, same draw pool: no repeat");
+
+    // Existing confirmed events without an alert are backfilled once, not after pruning.
+    await prisma.notification.deleteMany({ where: { tournamentId: t.id, discordId: drawn[0] } });
+    const oldAlert = (await inbox(drawn[1])).data[0];
+    await ok("POST", `/members/${drawn[1]}/notifications/read`, { ids: [oldAlert.id] });
+    await prisma.notification.update({ where: { id: oldAlert.id }, data: { title: "Old draw alert", link: `/tournaments/${t.id}` } });
+    await backfillSoloDrawAlerts();
+    assert.equal((await inbox(drawn[0])).data.length, 1);
+    const migrated = (await inbox(drawn[1])).data[0];
+    assert.equal(migrated.id, oldAlert.id);
+    assert.ok(migrated.readAt, "keep the prior read state");
+    assert.equal(migrated.title, "ประกาศผลการจัดทีมแล้ว");
+    assert.ok(migrated.link?.startsWith("/me?"));
+    await prisma.notification.deleteMany({ where: { tournamentId: t.id, discordId: drawn[0] } });
+    await backfillSoloDrawAlerts();
+    assert.equal((await inbox(drawn[0])).data.length, 0);
   });
 });

@@ -3,6 +3,7 @@
 import { api } from "@/lib/api";
 import { explain } from "@/lib/explain";
 import { getMember } from "@/lib/member";
+import { redirect } from "next/navigation";
 import type { MatchAlerts } from "@/lib/types";
 
 /** The signed-in member's match alerts. The Discord id comes from the session, never from the browser. */
@@ -38,4 +39,15 @@ export async function markAlertsRead(ids?: string[]): Promise<{ unread: number }
   } catch (e) {
     return { error: explain(e) };
   }
+}
+
+/** Read the current member's draw alert before leaving, so the bell is correct on /me. */
+export async function openCompetitionAlert(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  const alerts = await getMatchAlerts();
+  const alert = "data" in alerts ? alerts.data.find((a) => a.id === id && (a.kind === "TEAM_DRAWN" || a.kind === "RESERVE")) : undefined;
+  if (!alert?.link?.startsWith("/me?")) redirect("/notifications");
+  const result = await markAlertsRead([id]);
+  if ("error" in result) redirect("/notifications");
+  redirect(alert.link);
 }

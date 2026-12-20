@@ -13,7 +13,7 @@ import { normaliseName, POSITIONS, type Position } from "./validate.js";
 import { activeRanks, configFor, DEFAULT_POSITIONS, DEFAULT_SOLO_RANKS, positionAllowed, rankForName, type GameConfig, type GamePosition, type GameRank } from "./games.js";
 import { serial } from "./competition.js";
 import { assertOneCharacterPerGame } from "./members.js";
-import { notifyDraw, safely } from "./notifications.js";
+import { notifyDraw } from "./notifications.js";
 
 /** Used while the tournament's game has no ranks set: Kuroko's season ranks, lowest first. */
 export { DEFAULT_SOLO_RANKS };
@@ -270,8 +270,6 @@ export async function drawTeams(tournamentId: string) {
 /** Saves drawn teams: each becomes a team registered in the tournament with its roster. */
 export async function confirmTeams(tournamentId: string, body: unknown) {
   const input = confirmInput.parse(body);
-  // Set inside the transaction once the teams are saved.
-  let drawn = null as { reserves: string[] } | null;
   await serial(() => prisma.$transaction(async (tx) => {
     const { t, signups, playing, revision } = await drawSnapshot(tournamentId, tx);
     const byId = new Map(signups.map((s) => [s.playerId, s]));
@@ -311,12 +309,8 @@ export async function confirmTeams(tournamentId: string, body: unknown) {
       }
     }
     await tx.tournament.update({ where: { id: tournamentId }, data: { registrationOpen: false } });
-    drawn = { reserves: signups.slice(playing).map((r) => r.discordId).filter((x): x is string => Boolean(x)) };
+    // Commit announcements and the confirmed roster together, including replacement draws.
+    await notifyDraw(tx, tournamentId);
   }, { timeout: 15000 }));
-  // Each player learns their team (and reserves that they wait) on the website.
-  if (drawn) {
-    const d = drawn;
-    await safely("draw", () => notifyDraw(prisma, tournamentId, d.reserves));
-  }
   return soloView(tournamentId);
 }

@@ -134,6 +134,8 @@ Open `/admin/games`, add or select a game, then open its settings. Organizers ca
 
 A notification bell next to the profile icon opens the dedicated `/notifications` page, including the daily coin claim and alerts about the member's own matches: a new or cleared match time, a reminder 10 minutes before a live match, the solo team draw (team or reserve) and the Discord match room being ready (with its link). Alerts reach accounts that are linked to a team in the tournament through Discord; they appear on the website only (no phone push). The bell counts the unclaimed daily coins and unread alerts. Read alerts are removed after 7 days.
 
+In `/me`, confirmed solo competitions expand to show the player's assigned teammates, their signup rank and position, and Discord contact links. The draw preview is private; unassigned signups are shown as waiting or reserves. A team announcement is committed with the confirmed draw and its link selects the correct game and opens the relevant competition card. A replacement draw supersedes old team announcements. Existing active confirmed solo tournaments receive a one-time alert backfill at startup; completed tournaments remain visible on profiles without generating historical alerts. Private phone and Facebook reserve details are not exposed.
+
 ### Special competitions and seasons
 
 The special competition system maintains a separate MMR ladder and statistics from regular tournaments.

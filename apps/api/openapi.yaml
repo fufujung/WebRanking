@@ -194,6 +194,15 @@ paths:
       responses:
         "200": { description: "{ position, players: [{ id, name }] }" }
         "404": { description: No character is linked to this Discord account }
+  /api/v1/members/{discordId}/registrations:
+    parameters:
+      - { $ref: "#/components/parameters/discordId" }
+      - { name: gameId, in: query, schema: { type: string }, description: Filter to a game; unassigned selects tournaments without a game }
+    get:
+      tags: [Members]
+      summary: The member's competitions and confirmed solo teammates (admin)
+      responses:
+        "200": { description: "{ data: [{ id, name, status, startDate, gameId, entryMode, teamName, placement, assignment, roster }] }. assignment is WAITING, ASSIGNED, RESERVE, or null for team events. Only a confirmed solo teammate receives roster names, avatars, signup positions/ranks, Discord IDs and isMe; private reserve contact fields are never returned." }
   /api/v1/members/{discordId}/notifications:
     parameters:
       - { $ref: "#/components/parameters/discordId" }

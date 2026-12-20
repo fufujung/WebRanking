@@ -3,7 +3,7 @@
 import Link from "@/components/LoadingLink";
 import { useState, useTransition } from "react";
 import type { MatchAlert, MatchAlertKind } from "@/lib/types";
-import { markAlertsRead } from "./actions";
+import { markAlertsRead, openCompetitionAlert } from "./actions";
 
 const ICONS: Record<MatchAlertKind, string> = {
   MATCH_TIME: "⏰",
@@ -60,7 +60,12 @@ export function MatchAlertList({ alerts }: { alerts: MatchAlert[] }) {
               </div>
               <div className="match-alert-actions">
                 {a.link &&
-                  (isDiscord(a.link) ? (
+                  ((a.kind === "TEAM_DRAWN" || a.kind === "RESERVE") && a.link.startsWith("/me?") ? (
+                    <form action={openCompetitionAlert}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <button className="btn btn-sm btn-primary" type="submit">{a.kind === "TEAM_DRAWN" ? "ดูสมาชิกในทีม" : "ดูสถานะการแข่งขัน"}</button>
+                    </form>
+                  ) : isDiscord(a.link) ? (
                     <a className="btn btn-sm btn-primary" href={a.link} target="_blank" rel="noopener noreferrer" onClick={open}>
                       เปิดห้องใน Discord<span className="sr-only"> (เปิดแท็บใหม่)</span>
                     </a>

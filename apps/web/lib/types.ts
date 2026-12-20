@@ -903,3 +903,24 @@ export interface MatchAlerts {
   unread: number;
   data: MatchAlert[];
 }
+
+export interface MyCompetition {
+  id: string;
+  name: string;
+  gameId: string | null;
+  status: string;
+  entryMode: string;
+  teamName: string | null;
+  placement: number | null;
+  assignment: "WAITING" | "ASSIGNED" | "RESERVE" | null;
+  roster: {
+    id: string;
+    name: string;
+    nickname: string | null;
+    avatarUrl: string | null;
+    role: string | null;
+    inGameRank: string | null;
+    discordId: string | null;
+    isMe: boolean;
+  }[];
+}

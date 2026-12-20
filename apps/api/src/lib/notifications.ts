@@ -31,6 +31,7 @@ const fmt = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", day: "n
 export const thaiWhen = (d: Date) => `${fmt.format(d)} น.`;
 
 const tournamentLink = (id: string) => `/tournaments/${id}`;
+const competitionLink = (id: string, gameId: string | null) => `/me?${new URLSearchParams({ game: gameId ?? "unassigned", tournament: id })}#competition-${encodeURIComponent(id)}`;
 
 function parseIds(json: string | null | undefined): string[] {
   try {
@@ -106,34 +107,55 @@ export async function notifyMatchTimes(db: Db, tournamentId: string, rows: Pick<
 }
 
 /** After a solo draw is confirmed: each player learns their team, and the reserves that they wait. */
-export async function notifyDraw(db: Db, tournamentId: string, reserveDiscordIds: string[]) {
-  const t = await db.tournament.findUnique({ where: { id: tournamentId }, select: { name: true } });
-  if (!t) return 0;
-  const entries = await db.tournamentEntry.findMany({ where: { tournamentId }, select: { id: true, teamId: true } });
-  const teams = await teamRecipients(db, tournamentId, entries.map((e) => e.teamId));
+export async function notifyDraw(db: Db, tournamentId: string) {
+  const t = await db.tournament.findUnique({ where: { id: tournamentId }, select: { name: true, gameId: true, entryMode: true } });
+  if (!t || t.entryMode !== "SOLO") return 0;
+  const entries = await db.tournamentEntry.findMany({ where: { tournamentId }, select: { id: true, team: { select: { name: true } }, roster: { select: { playerId: true, discordId: true, player: { select: { discordId: true } } } } } });
+  if (!entries.length) return 0; // Previewing a draw does not create entries or alerts.
+  const assigned = new Set(entries.flatMap((e) => e.roster.map((r) => r.playerId)));
+  const signups = await db.soloSignup.findMany({ where: { tournamentId }, select: { playerId: true, discordId: true, player: { select: { discordId: true } } } });
+  const recipients = (rows: { discordId: string | null; player: { discordId: string | null } }[]) => [...new Set(rows.map((r) => r.discordId ?? r.player.discordId).filter((id): id is string => Boolean(id)))];
+  const assignedAccounts = new Set(entries.flatMap((e) => recipients(e.roster)));
+  const reserves = recipients(signups.filter((s) => !assigned.has(s.playerId))).filter((id) => !assignedAccounts.has(id));
+  const link = competitionLink(tournamentId, t.gameId);
+  // Remove superseded announcements on a re-draw, but preserve an unchanged reserve alert.
+  await db.notification.deleteMany({ where: { tournamentId, kind: "TEAM_DRAWN", dedupeKey: { notIn: entries.map((e) => `draw:${e.id}`) } } });
+  await db.notification.deleteMany({ where: { tournamentId, kind: "RESERVE", discordId: { notIn: reserves } } });
   let made = 0;
   for (const e of entries) {
-    const team = teams.get(e.teamId);
-    if (!team) continue;
-    made += await notify(db, team.ids, {
+    const ids = recipients(e.roster);
+    const announcement: Alert = {
       kind: "TEAM_DRAWN",
       tournamentId,
-      title: `สุ่มทีมแล้ว: คุณอยู่ทีม ${team.name}`,
-      body: `${t.name} · ดูเพื่อนร่วมทีมได้ที่หน้าทัวร์`,
-      link: tournamentLink(tournamentId),
+      title: "ประกาศผลการจัดทีมแล้ว",
+      body: `คุณได้รับการจัดให้อยู่ ${e.team.name} ในการแข่งขัน ${t.name}`,
+      link,
       dedupeKey: `draw:${e.id}`,
-    });
+    };
+    await db.notification.deleteMany({ where: { tournamentId, kind: "TEAM_DRAWN", dedupeKey: announcement.dedupeKey, discordId: { notIn: ids } } });
+    // Refresh PR #68 alerts in place, retaining their read status and original timestamp.
+    await db.notification.updateMany({ where: { tournamentId, kind: "TEAM_DRAWN", dedupeKey: announcement.dedupeKey }, data: { title: announcement.title, body: announcement.body, link } });
+    made += await notify(db, ids, announcement);
   }
-  made += await notify(db, reserveDiscordIds, {
+  made += await notify(db, reserves, {
     kind: "RESERVE",
     tournamentId,
     title: "สุ่มทีมแล้ว: คุณเป็นตัวสำรอง",
     body: `${t.name} · ผู้จัดจะติดต่อถ้ามีที่ว่าง`,
-    link: tournamentLink(tournamentId),
+    link,
     // Reserves are the last to sign up, so a new draw of the same people keeps them reserves: told once.
     dedupeKey: `reserve:${tournamentId}`,
   });
   return made;
+}
+
+/** One-time backfill for active, already confirmed solo events. Never recreate pruned alerts every restart. */
+export async function backfillSoloDrawAlerts() {
+  const key = "solo-draw-profile-alerts-v1";
+  if (await prisma.siteSetting.findUnique({ where: { key } })) return;
+  const tournaments = await prisma.tournament.findMany({ where: { entryMode: "SOLO", status: { not: "COMPLETED" }, entries: { some: {} } }, select: { id: true } });
+  for (const t of tournaments) await prisma.$transaction((tx) => notifyDraw(tx, t.id), { timeout: 15000 });
+  await prisma.siteSetting.upsert({ where: { key }, create: { key, value: "done" }, update: { value: "done" } });
 }
 
 /** Reminds both teams of every live match that starts within the next 10 minutes, once per start time. */
@@ -218,10 +240,10 @@ export async function listFor(discordId: string) {
     where: { discordId },
     orderBy: { createdAt: "desc" },
     take: 50,
-    select: { id: true, kind: true, tournamentId: true, matchId: true, title: true, body: true, link: true, createdAt: true, readAt: true },
+    select: { id: true, kind: true, tournamentId: true, matchId: true, title: true, body: true, link: true, createdAt: true, readAt: true, tournament: { select: { gameId: true } } },
   });
   const unread = await prisma.notification.count({ where: { discordId, readAt: null } });
-  return { data, unread };
+  return { data: data.map(({ tournament, ...a }) => ({ ...a, link: (a.kind === "TEAM_DRAWN" || a.kind === "RESERVE") && a.tournamentId && tournament ? competitionLink(a.tournamentId, tournament.gameId) : a.link })), unread };
 }
 
 export async function unreadCount(discordId: string) {

@@ -2343,6 +2343,25 @@ header.tr-header .header-search input:focus-visible:not([data-pointer-focus]) {
 .me-page .me-disclosure[open] > summary::after, .me-page .me-add-profile[open] > summary::after, .me-page .me-team-choice[open] > summary::after { content: "−"; }
 .me-page summary:focus-visible { outline: 2px solid var(--muted); outline-offset: 4px; border-radius: 4px; }
 .me-page .me-disclosure-content, .me-page .me-team-choice > form { margin-top: 16px; }
+.me-page .me-competition-card { margin-top: 0; padding: 14px; border: 1px solid var(--border); border-radius: 12px; scroll-margin-top: 110px; }
+.me-page .me-competition-card > summary { gap: 12px; align-items: center; }
+.me-page .me-competition-card > summary > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.me-page .me-competition-card > summary::after { margin-left: 0; }
+.me-competition-subtitle { display: block; margin-top: 4px; }
+.me-competition-status { text-align: right; flex-shrink: 0; }
+.me-competition-row { scroll-margin-top: 110px; gap: 12px; }
+.me-competition-roster { border-top: 1px solid var(--border); padding-top: 14px; }
+.me-competition-roster h3 { font-size: 15px; margin: 0; }
+.me-competition-member { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-block: 8px; }
+.me-competition-member-info { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.me-competition-self { margin-left: 6px; font-size: 11px; }
+.me-competition-detail { align-self: flex-end; }
+@media (max-width: 480px) {
+  .me-page .me-competition-card { padding: 12px; }
+  .me-competition-member { gap: 8px; }
+  .me-competition-status { font-size: 11px; }
+  .me-competition-detail { align-self: stretch; }
+}
 .me-page .me-team-choice { min-width: 0; padding: 14px 16px; border-radius: 10px; background: color-mix(in srgb, var(--text) 5%, var(--card)); }
 .me-page .me-add-profile > .claim-form { padding: 20px 0 0; border: 0; }
 .me-page .me-logout { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border); }
