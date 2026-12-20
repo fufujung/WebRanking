@@ -221,6 +221,11 @@ export async function roomReady(tournamentId: string, matchRef: string, body: un
   const teams = await teamRecipients(prisma, tournamentId, [row.teamAId, row.teamBId].filter((x): x is string => Boolean(x)));
   const a = row.teamAId ? teams.get(row.teamAId) : undefined;
   const b = row.teamBId ? teams.get(row.teamBId) : undefined;
+  // A room made again for the same match (after a retry, or the old one was removed) is a new alert with
+  // the new link; the alerts for the old room go, so nobody is sent to a deleted channel.
+  const channel = input.url ? /\/(\d+)$/.exec(input.url)?.[1] : undefined;
+  const dedupeKey = `room:${row.id}:${row.teamAId ?? "-"}:${row.teamBId ?? "-"}:${channel ?? "site"}`;
+  await prisma.notification.deleteMany({ where: { matchId: row.id, kind: "ROOM_READY", dedupeKey: { not: dedupeKey } } });
   const sent = await notify(prisma, [...(a?.ids ?? []), ...(b?.ids ?? [])], {
     kind: "ROOM_READY",
     tournamentId,
@@ -228,7 +233,7 @@ export async function roomReady(tournamentId: string, matchRef: string, body: un
     title: `ห้องแข่ง M${row.number} พร้อมแล้ว`,
     body: `${row.tournament.name} · ${a?.name ?? "-"} พบ ${b?.name ?? "-"}${row.scheduledAt ? ` · เริ่ม ${thaiWhen(row.scheduledAt)}` : ""}`,
     link: input.url ?? tournamentLink(tournamentId),
-    dedupeKey: `room:${row.id}:${row.teamAId ?? "-"}:${row.teamBId ?? "-"}`,
+    dedupeKey,
   });
   return { sent };
 }

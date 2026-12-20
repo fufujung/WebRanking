@@ -138,6 +138,15 @@ describe("match rooms", () => {
     assert.equal(box.data[0].kind, "ROOM_READY");
     assert.equal(box.data[0].link, url);
     assert.match(box.data[0].title, /ห้องแข่ง M1 พร้อมแล้ว/);
+
+    // The room is made again (a new channel): a new alert with the new link replaces the old one.
+    const moved = "https://discord.com/channels/111111111111111111/333333333333333333";
+    assert.equal((await ok("POST", `/tournaments/${t.id}/bracket/matches/M1/room-ready`, { url: moved })).sent, 7);
+    for (const id of [people.A[0], people.B[0], people.extraA]) {
+      const rooms = (await inbox(id)).data.filter((x) => x.kind === "ROOM_READY");
+      assert.equal(rooms.length, 1, "only the current room is listed");
+      assert.equal(rooms[0].link, moved);
+    }
   });
 });
 
