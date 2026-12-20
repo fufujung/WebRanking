@@ -4,6 +4,7 @@ import Link from "@/components/LoadingLink";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getDailyCoinStatus } from "@/app/predict/actions";
+import { getUnreadAlertCount } from "@/app/notifications/actions";
 
 export function NotificationBell() {
   const path = usePathname();
@@ -12,8 +13,9 @@ export function NotificationBell() {
     let active = true;
     const refresh = async () => {
       try {
-        const daily = await getDailyCoinStatus();
-        if (active && "claimed" in daily) setCount(daily.claimed ? 0 : 1);
+        const [daily, alerts] = await Promise.all([getDailyCoinStatus(), getUnreadAlertCount()]);
+        // The unclaimed daily coins count as one, plus each unread match alert.
+        if (active) setCount(("claimed" in daily && !daily.claimed ? 1 : 0) + alerts);
       } catch { /* Keep the last known count during a network error. */ }
     };
     void refresh();

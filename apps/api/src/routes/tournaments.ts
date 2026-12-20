@@ -17,6 +17,7 @@ import { addToSeason, tournamentSeason } from "../lib/seasons.js";
 import { setStories, tournamentStories } from "../lib/stories.js";
 import { deleteDraft, draftRef, saveDraft, tournamentDrafts } from "../lib/drafts.js";
 import { assertTwoTeamCapacity, saveSpecialTeams, specialTeamsView } from "../lib/specialTeams.js";
+import { roomReady } from "../lib/notifications.js";
 
 export const tournaments = Router();
 
@@ -364,6 +365,11 @@ tournaments.post("/:id/bracket/matches/:match/reopen", requireAdmin, async (req,
 
 tournaments.post("/:id/bracket/matches/:match/checkin", requireAdmin, async (req, res) => {
   res.json(await comp.checkIn(String(req.params.id), String(req.params.match), req.body));
+});
+
+/** The bot made the Discord room of a match: both teams get a website alert with its link. */
+tournaments.post("/:id/bracket/matches/:match/room-ready", requireAdmin, async (req, res) => {
+  res.json(await roomReady(String(req.params.id), String(req.params.match), req.body));
 });
 
 tournaments.post("/:id/bracket/matches/:match/dispute", requireAdmin, async (req, res) => {

@@ -132,7 +132,7 @@ Members authenticate with Discord. A character is optional: members can predict 
 
 Open `/admin/games`, add or select a game, then open its settings. Organizers can manage the game's name, logo, character linking, teams, guilds, reserve registration, and solo registration; set its ranks from lowest to highest (with optional icons); and configure its own positions or leave the position list empty. Rank changes use stable configuration IDs and can be archived without deleting past tournament signups. Each game has separate profiles, ranks, teams, and standings. The `/me` page displays competition details and registered events only for the selected game. No additional database migration is required for these settings.
 
-A notification bell next to the profile icon opens the dedicated `/notifications` page, including the daily coin claim. Persistent notifications and event integration are planned.
+A notification bell next to the profile icon opens the dedicated `/notifications` page, including the daily coin claim and alerts about the member's own matches: a new or cleared match time, a reminder 10 minutes before a live match, the solo team draw (team or reserve) and the Discord match room being ready (with its link). Alerts reach accounts that are linked to a team in the tournament through Discord; they appear on the website only (no phone push). The bell counts the unclaimed daily coins and unread alerts. Read alerts are removed after 7 days.
 
 ### Special competitions and seasons
 
@@ -184,7 +184,7 @@ Follow applicable promotional and giveaway requirements when organizing prize ca
 | `/predict`                   | Predictions, coin wallet, and rewards              |
 | `/blacklist`                 | Active blacklist entries                           |
 | `/me`                        | Member profiles, teams, and guilds                 |
-| `/notifications`             | Member notifications and daily coin claim          |
+| `/notifications`             | Match alerts and daily coin claim                  |
 | `/admin`                     | Organizer dashboard and data management            |
 
 ## Project structure

@@ -194,6 +194,52 @@ paths:
       responses:
         "200": { description: "{ position, players: [{ id, name }] }" }
         "404": { description: No character is linked to this Discord account }
+  /api/v1/members/{discordId}/notifications:
+    parameters:
+      - { $ref: "#/components/parameters/discordId" }
+    get:
+      tags: [Members]
+      summary: This member's website alerts about their matches, newest first (at most 50), and the unread count (admin)
+      responses:
+        "200":
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  unread: { type: integer }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        kind: { type: string, enum: [MATCH_TIME, MATCH_REMINDER, TEAM_DRAWN, RESERVE, ROOM_READY] }
+                        tournamentId: { type: string, nullable: true }
+                        matchId: { type: string, nullable: true }
+                        title: { type: string }
+                        body: { type: string }
+                        link: { type: string, nullable: true, description: A website path, or the match room in Discord }
+                        createdAt: { type: string, format: date-time }
+                        readAt: { type: string, format: date-time, nullable: true }
+  /api/v1/members/{discordId}/notifications/unread:
+    parameters:
+      - { $ref: "#/components/parameters/discordId" }
+    get:
+      tags: [Members]
+      summary: How many of this member's alerts are unread (admin)
+      responses:
+        "200": { description: "{ unread }" }
+  /api/v1/members/{discordId}/notifications/read:
+    parameters:
+      - { $ref: "#/components/parameters/discordId" }
+    post:
+      tags: [Members]
+      summary: Mark alerts read; without ids, all of them. Read alerts are removed after 7 days (admin)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { ids: { type: array, items: { type: string }, maxItems: 100 } } } } } }
+      responses:
+        "200": { description: "{ updated, unread }" }
   /api/v1/members/{discordId}/solo/{tournamentId}:
     parameters:
       - { $ref: "#/components/parameters/discordId" }
@@ -1714,6 +1760,17 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { force: { type: boolean } } } } } }
       responses:
         "200": { description: Bracket match }
+  /api/v1/tournaments/{id}/bracket/matches/{match}/room-ready:
+    parameters:
+      - $ref: "#/components/parameters/id"
+      - { name: match, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Brackets]
+      summary: The bot made this match's Discord room; both teams get a website alert (once per pairing) (admin)
+      requestBody: { content: { application/json: { schema: { type: object, properties: { url: { type: string, description: "https://discord.com/channels/<server>/<channel>" } } } } } }
+      responses:
+        "200": { description: "{ sent }: how many alerts were made" }
+        "404": { description: No such match }
   /api/v1/tournaments/{id}/bracket/matches/{match}/dispute:
     parameters:
       - $ref: "#/components/parameters/id"

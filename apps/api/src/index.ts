@@ -9,6 +9,7 @@ import { tuneDatabase } from "./lib/db.js";
 import { runStartup } from "./lib/lifecycle.js";
 import { backfillReserveSeasons } from "./lib/special.js";
 import { refreshTournamentStatuses, startTournamentStatusPoller } from "./lib/tournamentStatus.js";
+import { startNotificationPoller } from "./lib/notifications.js";
 
 if (!process.env.DATABASE_URL?.trim()) {
   console.error("API configuration error: DATABASE_URL is missing. Set it in apps/api/.env or the process environment before starting the API. See apps/api/.env.example.");
@@ -35,6 +36,8 @@ void runStartup(async () => {
   await recomputeRatings();
   await refreshTournamentStatuses();
   startTournamentStatusPoller();
+  // Website alerts: the 10-minute match reminder, and read alerts older than 7 days go.
+  startNotificationPoller();
 });
 
 // Lucky draws: close the ones whose time is up and read the YouTube chat of the open ones.

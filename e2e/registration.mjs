@@ -286,6 +286,42 @@ if (process.argv[2] === "--fixture-api") {
     await page.getByRole("heading", { name: "ไม่พบหน้านี้" }).waitFor();
     await unlinkContext.close();
     console.log("PASS Unlink confirmation, cancellation, ownership and successful unlink");
+    // Match alerts: a member in a started bracket sees the new match time and the room link on /notifications.
+    const call = async (method, url, body) => {
+      const res = await fetch(`${f.api}/api/v1${url}`, { method, headers: { "X-API-Key": f.key, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      const json = await res.json();
+      assert.ok(res.ok, `${method} ${url}: ${JSON.stringify(json)}`);
+      return json;
+    };
+    const alertUser = "880000000000000077";
+    const alertCup = await call("POST", "/tournaments", { name: "Alert Browser Cup", startDate: new Date(Date.now() + 86400_000).toISOString(), format: "SINGLE_ELIMINATION", registrationOpen: true, rosterMin: 1, rosterMax: 3 });
+    const bells = await call("POST", `/tournaments/${alertCup.id}/registrations`, { teamName: "Alert Bells", captainDiscordId: alertUser, players: [{ name: "Alert Bell", discordId: alertUser }] });
+    const gongs = await call("POST", `/tournaments/${alertCup.id}/registrations`, { teamName: "Alert Gongs", captainDiscordId: "880000000000000078", players: [{ name: "Alert Gong", discordId: "880000000000000078" }] });
+    await call("POST", `/tournaments/${alertCup.id}/bracket/seed`, { method: "manual", order: [bells.id, gongs.id] });
+    await call("POST", `/tournaments/${alertCup.id}/bracket/start`, {});
+    await call("POST", `/tournaments/${alertCup.id}/bracket/schedule`, { match: "M1", scheduledAt: new Date(Date.now() + 2 * 3600_000).toISOString() });
+    await call("POST", `/tournaments/${alertCup.id}/bracket/matches/M1/room-ready`, { url: "https://discord.com/channels/111111111111111111/222222222222222222" });
+    const alertContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await login(alertContext, alertUser);
+    const alertPage = await alertContext.newPage();
+    alertPage.on("pageerror", (e) => errors.push(e.message));
+    await alertPage.goto(base + "/notifications");
+    await alertPage.locator("#match-alerts-title", { hasText: "แมตช์ของฉัน" }).waitFor();
+    await alertPage.locator(".match-alert.is-unread", { hasText: "ห้องแข่ง M1 พร้อมแล้ว" }).locator("a[href^='https://discord.com/channels/']").waitFor();
+    await alertPage.locator(".match-alert.is-unread", { hasText: "เวลาแข่ง M1" }).filter({ hasText: "Alert Bells พบ Alert Gongs" }).first().waitFor();
+    assert.equal(await alertPage.locator(".match-alert.is-unread").count(), 3, "first match time, the new time and the room");
+    await alertPage.locator(".tr-notification-count").filter({ hasText: /^[34]$/ }).waitFor();
+    await alertPage.screenshot({ path: path.join(out, "match-alerts-desktop.png"), fullPage: true });
+    await alertPage.setViewportSize({ width: 375, height: 812 });
+    assert.equal(await alertPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false, "match alerts fit a phone");
+    await alertPage.screenshot({ path: path.join(out, "match-alerts-mobile.png"), fullPage: true });
+    await alertPage.getByRole("button", { name: "อ่านทั้งหมดแล้ว" }).click();
+    await alertPage.locator(".match-alert.is-unread").first().waitFor({ state: "detached" });
+    await alertPage.reload();
+    assert.equal(await alertPage.locator(".match-alert.is-unread").count(), 0, "read alerts stay read");
+    assert.equal(await alertPage.locator(".match-alert").count(), 3, "read alerts are still listed");
+    await alertContext.close();
+    console.log("PASS Match alerts: times and room link on /notifications and the bell, mark all read, mobile width");
     assert.deepEqual(errors, []);
     console.log("PASS Home, category lists, tournament-only search, prediction links, mobile overflow and keyboard search");
   } catch (e) {

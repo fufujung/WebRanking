@@ -1751,6 +1751,8 @@ export class TourManager {
         allowedMentions: { users: members },
       });
       await header.pin().catch(() => null);
+      // The website alerts both teams too, with a link to this room. A failure here never stops the room.
+      await this.api.post(`/tournaments/${tour.tournamentId}/bracket/matches/${m.id}/room-ready`, { url: `https://discord.com/channels/${guild.id}/${channel.id}` }).catch((e) => this.log("room alert failed:", e instanceof Error ? e.message : e));
       this.saveRoom(tour.tournamentId, m.id, {
         channelId: channel.id,
         voiceChannelId: voice?.id ?? null,

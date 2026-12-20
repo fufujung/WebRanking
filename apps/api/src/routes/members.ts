@@ -13,6 +13,7 @@ import { checkReserve, joinReserve, leaveReserve, myReserve, myReserves } from "
 import { acceptInvite, cancelInvite, createGuild, declineInvite, editGuild, inviteToGuild, kickFromGuild, leaveGuild, passLeader } from "../lib/guilds.js";
 import { createTeam, inviteInfo, joinTeam, kickMember, leaveTeam, makeCaptain, memberView, resetInvite } from "../lib/teamSelf.js";
 import { prisma } from "../lib/db.js";
+import { listFor, markRead, unreadCount } from "../lib/notifications.js";
 
 /**
  * A logged-in player's own page and team, on behalf of their Discord account.
@@ -87,6 +88,18 @@ members.post("/:discordId/tournaments/:tournamentId/join", async (req, res) => {
 members.post("/:discordId/solo/:tournamentId/join", async (req, res) => {
   const discordId = who(req.params.discordId);
   res.json(await signUp(discordId, String(req.params.tournamentId), req.body, true));
+});
+
+/** The member's website alerts about their matches (newest first, at most 50) and the unread count. */
+members.get("/:discordId/notifications", async (req, res) => {
+  res.json(await listFor(who(req.params.discordId)));
+});
+members.get("/:discordId/notifications/unread", async (req, res) => {
+  res.json(await unreadCount(who(req.params.discordId)));
+});
+/** Marks alerts read: { ids } for some, nothing for all. Only the member's own alerts change. */
+members.post("/:discordId/notifications/read", async (req, res) => {
+  res.json(await markRead(who(req.params.discordId), req.body));
 });
 
 /** Signs up alone for a SOLO tournament with position and rank (again to change them). */

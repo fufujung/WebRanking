@@ -758,6 +758,9 @@ describe("a whole tournament from Discord", () => {
     assert.deepEqual(header.buttons.map((x: any) => x.custom_id.split(":")[1]), ["tci", "tsr", "two", "tdp", "tad"]);
     assert.match(header.content, new RegExp(`<@${captain(0)}>`));
     assert.ok(announce().texts.some((t) => /เริ่มแข่งแล้ว/.test(t)));
+    // The website alerts the players too, with the room's link.
+    const alert = await prisma.notification.findFirst({ where: { discordId: captain(0), kind: "ROOM_READY", matchId: m1.id } });
+    assert.equal(alert?.link, `https://discord.com/channels/${GUILD}/${room.id}`);
 
     // Each match also gets a private voice room in the same category.
     const voice = channels.get(rooms[m1.id].voiceChannelId!)!;

@@ -1,0 +1,238 @@
+/**
+ * Website alerts about a player's matches (กระดิ่งแจ้งเตือนบนเว็บ). The API writes one row per Discord
+ * account where the event happens: a new match time, the 10-minute reminder, the solo team draw, and
+ * a match room ready (the bot reports that one, as it makes the rooms). Discord keeps its own messages;
+ * these are only for the website. Read alerts are removed after 7 days.
+ */
+import type { BracketMatch, Prisma } from "@prisma/client";
+import { z } from "zod";
+import { prisma } from "./db.js";
+import { fail } from "./errors.js";
+import { writesHeld } from "./lifecycle.js";
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+export type NotificationKind = "MATCH_TIME" | "MATCH_REMINDER" | "TEAM_DRAWN" | "RESERVE" | "ROOM_READY";
+
+export const REMIND_BEFORE_MS = 10 * 60_000;
+export const KEEP_READ_MS = 7 * 24 * 60 * 60_000;
+
+interface Alert {
+  kind: NotificationKind;
+  tournamentId: string;
+  matchId?: string | null;
+  title: string;
+  body: string;
+  link?: string | null;
+  dedupeKey: string;
+}
+
+const fmt = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const thaiWhen = (d: Date) => `${fmt.format(d)} น.`;
+
+const tournamentLink = (id: string) => `/tournaments/${id}`;
+
+function parseIds(json: string | null | undefined): string[] {
+  try {
+    const v = JSON.parse(json ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The Discord accounts of each team in a tournament: captain, roster and the extra members let into match rooms. */
+export async function teamRecipients(db: Db, tournamentId: string, teamIds: string[]) {
+  const entries = await db.tournamentEntry.findMany({
+    where: { tournamentId, teamId: { in: teamIds } },
+    select: { teamId: true, captainDiscordId: true, memberDiscordIds: true, roster: { select: { discordId: true } }, team: { select: { name: true } } },
+  });
+  const out = new Map<string, { name: string; ids: string[] }>();
+  for (const e of entries) {
+    const ids = new Set<string>();
+    if (e.captainDiscordId) ids.add(e.captainDiscordId);
+    for (const id of parseIds(e.memberDiscordIds)) ids.add(id);
+    for (const r of e.roster) if (r.discordId) ids.add(r.discordId);
+    out.set(e.teamId, { name: e.team.name, ids: [...ids] });
+  }
+  return out;
+}
+
+/** Saves one alert per account; an event already sent to that account is skipped. */
+export async function notify(db: Db, discordIds: Iterable<string>, alert: Alert) {
+  let made = 0;
+  for (const discordId of new Set(discordIds)) {
+    const data = { discordId, ...alert, matchId: alert.matchId ?? null, link: alert.link ?? null };
+    const existing = await db.notification.findUnique({ where: { discordId_dedupeKey: { discordId, dedupeKey: alert.dedupeKey } }, select: { id: true } });
+    if (existing) continue;
+    await db.notification.create({ data });
+    made++;
+  }
+  return made;
+}
+
+/** Alerts never stop the action they describe: a failure is logged and the action goes on. */
+export async function safely(what: string, fn: () => Promise<unknown>) {
+  try {
+    await fn();
+  } catch (e) {
+    console.error(`Notification (${what}) failed:`, e instanceof Error ? e.message : e);
+  }
+}
+
+/** The teams of these matches learn their (new) match time, or that it was cleared. */
+export async function notifyMatchTimes(db: Db, tournamentId: string, rows: Pick<BracketMatch, "id" | "number" | "teamAId" | "teamBId" | "status" | "scheduledAt">[]) {
+  const open = rows.filter((r) => r.status !== "DONE" && r.status !== "SKIPPED" && (r.teamAId || r.teamBId));
+  if (!open.length) return 0;
+  const t = await db.tournament.findUnique({ where: { id: tournamentId }, select: { name: true } });
+  if (!t) return 0;
+  const teams = await teamRecipients(db, tournamentId, open.flatMap((r) => [r.teamAId, r.teamBId]).filter((x): x is string => Boolean(x)));
+  let made = 0;
+  for (const r of open) {
+    const a = r.teamAId ? teams.get(r.teamAId) : undefined;
+    const b = r.teamBId ? teams.get(r.teamBId) : undefined;
+    const pair = `${a?.name ?? "รอทีม"} พบ ${b?.name ?? "รอทีม"}`;
+    made += await notify(db, [...(a?.ids ?? []), ...(b?.ids ?? [])], {
+      kind: "MATCH_TIME",
+      tournamentId,
+      matchId: r.id,
+      title: r.scheduledAt ? `เวลาแข่ง M${r.number}: ${thaiWhen(r.scheduledAt)}` : `ยกเลิกเวลาแข่ง M${r.number}`,
+      body: r.scheduledAt ? `${t.name} · ${pair}` : `${t.name} · ${pair} · รอผู้จัดตั้งเวลาใหม่`,
+      link: tournamentLink(tournamentId),
+      dedupeKey: `time:${r.id}:${r.scheduledAt?.toISOString() ?? "none"}`,
+    });
+  }
+  return made;
+}
+
+/** After a solo draw is confirmed: each player learns their team, and the reserves that they wait. */
+export async function notifyDraw(db: Db, tournamentId: string, reserveDiscordIds: string[]) {
+  const t = await db.tournament.findUnique({ where: { id: tournamentId }, select: { name: true } });
+  if (!t) return 0;
+  const entries = await db.tournamentEntry.findMany({ where: { tournamentId }, select: { id: true, teamId: true } });
+  const teams = await teamRecipients(db, tournamentId, entries.map((e) => e.teamId));
+  let made = 0;
+  for (const e of entries) {
+    const team = teams.get(e.teamId);
+    if (!team) continue;
+    made += await notify(db, team.ids, {
+      kind: "TEAM_DRAWN",
+      tournamentId,
+      title: `สุ่มทีมแล้ว: คุณอยู่ทีม ${team.name}`,
+      body: `${t.name} · ดูเพื่อนร่วมทีมได้ที่หน้าทัวร์`,
+      link: tournamentLink(tournamentId),
+      dedupeKey: `draw:${e.id}`,
+    });
+  }
+  made += await notify(db, reserveDiscordIds, {
+    kind: "RESERVE",
+    tournamentId,
+    title: "สุ่มทีมแล้ว: คุณเป็นตัวสำรอง",
+    body: `${t.name} · ผู้จัดจะติดต่อถ้ามีที่ว่าง`,
+    link: tournamentLink(tournamentId),
+    // Reserves are the last to sign up, so a new draw of the same people keeps them reserves: told once.
+    dedupeKey: `reserve:${tournamentId}`,
+  });
+  return made;
+}
+
+/** Reminds both teams of every live match that starts within the next 10 minutes, once per start time. */
+export async function remindDueMatches(now = new Date()) {
+  const rows = await prisma.bracketMatch.findMany({
+    where: { status: "READY", scheduledAt: { gt: now, lte: new Date(now.getTime() + REMIND_BEFORE_MS) }, tournament: { bracketStatus: "LIVE" } },
+    include: { tournament: { select: { name: true } } },
+  });
+  let made = 0;
+  for (const r of rows) {
+    const teams = await teamRecipients(prisma, r.tournamentId, [r.teamAId, r.teamBId].filter((x): x is string => Boolean(x)));
+    const a = r.teamAId ? teams.get(r.teamAId) : undefined;
+    const b = r.teamBId ? teams.get(r.teamBId) : undefined;
+    made += await notify(prisma, [...(a?.ids ?? []), ...(b?.ids ?? [])], {
+      kind: "MATCH_REMINDER",
+      tournamentId: r.tournamentId,
+      matchId: r.id,
+      title: `อีกไม่ถึง 10 นาทีแข่ง M${r.number} (${thaiWhen(r.scheduledAt!)})`,
+      body: `${r.tournament.name} · ${a?.name ?? "-"} พบ ${b?.name ?? "-"} · เข้าห้องแข่งใน Discord แล้วกดเช็คอิน`,
+      link: tournamentLink(r.tournamentId),
+      dedupeKey: `remind:${r.id}:${r.scheduledAt!.toISOString()}`,
+    });
+  }
+  return made;
+}
+
+/** Read alerts older than 7 days go. */
+export async function pruneRead(now = new Date()) {
+  const { count } = await prisma.notification.deleteMany({ where: { readAt: { lt: new Date(now.getTime() - KEEP_READ_MS) } } });
+  return count;
+}
+
+export function startNotificationPoller(everyMs = 30_000) {
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy || writesHeld()) return;
+    busy = true;
+    try {
+      await remindDueMatches();
+      await pruneRead();
+    } catch (error) {
+      console.error("Match reminders failed:", error);
+    } finally {
+      busy = false;
+    }
+  }, everyMs);
+  timer.unref();
+  return timer;
+}
+
+// ---------- The bot reports a match room ----------
+
+const roomInput = z.object({ url: z.string().url().regex(/^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/channels\/\d+\/\d+$/, "A Discord channel link").optional() });
+
+export async function roomReady(tournamentId: string, matchRef: string, body: unknown) {
+  const input = roomInput.parse(body ?? {});
+  const byNumber = /^m?(\d+)$/i.exec(matchRef.trim());
+  const row = await prisma.bracketMatch.findFirst({
+    where: { tournamentId, OR: [{ id: matchRef }, { code: matchRef }, ...(byNumber ? [{ number: Number(byNumber[1]) }] : [])] },
+    include: { tournament: { select: { name: true } } },
+  });
+  if (!row) throw fail(404, "Bracket match not found", "ไม่พบแมตช์นี้ในสาย");
+  const teams = await teamRecipients(prisma, tournamentId, [row.teamAId, row.teamBId].filter((x): x is string => Boolean(x)));
+  const a = row.teamAId ? teams.get(row.teamAId) : undefined;
+  const b = row.teamBId ? teams.get(row.teamBId) : undefined;
+  const sent = await notify(prisma, [...(a?.ids ?? []), ...(b?.ids ?? [])], {
+    kind: "ROOM_READY",
+    tournamentId,
+    matchId: row.id,
+    title: `ห้องแข่ง M${row.number} พร้อมแล้ว`,
+    body: `${row.tournament.name} · ${a?.name ?? "-"} พบ ${b?.name ?? "-"}${row.scheduledAt ? ` · เริ่ม ${thaiWhen(row.scheduledAt)}` : ""}`,
+    link: input.url ?? tournamentLink(tournamentId),
+    dedupeKey: `room:${row.id}:${row.teamAId ?? "-"}:${row.teamBId ?? "-"}`,
+  });
+  return { sent };
+}
+
+// ---------- A member's own alerts ----------
+
+export async function listFor(discordId: string) {
+  const data = await prisma.notification.findMany({
+    where: { discordId },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: { id: true, kind: true, tournamentId: true, matchId: true, title: true, body: true, link: true, createdAt: true, readAt: true },
+  });
+  const unread = await prisma.notification.count({ where: { discordId, readAt: null } });
+  return { data, unread };
+}
+
+export async function unreadCount(discordId: string) {
+  return { unread: await prisma.notification.count({ where: { discordId, readAt: null } }) };
+}
+
+const readInput = z.object({ ids: z.array(z.string().min(1).max(40)).max(100).optional() });
+
+/** Marks the given alerts (or all) of this account as read; another account's ids are ignored. */
+export async function markRead(discordId: string, body: unknown) {
+  const { ids } = readInput.parse(body ?? {});
+  const { count } = await prisma.notification.updateMany({ where: { discordId, readAt: null, ...(ids ? { id: { in: ids } } : {}) }, data: { readAt: new Date() } });
+  return { updated: count, ...(await unreadCount(discordId)) };
+}

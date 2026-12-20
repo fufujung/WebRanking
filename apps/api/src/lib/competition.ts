@@ -34,6 +34,7 @@ import {
 import { bracketResultInput, matchInput, normaliseName, registrationInput, rosterInput, seedingInput } from "./validate.js";
 import { teamSummary } from "./selects.js";
 import { assertTwoTeamCapacity } from "./specialTeams.js";
+import { notifyMatchTimes, safely } from "./notifications.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -487,6 +488,8 @@ export function start(tournamentId: string) {
       }
       await tx.tournament.update({ where: { id: tournamentId }, data: { bracketStatus: "LIVE", status: "ONGOING", registrationOpen: false } });
     });
+    // Teams with a first match learn its time on the website.
+    await safely("start", async () => notifyMatchTimes(prisma, tournamentId, (await loadRows(tournamentId)).filter((r) => r.status === "READY" && r.scheduledAt)));
     return bracketView(tournamentId);
   });
 }
@@ -719,6 +722,10 @@ export function schedule(tournamentId: string, body: unknown) {
     const targets = input.match ? [findRow(rows, input.match)] : rows.filter((r) => r.stage === input.stage && r.round === input.round);
     if (!targets.length) throw fail(404, "No matches in that round", "ไม่พบแมตช์ในรอบนี้");
     await prisma.bracketMatch.updateMany({ where: { id: { in: targets.map((r) => r.id) } }, data: { scheduledAt: input.scheduledAt } });
+    if (t.bracketStatus !== "DRAFT") {
+      const changed = targets.filter((r) => (r.scheduledAt?.getTime() ?? null) !== (input.scheduledAt?.getTime() ?? null));
+      await safely("schedule", () => notifyMatchTimes(prisma, tournamentId, changed.map((r) => ({ ...r, scheduledAt: input.scheduledAt }))));
+    }
     return { updated: targets.map((r) => r.number) };
   });
 }
