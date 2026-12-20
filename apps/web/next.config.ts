@@ -9,7 +9,7 @@ const config: NextConfig = {
   async rewrites() {
     return [{ source: "/uploads/:file", destination: `${apiUrl}/uploads/:file` }];
   },
-  experimental: { serverActions: { bodySizeLimit: "2mb" } },
+  experimental: { agentUpgrade: "security", serverActions: { bodySizeLimit: "2mb" } },
   poweredByHeader: false,
   // Hardening for every page: no framing (clickjacking), no content sniffing, no plugins,
   // only https once a browser has seen the site over https, and no camera/mic/location access.

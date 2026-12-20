@@ -35,6 +35,18 @@ export class JsonStore<T extends object> {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
-    fs.renameSync(tmp, this.file);
+    // Windows can briefly lock either file (e.g. during antivirus scanning).
+    // Retry the atomic replacement rather than deleting the last good snapshot.
+    const retryDelay = new Int32Array(new SharedArrayBuffer(4));
+    for (let attempt = 0; ; attempt++) {
+      try {
+        fs.renameSync(tmp, this.file);
+        return;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (attempt >= 5 || !["EPERM", "EBUSY", "EACCES"].includes(code ?? "")) throw error;
+        Atomics.wait(retryDelay, 0, 0, 10 * 2 ** attempt);
+      }
+    }
   }
 }
