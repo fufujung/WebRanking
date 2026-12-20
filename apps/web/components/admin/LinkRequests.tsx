@@ -33,7 +33,7 @@ export function LinkRequests({ rows }: { rows: LinkRequest[] }) {
               <strong>{r.player.name}</strong>
             </Link>
             <div className="muted small">
-              UID {r.player.uid ?? "-"}{r.player.server ? ` · ${r.player.server}` : ""}{r.player.team ? ` · ${r.player.team.name}` : ""} · ขอโดย <strong>{r.name ?? "Discord"}</strong>{" "}
+              UID {r.player.uid ?? "-"}{r.player.team ? ` · ${r.player.team.name}` : ""} · ขอโดย <strong>{r.name ?? "Discord"}</strong>{" "}
               <span className="mono">({r.discordId})</span> · {fmtDateTime(r.createdAt)}
               {r.player.discordId && <span className="pill pill-warn" style={{ marginLeft: 6 }}>ผูกกับบัญชีอื่นอยู่</span>}
             </div>

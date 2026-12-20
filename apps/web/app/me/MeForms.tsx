@@ -37,7 +37,6 @@ export function ClaimForm({ first, games }: { first: boolean; games: Game[] }) {
           </label>
         )}
         <label>UID ในเกม *<input name="uid" required maxLength={40} placeholder="เช่น 812345678" /></label>
-        <label>Server<input name="server" maxLength={40} placeholder="เช่น Asia" /></label>
         <label>ชื่อในเกม {state?.needsName ? "*" : "(ถ้าสร้างใหม่)"}<input name="name" maxLength={100} required={state?.needsName} autoFocus={state?.needsName} /></label>
       </div>
       {state?.error && <div className="error">{state.error}</div>}

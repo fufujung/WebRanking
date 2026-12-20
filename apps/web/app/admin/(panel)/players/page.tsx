@@ -69,7 +69,7 @@ export default async function AdminPlayers({ searchParams }: { searchParams: Pro
                     </Link>
                   </td>
                   <td>
-                    {p.uid ? <span className="mono">{p.uid}{p.server ? <span className="muted small"> · {p.server}</span> : null}</span> : <Link href={`/admin/players/${p.id}`} className="pill pill-warn">ใส่ UID</Link>}
+                    {p.uid ? <span className="mono">{p.uid}</span> : <Link href={`/admin/players/${p.id}`} className="pill pill-warn">ใส่ UID</Link>}
                   </td>
                   <td className="hide-sm">{p.team ? <Link href={`/admin/teams/${p.team.id}`}>{p.team.name}</Link> : <span className="muted">ไม่มีสังกัด</span>}</td>
                   <td className="num"><strong>{p.mmr ?? "-"}</strong></td>

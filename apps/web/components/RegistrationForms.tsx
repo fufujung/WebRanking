@@ -28,7 +28,6 @@ export function RegistrationClaimForm({ games, gameId, next }: { games: { id: st
     <input type="hidden" name="next" value={next} />
     {gameId ? <input type="hidden" name="gameId" value={gameId} /> : <label>เกม *<select name="gameId" required defaultValue=""><option value="" disabled>เลือกเกม</option>{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
     <label>UID ในเกม *<input name="uid" required maxLength={40} /></label>
-    <label>Server<input name="server" maxLength={40} /></label>
     <label>ชื่อในเกม (สำหรับตัวละครใหม่)<input name="name" maxLength={100} required={state?.needsName} /></label>
     {state?.error && <p role="alert" className="error">{state.error}</p>}{state?.ok && <p role="status" className="success">{state.ok}</p>}
     <button className="btn btn-primary" disabled={pending}>{pending ? "กำลังตรวจสอบ…" : "ผูกตัวละคร"}</button>
