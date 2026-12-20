@@ -13,6 +13,7 @@ import { normaliseName, POSITIONS, type Position } from "./validate.js";
 import { activeRanks, configFor, DEFAULT_POSITIONS, DEFAULT_SOLO_RANKS, positionAllowed, rankForName, type GameConfig, type GamePosition, type GameRank } from "./games.js";
 import { serial } from "./competition.js";
 import { assertOneCharacterPerGame } from "./members.js";
+import { notifyDraw, safely } from "./notifications.js";
 
 /** Used while the tournament's game has no ranks set: Kuroko's season ranks, lowest first. */
 export { DEFAULT_SOLO_RANKS };
@@ -269,45 +270,51 @@ export async function drawTeams(tournamentId: string) {
 /** Saves drawn teams: each becomes a team registered in the tournament with its roster. */
 export async function confirmTeams(tournamentId: string, body: unknown) {
   const input = confirmInput.parse(body);
-  await serial(() => prisma.$transaction(async (tx) => {
-    const { t, signups, playing, revision } = await drawSnapshot(tournamentId, tx);
-    const byId = new Map(signups.map((s) => [s.playerId, s]));
-    const existing = await tx.tournamentEntry.findMany({ where: { tournamentId } });
-    if (existing.length && !input.replace) throw fail(409, "Teams were drawn already", "สุ่มทีมไว้แล้ว ต้องการแทนที่ทีมเดิมไหม", { needsReplace: true });
-    if (revision !== input.revision) throw fail(409, "The draw is outdated", "รายชื่อหรือข้อมูลผู้เล่นเปลี่ยนแล้ว กรุณาสุ่มทีมใหม่", { staleDraw: true });
-    const all = input.teams.flat();
-    if (new Set(all).size !== all.length) throw fail(400, "A player is in two teams", "มีผู้เล่นอยู่สองทีม");
-    if (input.teams.some((team) => team.length !== t.teamSize)) throw fail(400, `Every team needs ${t.teamSize} players`, `ทุกทีมต้องมี ${t.teamSize} คน`);
-    if (input.teams.length < 2 || all.length !== playing || signups.slice(0, playing).some((s) => !all.includes(s.playerId))) {
-      throw fail(400, "Teams must contain the complete eligible draw pool", "ทีมต้องมีผู้สมัครที่มีสิทธิ์ครบทุกคน ไม่รวมตัวสำรอง");
-    }
-    await assertOnSeason(tx, t, all);
-    if (existing.length) {
-      if (await tx.match.count({ where: { tournamentId } })) throw fail(409, "Matches have been played", "มีผลการแข่งแล้ว เปลี่ยนทีมไม่ได้");
-      await tx.bracketMatch.deleteMany({ where: { tournamentId } });
-      await tx.tournamentEntry.deleteMany({ where: { tournamentId } });
-      // Teams made only for this draw go too.
-      for (const e of existing) {
-        const used = (await tx.tournamentEntry.count({ where: { teamId: e.teamId } })) + (await tx.player.count({ where: { teamId: e.teamId } })) + (await tx.match.count({ where: { OR: [{ teamAId: e.teamId }, { teamBId: e.teamId }] } }));
-        if (!used) await tx.team.delete({ where: { id: e.teamId } });
+  await serial(async () => {
+    await prisma.$transaction(async (tx) => {
+      const { t, signups, playing, revision } = await drawSnapshot(tournamentId, tx);
+      const byId = new Map(signups.map((s) => [s.playerId, s]));
+      const existing = await tx.tournamentEntry.findMany({ where: { tournamentId } });
+      if (existing.length && !input.replace) throw fail(409, "Teams were drawn already", "สุ่มทีมไว้แล้ว ต้องการแทนที่ทีมเดิมไหม", { needsReplace: true });
+      if (revision !== input.revision) throw fail(409, "The draw is outdated", "รายชื่อหรือข้อมูลผู้เล่นเปลี่ยนแล้ว กรุณาสุ่มทีมใหม่", { staleDraw: true });
+      const all = input.teams.flat();
+      if (new Set(all).size !== all.length) throw fail(400, "A player is in two teams", "มีผู้เล่นอยู่สองทีม");
+      if (input.teams.some((team) => team.length !== t.teamSize)) throw fail(400, `Every team needs ${t.teamSize} players`, `ทุกทีมต้องมี ${t.teamSize} คน`);
+      if (input.teams.length < 2 || all.length !== playing || signups.slice(0, playing).some((s) => !all.includes(s.playerId))) {
+        throw fail(400, "Teams must contain the complete eligible draw pool", "ทีมต้องมีผู้สมัครที่มีสิทธิ์ครบทุกคน ไม่รวมตัวสำรอง");
       }
-      await tx.tournament.update({ where: { id: tournamentId }, data: { bracketStatus: "NONE" } });
-    }
-    const taken = new Set((await tx.team.findMany({ select: { name: true } })).map((x) => normaliseName(x.name)));
-    for (const [i, team] of input.teams.entries()) {
-      let name = `${t.name} ทีม ${i + 1}`;
-      for (let n = 2; taken.has(normaliseName(name)); n++) name = `${t.name} ทีม ${i + 1} (${n})`;
-      taken.add(normaliseName(name));
-      const created = await tx.team.create({ data: { name, gameId: t.gameId } });
-      const rows = team.map((id) => byId.get(id)!);
-      const entry = await tx.tournamentEntry.create({
-        data: { tournamentId, teamId: created.id, captainDiscordId: rows.find((r) => r.discordId)?.discordId ?? null },
-      });
-      for (const [order, r] of rows.entries()) {
-        await tx.rosterPlayer.create({ data: { entryId: entry.id, playerId: r.playerId, discordId: r.discordId, uid: r.player.uid, server: r.player.server, order } });
+      await assertOnSeason(tx, t, all);
+      if (existing.length) {
+        if (await tx.match.count({ where: { tournamentId } })) throw fail(409, "Matches have been played", "มีผลการแข่งแล้ว เปลี่ยนทีมไม่ได้");
+        await tx.bracketMatch.deleteMany({ where: { tournamentId } });
+        await tx.tournamentEntry.deleteMany({ where: { tournamentId } });
+        // Teams made only for this draw go too.
+        for (const e of existing) {
+          const used = (await tx.tournamentEntry.count({ where: { teamId: e.teamId } })) + (await tx.player.count({ where: { teamId: e.teamId } })) + (await tx.match.count({ where: { OR: [{ teamAId: e.teamId }, { teamBId: e.teamId }] } }));
+          if (!used) await tx.team.delete({ where: { id: e.teamId } });
+        }
+        await tx.tournament.update({ where: { id: tournamentId }, data: { bracketStatus: "NONE" } });
       }
-    }
-    await tx.tournament.update({ where: { id: tournamentId }, data: { registrationOpen: false } });
-  }, { timeout: 15000 }));
+      const taken = new Set((await tx.team.findMany({ select: { name: true } })).map((x) => normaliseName(x.name)));
+      for (const [i, team] of input.teams.entries()) {
+        let name = `${t.name} ทีม ${i + 1}`;
+        for (let n = 2; taken.has(normaliseName(name)); n++) name = `${t.name} ทีม ${i + 1} (${n})`;
+        taken.add(normaliseName(name));
+        const created = await tx.team.create({ data: { name, gameId: t.gameId } });
+        const rows = team.map((id) => byId.get(id)!);
+        const entry = await tx.tournamentEntry.create({
+          data: { tournamentId, teamId: created.id, captainDiscordId: rows.find((r) => r.discordId)?.discordId ?? null },
+        });
+        for (const [order, r] of rows.entries()) {
+          await tx.rosterPlayer.create({ data: { entryId: entry.id, playerId: r.playerId, discordId: r.discordId, uid: r.player.uid, server: r.player.server, order } });
+        }
+      }
+      await tx.tournament.update({ where: { id: tournamentId }, data: { registrationOpen: false } });
+    }, { timeout: 15000 });
+    // Announcements after the teams are saved, still inside serial() so a re-draw can't interleave.
+    // Their own transaction keeps a re-draw's clean-up and new alerts together; a failure is logged
+    // and never undoes the teams the organizer confirmed (from Discord or the website).
+    await safely("draw", () => prisma.$transaction((tx) => notifyDraw(tx, tournamentId), { timeout: 15000 }));
+  });
   return soloView(tournamentId);
 }

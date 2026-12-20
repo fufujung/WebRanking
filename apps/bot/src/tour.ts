@@ -1766,6 +1766,11 @@ export class TourManager {
       });
       this.roomFailures.delete(`${tour.tournamentId}:${m.id}`);
       made = [];
+      // The website alerts both teams too, with a link to this room. Sent after the room is saved and
+      // not waited for, so a slow or failing API never holds up or repeats the room.
+      void this.api
+        .post(`/tournaments/${tour.tournamentId}/bracket/matches/${m.id}/room-ready`, { url: `https://discord.com/channels/${guild.id}/${channel.id}` })
+        .catch((e) => this.log("room alert failed:", e instanceof Error ? e.message : e));
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e);
       this.log(`room create failed (M${m.number}):`, reason, (e as { rawError?: unknown })?.rawError ? JSON.stringify((e as { rawError?: unknown }).rawError) : "");

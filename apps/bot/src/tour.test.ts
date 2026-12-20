@@ -43,6 +43,16 @@ let api: ReturnType<typeof createApi>;
 let bot: InstanceType<typeof TournamentBot>;
 let clockOffset = 0;
 const logs: unknown[][] = [];
+/** Waits for something the bot does without waiting itself (such as the website alert for a room). */
+async function waitFor<T>(check: () => T | Promise<T>, ms = 3000): Promise<NonNullable<T>> {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await check();
+    if (v) return v as NonNullable<T>;
+    if (Date.now() > end) throw new Error("waited too long");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
 
 // ---------- Discord stand-ins ----------
 
@@ -738,7 +748,18 @@ describe("a whole tournament from Discord", () => {
     assert.equal(cats.length, 1);
     assert.equal(cats[0].count, 4, "failed tries give their category slots back (one match takes 4)");
     textFails = /^$/;
-    await bot.tour.sync(fakeClient, tid);
+    // The website alert for the room fails: the room is still made and saved, and only logged.
+    const realPost = api.post;
+    api.post = (async (url: string, body?: unknown) => {
+      if (url.endsWith("/room-ready")) throw new Error("alert API down");
+      return realPost(url, body);
+    }) as typeof api.post;
+    try {
+      await bot.tour.sync(fakeClient, tid);
+      await waitFor(() => logs.some((l) => l[0] === "room alert failed:" && l[1] === "alert API down"));
+    } finally {
+      api.post = realPost;
+    }
     voiceFails = /^$/;
     const rooms = bot.tour.tours.get(tid)!.rooms;
     assert.equal(Object.keys(rooms).length, 2, "W1-0 and W1-1 are ready");
@@ -758,6 +779,12 @@ describe("a whole tournament from Discord", () => {
     assert.deepEqual(header.buttons.map((x: any) => x.custom_id.split(":")[1]), ["tci", "tsr", "two", "tdp", "tad"]);
     assert.match(header.content, new RegExp(`<@${captain(0)}>`));
     assert.ok(announce().texts.some((t) => /เริ่มแข่งแล้ว/.test(t)));
+    // The website alerts the players too, with the room's link.
+    const alert = await waitFor(() => prisma.notification.findFirst({ where: { discordId: captain(0), kind: "ROOM_READY", matchId: m1.id } }));
+    assert.equal(alert.link, `https://discord.com/channels/${GUILD}/${room.id}`);
+    const failedAlert = b.matches.find((m: any) => m.code === "W1-1");
+    assert.ok(rooms[failedAlert.id]?.channelId, "M2's room was saved although its website alert failed");
+    assert.equal(await prisma.notification.count({ where: { kind: "ROOM_READY", matchId: failedAlert.id } }), 0);
 
     // Each match also gets a private voice room in the same category.
     const voice = channels.get(rooms[m1.id].voiceChannelId!)!;

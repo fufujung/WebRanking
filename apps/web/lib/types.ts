@@ -884,3 +884,43 @@ export interface TournamentDrafts {
   decided: number;
   characters: DraftCharStat[];
 }
+
+/** A website alert about the member's own matches (กระดิ่งแจ้งเตือน). */
+export type MatchAlertKind = "MATCH_TIME" | "MATCH_REMINDER" | "TEAM_DRAWN" | "RESERVE" | "ROOM_READY";
+export interface MatchAlert {
+  id: string;
+  kind: MatchAlertKind;
+  tournamentId: string | null;
+  matchId: string | null;
+  title: string;
+  body: string;
+  /** A website path, or the match room in Discord. */
+  link: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+export interface MatchAlerts {
+  unread: number;
+  data: MatchAlert[];
+}
+
+export interface MyCompetition {
+  id: string;
+  name: string;
+  gameId: string | null;
+  status: string;
+  entryMode: string;
+  teamName: string | null;
+  placement: number | null;
+  assignment: "WAITING" | "ASSIGNED" | "RESERVE" | null;
+  roster: {
+    id: string;
+    name: string;
+    nickname: string | null;
+    avatarUrl: string | null;
+    role: string | null;
+    inGameRank: string | null;
+    discordId: string | null;
+    isMe: boolean;
+  }[];
+}

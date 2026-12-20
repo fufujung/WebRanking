@@ -8,6 +8,7 @@ import type {
   ReservePlayer,
   SpecialSeason,
   GameRank,
+  MyCompetition,
 } from "@/lib/types";
 import { siteOrigin } from "@/lib/site";
 import { allGames } from "@/lib/games";
@@ -21,6 +22,7 @@ import { DiscordMark } from "@/components/DiscordMark";
 import { PlayerRegistrationForm } from "@/components/RegistrationForms";
 import { gamePositionText } from "@/lib/solo";
 import { RankBadge } from "@/components/RankBadge";
+import { MyCompetitionCard } from "./MyCompetitionCard";
 
 export const metadata = { title: "โปรไฟล์ของฉัน", robots: { index: false } };
 
@@ -54,7 +56,7 @@ function RankLine({ p }: { p: MyCharacter }) {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; joined?: string; game?: string; unlinked?: string }>;
+  searchParams: Promise<{ error?: string; joined?: string; game?: string; unlinked?: string; tournament?: string }>;
 }) {
   const sp = await searchParams;
   const me = await getMember();
@@ -69,24 +71,30 @@ export default async function MePage({
     { data: mine },
     games,
     { pending },
+    { data: competitions },
   ] = await Promise.all([
     api<{ data: MyCharacter[] }>(`/members/${me.id}`),
     allGames(),
     api<{ pending: PendingLink[] }>(`/players/discord/${me.id}`),
+    api<{ data: MyCompetition[] }>(`/members/${me.id}/registrations`),
   ]);
   const byGame = [...new Map(mine.map((c) => [c.game?.id ?? "unassigned", { id: c.game?.id ?? "unassigned", name: c.game?.name ?? "ยังไม่ระบุเกม" }])).values()];
+  for (const t of competitions) {
+    const id = t.gameId ?? "unassigned";
+    if (!byGame.some((g) => g.id === id)) byGame.push({ id, name: games.find((g) => g.id === id)?.name ?? "ยังไม่ระบุเกม" });
+  }
   const selection = byGame.find((g) => g.id === sp.game) ?? byGame[0];
   const selected = games.find((g) => g.id === selection?.id);
   const characters = mine.filter((c) => (c.game?.id ?? "unassigned") === selection?.id);
   const activeGames = games.filter((g) => g.active !== false && !mine.some((p) => p.game?.id === g.id));
   const gameHref = `/me${qs({ game: selection?.id })}`;
-  const [origin, reserves, seasons, rankResponse, registrations] = await Promise.all([
+  const [origin, reserves, seasons, rankResponse] = await Promise.all([
     characters.length ? siteOrigin() : Promise.resolve(""),
     characters.length ? api<{ data: (ReservePlayer & { player: { gameId: string | null } })[] }>(`/members/${me.id}/reserves`) : Promise.resolve({ data: [] }),
     characters.length ? api<{ data: SpecialSeason[] }>("/special/seasons") : Promise.resolve({ data: [] }),
     characters.length && !selected ? api<{ data: GameRank[] }>(`/members/${me.id}/player-ranks`) : Promise.resolve(null),
-    selection ? api<{ data: { id: string; name: string; status: string; teamName: string | null; placement: number | null; entryMode: string }[] }>(`/members/${me.id}/registrations${qs({ gameId: selection.id })}`) : Promise.resolve({ data: [] }),
   ]);
+  const registrations = competitions.filter((t) => (t.gameId ?? "unassigned") === selection?.id);
   const ranks = selected?.ranks ?? rankResponse?.data ?? [];
   const currentReserve = reserves.data.find((r) => (r.player.gameId ?? "unassigned") === selection?.id) ?? null;
   const openSeasons = selected?.showReserve === false ? [] : seasons.data.filter((s) => s.reserveOpen && (!s.gameId || s.gameId === selected?.id)).map(({ id, name }) => ({ id, name }));
@@ -194,8 +202,8 @@ export default async function MePage({
       )}
       {selection && <section className="card stack" style={{ marginBottom: 24 }}>
         <div className="row between"><h2 style={{ margin: 0 }}>การแข่งขันของฉัน</h2>{selection.id !== "unassigned" && <Link className="btn" href={`/tournaments${qs({ game: selection.id })}`}>ดูรายการแข่งขันของเกมนี้</Link>}</div>
-        {registrations.data.length === 0 ? <p className="muted small" style={{ margin: 0 }}>ยังไม่มีรายการแข่งขันที่ลงทะเบียน</p> : <div className="stack">
-          {registrations.data.map((t) => <div className="row between" key={t.id}><div><Link href={`/tournaments/${t.id}`}><strong>{t.name}</strong></Link><div className="muted small">{t.teamName ? `ทีม ${t.teamName}` : t.entryMode === "SOLO" ? "ลงทะเบียนเดี่ยวแล้ว" : "ลงทะเบียนแล้ว"}</div></div><span className="muted small">{t.placement ? `อันดับ ${t.placement}` : t.status === "COMPLETED" ? "จบการแข่งขัน" : t.status === "ONGOING" ? "กำลังแข่งขัน" : "รอการแข่งขัน"}</span></div>)}
+        {registrations.length === 0 ? <p className="muted small" style={{ margin: 0 }}>ยังไม่มีรายการแข่งขันที่ลงทะเบียน</p> : <div className="stack">
+          {registrations.map((t) => <MyCompetitionCard key={`${t.id}:${sp.tournament === t.id}`} competition={t} expanded={sp.tournament === t.id} ranks={ranks} positions={selected?.positions} />)}
         </div>}
       </section>}
       {pending.length > 0 && (
