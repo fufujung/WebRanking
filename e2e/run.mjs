@@ -800,7 +800,7 @@ await page.click("button:has-text('บันทึกรายชื่อ')");
 await page.locator(".error", { hasText: 'มีทีมชื่อ "Thunder Hawks" อยู่แล้ว' }).waitFor();
 await page.fill('input[name="teamName"]', `Night Owls ${uniq}`);
 await page.click("button:has-text('บันทึกรายชื่อ')");
-await roster.locator("tr", { hasText: `Night Owls ${uniq}` }).locator("td", { hasText: "Kite (UID 81000108 · Asia), Lynx, Moss" }).waitFor();
+await roster.locator("tr", { hasText: `Night Owls ${uniq}` }).locator("td", { hasText: "Kite (UID 81000108), Lynx, Moss" }).waitFor();
 await roster.locator("tr", { hasText: `Night Owls ${uniq}` }).locator("button:has-text('แก้รายชื่อ')").first().click();
 await page.fill('input[name="teamName"]', "Night Owls");
 await page.click("button:has-text('บันทึกรายชื่อ')");
