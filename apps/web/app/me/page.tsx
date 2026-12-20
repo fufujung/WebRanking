@@ -54,7 +54,7 @@ function RankLine({ p }: { p: MyCharacter }) {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; joined?: string; game?: string }>;
+  searchParams: Promise<{ error?: string; joined?: string; game?: string; unlinked?: string }>;
 }) {
   const sp = await searchParams;
   const me = await getMember();
@@ -113,6 +113,7 @@ export default async function MePage({
           เข้าร่วมทีมแล้ว ยินดีต้อนรับ!
         </div>
       )}
+      {sp.unlinked && <div className="success" role="status">ยกเลิกการผูกตัวละครแล้ว</div>}
 
       <section className="me-games" aria-label="เกมของฉัน">
         <h2 style={{ margin: 0 }}>เกมของฉัน</h2>

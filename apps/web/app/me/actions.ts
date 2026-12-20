@@ -75,6 +75,12 @@ export async function unlinkMyPlayer(id: string): Promise<MeState> {
   return { ok: "ยกเลิกการผูกแล้ว" };
 }
 
+export async function confirmUnlinkPlayer(id: string, _: MeState, _form: FormData): Promise<MeState> {
+  const result = await unlinkMyPlayer(id);
+  if (result?.error) return result;
+  redirect("/me?unlinked=1");
+}
+
 // Teams run by their players. The API checks the character belongs to this Discord account.
 async function teamCall(path: string, body: Record<string, unknown>, ok: string): Promise<MeState> {
   const m = await member();

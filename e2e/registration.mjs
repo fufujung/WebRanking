@@ -22,6 +22,7 @@ if (process.argv[2] === "--fixture-api") {
   const game = await prisma.game.create({ data: { name: "Browser Basketball", ranks: JSON.stringify([{ name: "Gold", iconUrl: null }, { name: "Silver", iconUrl: null }]) } });
   const captain = await prisma.player.create({ data: { name: "Browser Captain", uid: "881001", discordId: users.captain, gameId: game.id } });
   const mate = await prisma.player.create({ data: { name: "Browser Mate", uid: "881002", discordId: users.mate, gameId: game.id } });
+  const unlinkPlayer = await prisma.player.create({ data: { name: "Unlink Fixture", uid: "881003", discordId: "880000000000000098", gameId: game.id } });
   const cup = (name, extra = {}) => prisma.tournament.create({ data: { name, gameId: game.id, game: game.name, startDate: new Date(), registrationOpen: true, rosterMin: 2, rosterMax: 3, ...extra } });
   const normal = await cup("Normal Browser Cup");
   const special = await cup("Special Browser Cup", { special: true });
@@ -41,7 +42,7 @@ if (process.argv[2] === "--fixture-api") {
   const key = (await createApiKey("isolated browser", "admin")).key;
   const server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
-  fs.writeFileSync(path.join(process.argv[3], "fixture.json"), JSON.stringify({ api: `http://127.0.0.1:${server.address().port}`, key, game, otherGame, captain, mate, normal, special, solo, other, soloPlayers: [captain, mate, ...extras] }));
+  fs.writeFileSync(path.join(process.argv[3], "fixture.json"), JSON.stringify({ api: `http://127.0.0.1:${server.address().port}`, key, game, otherGame, captain, mate, unlinkPlayer, normal, special, solo, other, soloPlayers: [captain, mate, ...extras] }));
 } else {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tr-registration-browser-"));
   const out = path.join(root, "e2e/screenshots");
@@ -266,6 +267,25 @@ if (process.argv[2] === "--fixture-api") {
     assert.equal(await page.locator(".tournament-join-action").getByRole("button", { name: "ถอนชื่อ", exact: true }).count(), 0);
     await adminCtx.close();
     console.log("PASS Admin solo creation, balanced draw, confirmation and post-draw registration lock");
+    const unlinkContext = await browser.newContext();
+    await login(unlinkContext, "880000000000000098");
+    const unlinkPage = await unlinkContext.newPage();
+    await unlinkPage.goto(base + "/me");
+    const unlinkCard = unlinkPage.locator(".me-player", { hasText: "Unlink Fixture" });
+    await unlinkCard.locator("summary", { hasText: "แก้ไขโปรไฟล์" }).click();
+    await unlinkCard.getByRole("link", { name: "ยกเลิกการผูก" }).click();
+    await unlinkPage.getByRole("heading", { name: "ยืนยันการยกเลิกการผูก" }).waitFor();
+    await unlinkPage.getByRole("link", { name: "ยกเลิก", exact: true }).click();
+    await unlinkPage.locator(".me-player", { hasText: "Unlink Fixture" }).waitFor();
+    await unlinkPage.goto(base + `/me/unlink/${f.unlinkPlayer.id}`);
+    await unlinkPage.getByRole("button", { name: "ยืนยันยกเลิกการผูก" }).click();
+    await unlinkPage.waitForURL(/\/me\?unlinked=1$/);
+    await unlinkPage.getByRole("status").filter({ hasText: "ยกเลิกการผูกตัวละครแล้ว" }).waitFor();
+    assert.equal(await unlinkPage.locator(".me-player", { hasText: "Unlink Fixture" }).count(), 0);
+    await page.goto(base + `/me/unlink/${f.unlinkPlayer.id}`);
+    await page.getByRole("heading", { name: "ไม่พบหน้านี้" }).waitFor();
+    await unlinkContext.close();
+    console.log("PASS Unlink confirmation, cancellation, ownership and successful unlink");
     assert.deepEqual(errors, []);
     console.log("PASS Home, category lists, tournament-only search, prediction links, mobile overflow and keyboard search");
   } catch (e) {

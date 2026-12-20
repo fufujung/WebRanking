@@ -1677,8 +1677,9 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   step("organizer pasted shop codes (duplicates skipped) and gave one to the top predictor; only the winner sees the code, on /predict#rewards");
 
   await page.goto(base + "/me");
-  page.once("dialog", (d) => d.accept());
-  await page.locator(".me-player:has-text('Ace')").locator("button:has-text('ยกเลิกการผูก')").click();
+  await page.locator(".me-player:has-text('Ace')").getByRole("link", { name: "ยกเลิกการผูก" }).click();
+  await page.getByRole("heading", { name: "ยืนยันการยกเลิกการผูก" }).waitFor();
+  await page.getByRole("button", { name: "ยืนยันยกเลิกการผูก" }).click();
   await page.locator(".me-player:has-text('Ace')").waitFor({ state: "detached" });
   await page.click("button:has-text('ออกจากระบบ')");
   await page.waitForURL(base + "/");
