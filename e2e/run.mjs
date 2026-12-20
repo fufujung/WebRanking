@@ -460,7 +460,6 @@ const findPlayer = async (name) => (await (await fetch(`${API}/api/v1/players?se
 const p01 = await findPlayer(`P01-${uniq}`);
 await page.goto(`${base}/admin/players/${p01.id}`);
 await page.fill('input[name="uid"]', `9${uniq}`);
-await page.fill('input[name="server"]', "Asia");
 await page.fill('input[name="name"]', `Renamed-${uniq}`);
 await page.click("button:has-text('บันทึกการแก้ไข')");
 await page.waitForURL(`${base}/players/${p01.id}`);
@@ -471,7 +470,6 @@ step("player renamed with a UID: profile shows UID, old name and MMR card");
 const p02 = await findPlayer(`P02-${uniq}`);
 await page.goto(`${base}/admin/players/${p02.id}`);
 await page.fill('input[name="uid"]', `9${uniq}`);
-await page.fill('input[name="server"]', "Asia");
 await page.click("button:has-text('บันทึกการแก้ไข')");
 await page.waitForSelector(".error");
 if (!(await page.textContent(".error")).includes(`Renamed-${uniq}`)) throw new Error("duplicate UID error should name the owner");
@@ -787,14 +785,13 @@ await roster.locator("tr", { hasText: "Night Owls" }).locator("button:has-text('
 const rosterInputs = page.locator('label:has-text("ชื่อตัวละคร") input');
 await rosterInputs.nth(0).fill("Kite");
 await page.locator('label:has-text("UID") input').nth(0).fill("81000108");
-await page.locator('label:has-text("Server") input').nth(0).fill("Asia");
 await page.click("button:has-text('+ เพิ่มผู้เล่น')");
 await rosterInputs.nth(1).fill("Lynx");
 await page.click("button:has-text('+ เพิ่มผู้เล่น')");
 await rosterInputs.nth(2).fill("Moss");
 await page.click("button:has-text('บันทึกรายชื่อ')");
-await roster.locator("tr", { hasText: "Night Owls" }).locator("td", { hasText: "Kite (UID 81000108 · Asia), Lynx, Moss" }).waitFor();
-step("roster saved for Night Owls, with UID and server");
+await roster.locator("tr", { hasText: "Night Owls" }).locator("td", { hasText: "Kite (UID 81000108), Lynx, Moss" }).waitFor();
+step("roster saved for Night Owls, with UID");
 
 // The team name can be changed in the same place; a name another team has is refused.
 await roster.locator("tr", { hasText: "Night Owls" }).locator("button:has-text('แก้รายชื่อ')").click();
@@ -1037,7 +1034,6 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   // A new UID needs a name first.
   const newUid = `77${uniq}`;
   await page.fill('.claim-form input[name="uid"]', newUid);
-  await page.fill('.claim-form input[name="server"]', "Asia");
   await page.click(".claim-form button:has-text('ผูกโปรไฟล์')");
   await page.locator(".claim-form .error:has-text('ใส่ชื่อในเกม')").waitFor();
   await page.fill('.claim-form input[name="name"]', `Disc-${uniq}`);
@@ -1045,7 +1041,6 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await page.locator(`.me-player:has-text('Disc-${uniq}')`).waitFor();
   // An existing player (Ace from the demo data) is linked with their stats.
   await page.fill('.claim-form input[name="uid"]', "81000100");
-  await page.fill('.claim-form input[name="server"]', "Asia");
   await page.click(".claim-form button:has-text('ผูกโปรไฟล์')");
   await page.locator(".claim-form .success:has-text('รอผู้จัดอนุมัติ')").waitFor();
   await page.goto(base + "/me");
@@ -1097,7 +1092,6 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await mate.waitForURL(base + invite);
   await mate.locator(".join-card a[href='/me']").click();
   await mate.fill('.claim-form input[name="uid"]', `78${uniq}`);
-  await mate.fill('.claim-form input[name="server"]', "Asia");
   await mate.fill('.claim-form input[name="name"]', `Mate-${uniq}`);
   await mate.click(".claim-form button:has-text('ผูกโปรไฟล์')");
   await mate.locator(`.me-player:has-text('Mate-${uniq}')`).waitFor();
