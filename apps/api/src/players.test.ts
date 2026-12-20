@@ -220,7 +220,7 @@ describe("UID: one player across name changes", () => {
     const edit = await call("PATCH", `/players/${ids.eu}`, { server: "Asia" });
     assert.equal(edit.status, 409, "editing into someone else's UID is refused too");
     assert.equal((await ok("GET", "/players/uid/700100?server=EU")).id, ids.eu);
-    assert.equal((await call("GET", "/players/uid/700100")).status, 404, "ambiguous without a server");
+    assert.equal((await call("GET", "/players/uid/700100")).status, 409, "ambiguous without a server");
     assert.equal((await ok("GET", "/players/uid/700100?server=asia")).id, ids.p);
   });
 

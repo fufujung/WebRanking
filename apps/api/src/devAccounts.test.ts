@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import accounts from "../../../dev-accounts.json";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tr-client-seed-"));
 fs.writeFileSync(path.join(tmp, "test.db"), "");
@@ -12,13 +13,14 @@ execFileSync(process.execPath, [path.resolve("../../node_modules/prisma/build/in
 const { prisma } = await import("./lib/db.js");
 const { seedDevAccounts } = await import("../prisma/devAccounts.js");
 const { reserveList } = await import("./lib/special.js");
+const seedFixtures = (tx: Parameters<typeof seedDevAccounts>[0]) => seedDevAccounts(tx, accounts.slice(0, 24));
 after(async () => {
   await prisma.$disconnect();
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test("client seed creates six per rank and reruns without duplicates or erasing profiles", async () => {
-  await prisma.$transaction(seedDevAccounts);
+  await prisma.$transaction(seedFixtures);
   const ranks = await prisma.player.groupBy({ by: ["inGameRank"], _count: true });
   assert.equal(ranks.length, 4);
   assert.ok(ranks.every((r) => r._count === 6));
@@ -38,7 +40,7 @@ test("client seed creates six per rank and reruns without duplicates or erasing 
     assert.ok(positions.every((p) => p._count === 2));
   }
   await prisma.player.update({ where: { id: "dev-test-player-01" }, data: { name: "Custom name", mmr: 1234, role: "ALL", inGameRank: null } });
-  await prisma.$transaction(seedDevAccounts);
+  await prisma.$transaction(seedFixtures);
   assert.equal(await prisma.player.count(), 24);
   assert.equal(await prisma.reservePlayer.count(), 24);
   const signup = await prisma.reservePlayer.findUniqueOrThrow({ where: { playerId: "dev-test-player-01" } });
@@ -55,7 +57,7 @@ test("client seed creates six per rank and reruns without duplicates or erasing 
 test("incompatible custom game ranks leave existing profiles intact", async () => {
   await prisma.game.updateMany({ data: { ranks: JSON.stringify([{ name: "Custom", iconUrl: null }]) } });
   await prisma.player.update({ where: { id: "dev-test-player-01" }, data: { inGameRank: "Custom" } });
-  await assert.rejects(prisma.$transaction(seedDevAccounts), /Test rank is not available/);
+  await assert.rejects(prisma.$transaction(seedFixtures), /Test rank is not available/);
   assert.equal((await prisma.player.findUniqueOrThrow({ where: { id: "dev-test-player-01" } })).inGameRank, "Custom");
   assert.equal(await prisma.player.count(), 24);
 });

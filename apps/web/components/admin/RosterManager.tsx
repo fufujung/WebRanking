@@ -14,7 +14,7 @@ interface Row {
   discordId: string;
 }
 const emptyRow = (): Row => ({ key: nextKey++, name: "", uid: "", server: "", discordId: "" });
-const character = (p: Entry["roster"][number]) => [p.uid && `UID ${p.uid}`, p.server].filter(Boolean).join(" · ");
+const character = (p: Entry["roster"][number]) => p.uid ? `UID ${p.uid}` : "";
 let nextKey = 1;
 
 /** The registered players of every team. Organizers can change a roster even after it locks. */
@@ -97,7 +97,6 @@ function RosterEditor({ tournamentId, entry, rosterMax, candidates, onDone, posi
         <div key={r.key} className="form-row" style={{ alignItems: "end" }}>
           <label>ผู้เล่น {i + 1} (ชื่อตัวละคร)<input value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} maxLength={100} /></label>
           <label>UID<input value={r.uid} onChange={(e) => update(r.key, { uid: e.target.value })} maxLength={40} /></label>
-          <label>Server<input value={r.server} onChange={(e) => update(r.key, { server: e.target.value })} maxLength={40} /></label>
           <label>Discord ID (ไม่บังคับ)<input value={r.discordId} onChange={(e) => update(r.key, { discordId: e.target.value })} inputMode="numeric" placeholder="เช่น 123456789012345678" /></label>
           <button type="button" className="btn btn-sm" onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))} disabled={rows.length === 1}>เอาออก</button>
         </div>

@@ -26,7 +26,7 @@ export function PlayerForm({ player, teams, games, defaultTeamId }: { player?: P
           <input name="uid" maxLength={40} defaultValue={player?.uid ?? ""} placeholder="เช่น 812345678" inputMode="numeric" />
           <span className="muted small">UID เดิมคือคนเดิม เปลี่ยนชื่อในเกมได้ สถิติและ MMR ยังต่อเนื่อง</span>
         </label>
-        <label>Server<input name="server" maxLength={40} defaultValue={player?.server ?? ""} placeholder="เช่น Asia" /></label>
+        <input type="hidden" name="server" value={player?.server ?? ""} />
         {games.length > 0 && <label>เกม<select name="gameId" value={gameId} onChange={(e) => setGameId(e.target.value)}><option value="">ไม่ระบุ</option>{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
       </div>
       <div className="form-row">

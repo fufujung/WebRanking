@@ -2,6 +2,7 @@ import { z } from "zod";
 import { prisma } from "./db.js";
 import { fail } from "./errors.js";
 import { activeRanks, configFor, gameIdOrNull, positionAllowed, rankForName } from "./games.js";
+import { assertOneCharacterPerGame } from "./members.js";
 
 /** A character's reusable registration details. The public leaderboard rank is unrelated. */
 export async function saveRegistrationProfile(discordId: string, body: unknown) {
@@ -13,7 +14,10 @@ export async function saveRegistrationProfile(discordId: string, body: unknown) 
   const config = await configFor(gameId);
   if (!activeRanks(config).some((r) => r.name === input.inGameRank)) throw fail(400, "Unknown rank", "เลือกแรงค์จากรายการของเกมนี้");
   if (!positionAllowed(config, input.position)) throw fail(400, "Unknown position", "เลือกตำแหน่งจากรายการของเกมนี้");
-  const updated = await prisma.player.updateMany({ where: { id: player.id, discordId, gameId: player.gameId }, data: { role: input.position, inGameRank: input.inGameRank, gameId } });
+  const updated = await prisma.$transaction(async (tx) => {
+    if (gameId !== player.gameId) await assertOneCharacterPerGame(tx, discordId, gameId, player.id);
+    return tx.player.updateMany({ where: { id: player.id, discordId, gameId: player.gameId }, data: { role: input.position, inGameRank: input.inGameRank, gameId } });
+  });
   if (!updated.count) throw fail(409, "Profile changed", "ข้อมูลตัวละครเปลี่ยนแล้ว กรุณาโหลดหน้าใหม่");
   return { playerId: player.id, position: input.position, inGameRank: input.inGameRank };
 }

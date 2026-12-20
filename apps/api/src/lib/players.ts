@@ -28,6 +28,7 @@ export async function findByUid(tx: Tx, uid: string | null | undefined, server: 
   // Prefer the requested game's identity to a legacy unassigned character.
   const sameGame = gameId ? scoped.filter((p) => p.gameId === gameId && (sameText(p.server, server) || !p.server || !server?.trim())) : [];
   const same = sameGame.length ? sameGame : scoped;
+  if (!server?.trim() && same.length > 1) throw fail(409, "Ambiguous UID", "UID นี้ตรงกับผู้เล่นหลายคน กรุณาติดต่อผู้จัดการ");
   const exact = same.filter((p) => sameText(p.server, server));
   if (exact.length > 1) throw fail(409, "Ambiguous UID", "พบ UID ในหลายเกม กรุณาเลือกเกม");
   if (exact.length === 1) return exact[0];

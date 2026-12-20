@@ -35,7 +35,7 @@ export async function claimPlayer(_: MeState, form: FormData): Promise<MeState> 
   try {
     const p = await api<Player & { pending?: boolean }>(`/players/discord/${m.id}/claim`, {
       method: "POST",
-      json: { uid: text(form, "uid"), server: text(form, "server") || undefined, name: name || undefined, gameId: text(form, "gameId") || undefined, discordName: m.name },
+      json: { uid: text(form, "uid"), name: name || undefined, gameId: text(form, "gameId") || undefined, discordName: m.name },
     });
     revalidatePath("/", "layout");
     if (p.pending) return { ok: `ส่งคำขอผูกตัวละคร ${p.name} แล้ว รอผู้จัดอนุมัติ (กันคนอื่นแอบอ้าง UID ของคุณ)` };
@@ -73,6 +73,12 @@ export async function unlinkMyPlayer(id: string): Promise<MeState> {
   }
   revalidatePath("/", "layout");
   return { ok: "ยกเลิกการผูกแล้ว" };
+}
+
+export async function confirmUnlinkPlayer(id: string, _: MeState, _form: FormData): Promise<MeState> {
+  const result = await unlinkMyPlayer(id);
+  if (result?.error) return result;
+  redirect("/me?unlinked=1");
 }
 
 // Teams run by their players. The API checks the character belongs to this Discord account.
@@ -151,7 +157,7 @@ export async function editMyGuild(playerId: string, _: MeState, form: FormData):
 
 export async function inviteToGuild(playerId: string, _: MeState, form: FormData): Promise<MeState> {
   const uid = text(form, "uid");
-  return guildCall("invite", { playerId, uid, server: text(form, "server") || undefined }, `ส่งคำเชิญถึง UID ${uid} แล้ว รอเจ้าตัวกดรับที่หน้าโปรไฟล์ของเขา`);
+  return guildCall("invite", { playerId, uid }, `ส่งคำเชิญถึง UID ${uid} แล้ว รอเจ้าตัวกดรับที่หน้าโปรไฟล์ของเขา`);
 }
 
 export async function cancelGuildInvite(playerId: string, inviteId: string) {

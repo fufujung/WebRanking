@@ -12,6 +12,7 @@ import { fail, notFound } from "./errors.js";
 import { normaliseName, POSITIONS, type Position } from "./validate.js";
 import { activeRanks, configFor, DEFAULT_POSITIONS, DEFAULT_SOLO_RANKS, positionAllowed, rankForName, type GameConfig, type GamePosition, type GameRank } from "./games.js";
 import { serial } from "./competition.js";
+import { assertOneCharacterPerGame } from "./members.js";
 
 /** Used while the tournament's game has no ranks set: Kuroko's season ranks, lowest first. */
 export { DEFAULT_SOLO_RANKS };
@@ -89,6 +90,7 @@ export async function signUp(discordId: string, tournamentId: string, body: unkn
     if (!activeRanks(config).some((r) => r.name === input.rank)) throw fail(400, "Unknown rank", "เลือกแรงค์จากรายการของเกมนี้");
     if (!positionAllowed(config, input.position)) throw fail(400, "Unknown position", "เลือกตำแหน่งจากรายการของเกมนี้");
     if (t.gameId && player.gameId && player.gameId !== t.gameId) throw fail(400, "This character plays another game", "ตัวละครนี้อยู่คนละเกมกับทัวร์นาเมนต์");
+    if (!player.gameId && t.gameId) await assertOneCharacterPerGame(tx, discordId, t.gameId, player.id);
     await assertOnSeason(tx, t, [player.id]);
     // Switching character replaces the earlier sign-up of this account.
     await tx.soloSignup.deleteMany({ where: { tournamentId, discordId, playerId: { not: player.id } } });

@@ -2383,3 +2383,36 @@ header.tr-header .header-search input:focus-visible:not([data-pointer-focus]) {
 .special-section-panel > .mt { margin-top: 0; }
 .special-jump .special-tab-active { color: var(--text); background: color-mix(in srgb, var(--text) 10%, var(--card)); border-color: var(--muted); }
 .special-cheer-panel > h2 { margin: 0 0 8px; }
+
+/* Profile registration */
+.profile-setup { min-height: min(690px, calc(100vh - 220px)); display: flex; align-items: center; justify-content: center; padding: 48px 0 64px; }
+.profile-setup-card { width: min(100%, 640px); padding: 26px; background: var(--card); border: 1px solid var(--border); border-radius: 22px; box-shadow: 0 1px 2px var(--shadow); }
+.profile-setup-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 24px; }
+.profile-setup-heading h1 { font-size: 21px; margin: 0 0 8px; }
+.profile-setup-heading p { margin: 0; color: var(--muted); font-size: 14px; }
+.profile-setup-heading p strong { color: var(--text); }
+.profile-setup-step { flex: none; padding: 3px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-soft); color: var(--muted); font-size: 11px; }
+.profile-setup-games { display: grid; gap: 10px; padding: 0; margin: 0; border: 0; }
+.profile-setup-game { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding: 14px 18px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-soft); text-align: left; cursor: pointer; }
+.profile-setup-game-disabled { background: var(--card); color: var(--muted); cursor: default; }
+.profile-setup-game-disabled input { cursor: default; }
+.profile-setup-game:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.profile-setup-game:has(input:focus-visible) { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.profile-setup-game input { order: 2; width: 19px; height: 19px; margin: 0; accent-color: var(--accent); }
+.profile-setup-game span { display: grid; flex: 1; gap: 3px; text-align: left; }
+.profile-setup-game strong { font-size: 14px; }
+.profile-setup-game small { color: var(--muted); font-size: 12px; }
+.profile-setup-form { display: grid; gap: 16px; }
+.profile-setup-form > div:not(.profile-setup-actions) { display: grid; gap: 16px; }
+.profile-setup-form label { display: grid; gap: 7px; font-size: 14px; font-weight: 600; }
+.profile-setup-form input:not([type="hidden"]), .profile-setup-form select { width: 100%; min-height: 46px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg-soft); color: var(--text); font: inherit; font-weight: 400; }
+.profile-setup-form small, .profile-setup-help { color: var(--muted); font-size: 12px; font-weight: 400; }
+.profile-setup-form p { margin: 0; }
+.profile-setup-actions { display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--border); margin-top: 26px; padding-top: 20px; }
+.profile-setup-actions .btn { min-width: 90px; justify-content: center; }
+@media (max-width: 600px) {
+  .profile-setup { min-height: 0; padding: 24px 0 40px; align-items: flex-start; }
+  .profile-setup-card { padding: 20px; border-radius: 16px; }
+  .profile-setup-heading h1 { font-size: 18px; }
+  .profile-setup-actions { margin-top: 12px; }
+}

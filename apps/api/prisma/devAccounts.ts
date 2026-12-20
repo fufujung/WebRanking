@@ -4,7 +4,7 @@ import { parseRanks } from "../src/lib/games.js";
 import { DEFAULT_SOLO_RANKS } from "../src/lib/solo.js";
 
 /** Stable identities, repeatable rank fixtures, and no changes to MMR or match history. */
-export async function seedDevAccounts(db: Prisma.TransactionClient) {
+export async function seedDevAccounts(db: Prisma.TransactionClient, seedAccounts: typeof accounts = accounts) {
   const game = await db.game.upsert({
     where: { name: "Kuroko's Basketball: Street Rivals" },
     create: { name: "Kuroko's Basketball: Street Rivals" },
@@ -12,10 +12,10 @@ export async function seedDevAccounts(db: Prisma.TransactionClient) {
   });
   const configured = parseRanks(game.ranks);
   const ranks = new Set((configured.length ? configured : DEFAULT_SOLO_RANKS).map((r) => r.name));
-  for (const account of accounts) {
+  for (const account of seedAccounts) {
     if (!ranks.has(account.rank)) throw new Error(`Test rank is not available in this game: ${account.rank}`);
   }
-  for (const [index, account] of accounts.entries()) {
+  for (const [index, account] of seedAccounts.entries()) {
     const existing = await db.player.findFirst({ where: { discordId: account.id } });
     let player;
     if (existing) {
@@ -41,5 +41,5 @@ export async function seedDevAccounts(db: Prisma.TransactionClient) {
       update: {},
     });
   }
-  return accounts.length;
+  return seedAccounts.length;
 }

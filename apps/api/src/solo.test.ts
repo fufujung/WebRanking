@@ -260,7 +260,13 @@ test("prediction-only members need no character; configured games isolate profil
   assert.deepEqual((await ok("GET", `/members/${discord}/player-ranks?gameId=${b.id}`)).data, []);
   const configured = await ok("PATCH", `/games/${a.id}`, { ranks: [{ name: "Beginner" }, { name: "Expert" }], positions: [{ id: "ATTACK", label: "Attacker" }] });
   await ok("PATCH", `/games/${b.id}`, { ranks: [{ name: "Silver" }] });
+  const pendingPlayer = await ok("POST", "/players", { gameId: a.id, uid: "pending-uid", name: "Pending" });
+  assert.equal((await call("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "pending-uid" })).status, 202);
+  const pendingLink = (await ok("GET", `/players/discord/${discord}`)).pending.find((r: any) => r.player.id === pendingPlayer.id);
   const first = await ok("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "same-uid", name: "First" });
+  assert.equal((await call("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "another-uid", name: "Extra" })).status, 409);
+  assert.equal((await call("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "same-uid", name: "First" })).status, 200, "relinking the same character is idempotent");
+  assert.equal((await call("POST", `/players/link-requests/${pendingLink.id}/approve`)).status, 409, "an earlier pending claim cannot add a second character");
   const second = await ok("POST", `/players/discord/${discord}/claim`, { gameId: b.id, uid: "same-uid", name: "Second" });
   assert.notEqual(first.id, second.id);
   assert.equal((await call("POST", `/members/${discord}/player-profile`, { playerId: first.id, gameId: b.id, position: "ALL", inGameRank: "Silver" })).status, 400);

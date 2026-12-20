@@ -13,7 +13,7 @@ import { siteOrigin } from "@/lib/site";
 import { allGames } from "@/lib/games";
 import { Avatar } from "@/components/ui";
 import { TierBadge } from "@/components/Tier";
-import { ClaimForm, EditMyPlayer, ReserveForm } from "./MeForms";
+import { EditMyPlayer, ReserveForm } from "./MeForms";
 import { TeamPanel } from "./TeamPanel";
 import { GuildPanel } from "./GuildPanel";
 import { memberLogout } from "./actions";
@@ -54,7 +54,7 @@ function RankLine({ p }: { p: MyCharacter }) {
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; joined?: string; game?: string; add?: string }>;
+  searchParams: Promise<{ error?: string; joined?: string; game?: string; unlinked?: string }>;
 }) {
   const sp = await searchParams;
   const me = await getMember();
@@ -113,15 +113,17 @@ export default async function MePage({
           เข้าร่วมทีมแล้ว ยินดีต้อนรับ!
         </div>
       )}
+      {sp.unlinked && <div className="success" role="status">ยกเลิกการผูกตัวละครแล้ว</div>}
 
       <section className="me-games" aria-label="เกมของฉัน">
         <h2 style={{ margin: 0 }}>เกมของฉัน</h2>
-        {byGame.length > 0 ? <nav className="me-game-nav" aria-label="เลือกเกม">
+        {byGame.length === 0 && <p className="muted">ยังไม่มีตัวละครในเกม หากต้องการสมัครแข่งขันหรือจัดการทีม สามารถเพิ่มตัวละครได้</p>}
+        {(byGame.length > 0 || activeGames.length > 0) && <nav className="me-game-nav" aria-label="เลือกเกม">
           {byGame.map((g) => { const info = games.find((game) => game.id === g.id); return <Link key={g.id} href={`/me${qs({ game: g.id })}`} className="me-game-option" aria-current={selection?.id === g.id ? "page" : undefined}>
             {info?.logoUrl && <img alt="" src={info.logoUrl} />}{g.name}
           </Link>; })}
-          {activeGames.length > 0 && <Link className="me-game-option me-game-add" href={`/me${qs({ game: selection?.id, add: 1 })}#add-game`}>+ เพิ่มตัวละคร / เกม</Link>}
-        </nav> : <p className="muted">ยังไม่มีตัวละครในเกม หากต้องการสมัครแข่งขันหรือจัดการทีม สามารถเพิ่มตัวละครได้ภายหลัง</p>}
+          {activeGames.length > 0 && <Link className="me-game-option me-game-add" href={`/me/player${qs({ next: gameHref })}`}>+ เพิ่มตัวละคร / เกม</Link>}
+        </nav>}
       </section>
 
       {characters.length > 0 && (
@@ -137,7 +139,7 @@ export default async function MePage({
                       {" "}
                       ·{" "}
                       {p.uid
-                        ? `UID ${p.uid}${p.server ? ` (${p.server})` : ""}`
+                        ? `UID ${p.uid}`
                         : "ยังไม่มี UID"}
                     </span>
                   </span>
@@ -208,10 +210,6 @@ export default async function MePage({
           · อนุมัติแล้วตัวละครจะขึ้นในหน้านี้เอง
         </div>
       )}
-      {activeGames.length > 0 && <details id="add-game" className="card me-add-profile" open={sp.add === "1" ? true : undefined}>
-        <summary>ผูกตัวละครเพิ่ม</summary>
-        <ClaimForm first={mine.length === 0} games={activeGames} />
-      </details>}
       {mine.length > 0 && <p className="muted small mt">
         ชื่อในเกม ทีม และสถิติ อัปเดตจากผลการแข่งและบอท Discord อัตโนมัติ
         ถ้าข้อมูลผิด แจ้งผู้จัดได้เลย

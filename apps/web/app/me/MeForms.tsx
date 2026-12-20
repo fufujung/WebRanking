@@ -1,7 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
-import { claimPlayer, leaveMyReserve, saveMyReserve, unlinkMyPlayer, updateMyPlayer, type MeState } from "./actions";
+import { claimPlayer, leaveMyReserve, saveMyReserve, updateMyPlayer, type MeState } from "./actions";
+import Link from "@/components/LoadingLink";
 import { ImageDrop } from "@/components/ImageDrop";
 import type { Game, Player, ReservePlayer, GameRank, GamePosition } from "@/lib/types";
 import { defaultPositions } from "@/lib/solo";
@@ -37,7 +38,6 @@ export function ClaimForm({ first, games }: { first: boolean; games: Game[] }) {
           </label>
         )}
         <label>UID ในเกม *<input name="uid" required maxLength={40} placeholder="เช่น 812345678" /></label>
-        <label>Server<input name="server" maxLength={40} placeholder="เช่น Asia" /></label>
         <label>ชื่อในเกม {state?.needsName ? "*" : "(ถ้าสร้างใหม่)"}<input name="name" maxLength={100} required={state?.needsName} autoFocus={state?.needsName} /></label>
       </div>
       {state?.error && <div className="error">{state.error}</div>}
@@ -50,8 +50,6 @@ export function ClaimForm({ first, games }: { first: boolean; games: Game[] }) {
 export function EditMyPlayer({ player }: { player: Player }) {
   const [state, onSubmit, pending] = useSubmit(updateMyPlayer.bind(null, player.id));
   const [avatar, setAvatar] = useState<string | null>(player.avatarUrl);
-  const [unlink, setUnlink] = useState<MeState>(undefined);
-  const [unlinking, setUnlinking] = useState(false);
   return (
     <form onSubmit={onSubmit} className="form">
       <div className="form-row">
@@ -64,22 +62,9 @@ export function EditMyPlayer({ player }: { player: Player }) {
       </label>
       {state?.error && <div className="error">{state.error}</div>}
       {state?.ok && <div className="success">{state.ok}</div>}
-      {unlink?.error && <div className="error">{unlink.error}</div>}
       <div className="row between">
         <button className="btn btn-primary" disabled={pending}>{pending ? "กำลังบันทึก…" : "บันทึก"}</button>
-        <button
-          type="button"
-          className="btn btn-sm btn-danger"
-          disabled={unlinking}
-          onClick={async () => {
-            if (!confirm(`ยกเลิกการผูก ${player.name} กับบัญชี Discord นี้? สถิติยังอยู่ครบ`)) return;
-            setUnlinking(true);
-            setUnlink(await unlinkMyPlayer(player.id));
-            setUnlinking(false);
-          }}
-        >
-          ยกเลิกการผูก
-        </button>
+        <Link href={`/me/unlink/${encodeURIComponent(player.id)}`} className="btn btn-sm btn-danger">ยกเลิกการผูก</Link>
       </div>
     </form>
   );
