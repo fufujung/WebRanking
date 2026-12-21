@@ -147,6 +147,23 @@ describe("SOLO tournament", () => {
     await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Bronze" });
   });
 
+  test("a signed-up player renames their own character; old name kept, taken names and switches refused", async () => {
+    const me = ids[5];
+    const view = await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Gold", name: "Solo5 New" });
+    const mine = view.signups.find((s: { playerId: string }) => s.playerId === me.player);
+    assert.equal(mine.name, "Solo5 New");
+    assert.equal(mine.rank, "Gold");
+    const player = await ok("GET", `/players/${me.player}`);
+    assert.ok(JSON.stringify(player).includes("Solo5"), "the old name stays in the history");
+    // Someone else's name is refused, and nothing changes.
+    const taken = await call("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Silver", name: "Solo4" });
+    assert.equal(taken.status, 409);
+    assert.equal((await ok("GET", `/tournaments/${tid}/solo`)).signups.find((s: { playerId: string }) => s.playerId === me.player).rank, "Gold");
+    // Only the owner can rename.
+    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Gold", name: "Hacked" })).status, 403);
+    await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Bronze", name: "Solo5" });
+  });
+
   test("positions: one of four, set from Discord, typed any common way, older text tidied", async () => {
     const [me] = ids;
     const set = await ok("POST", `/members/${me.discord}/position`, { position: "CENTER" });

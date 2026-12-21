@@ -197,6 +197,18 @@ if (process.argv[2] === "--fixture-api") {
     await page.locator(".tournament-join-action").getByRole("button", { name: "Join Tournament", exact: true }).click();
     await page.locator(".tournament-join-action .success").waitFor();
     await page.reload(); await page.locator(".tournament-join-action .success").waitFor();
+    // The player changes their own sign-up: in-game name and rank.
+    const edit = page.locator(".solo-signup-edit");
+    await edit.locator("summary").click();
+    await edit.locator('input[name="name"]').fill("Browser Captain Renamed");
+    await edit.locator('select[name="rank"]').selectOption("Silver");
+    await edit.getByRole("button", { name: "บันทึก", exact: true }).click();
+    await page.getByText("บันทึกการแก้ไขแล้ว").waitFor();
+    await page.reload();
+    await page.locator(".solo-signup-edit summary").click();
+    assert.equal(await page.locator('.solo-signup-edit input[name="name"]').inputValue(), "Browser Captain Renamed");
+    assert.equal(await page.locator('.solo-signup-edit select[name="rank"]').inputValue(), "Silver");
+    console.log("PASS Solo: player edits own name and rank after joining");
     await page.locator(".tournament-join-action").getByRole("button", { name: "ถอนชื่อ", exact: true }).click();
     await page.locator(".tournament-join-action").getByRole("button", { name: "Join Tournament", exact: true }).waitFor();
     console.log("PASS Solo: setup redirect, saved profile, one-click join, reload and withdrawal");
