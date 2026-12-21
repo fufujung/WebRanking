@@ -637,21 +637,18 @@ step("match deleted, page now shows not found");
   if ((await call("GET", `/tournaments/${cup.id}`)).status !== 200) throw new Error("restored tournament is not back");
   step("tournament deleted to the trash and restored from /admin/trash");
 
-  // A Discord account asking for an existing character waits until an organizer approves it.
+  // An existing unlinked character is linked immediately, without an organizer request.
   const owned = await (await call("POST", "/players", { name: `Claimed ${uniq}`, uid: `65${uniq}` })).json();
   const asker = `66${uniq}0001`;
   const asked = await call("POST", `/players/discord/${asker}/claim`, { uid: `65${uniq}`, discordName: "E2E asker" });
-  if (asked.status !== 202) throw new Error("claiming an existing UID should wait for approval: " + asked.status);
-  await page.goto(base + "/admin");
-  await page.locator('.side-link[href="/admin/players"] .side-count').waitFor();
-  await page.goto(base + "/admin/players");
-  const req = page.locator(`[data-link-request]:has-text('Claimed ${uniq}')`);
-  await req.locator("text=E2E asker").waitFor();
-  await req.locator("button:has-text('อนุมัติ')").click();
-  await page.locator(".success:has-text('อนุมัติแล้ว')").waitFor();
+  if (asked.status !== 200) throw new Error("claiming an unlinked UID should succeed immediately: " + asked.status);
+  const claim = await asked.json();
+  if (claim.id !== owned.id || claim.discordId !== asker || claim.pending !== false) throw new Error("claim did not immediately link the existing player");
   const linked = await (await call("GET", `/players/${owned.id}`)).json();
-  if (linked.discordId !== asker) throw new Error("approved link not saved");
-  step("organizer approved a Discord link request on /admin/players");
+  if (linked.discordId !== asker) throw new Error("immediate link not saved");
+  const rival = await call("POST", `/players/discord/67${uniq}0002/claim`, { uid: `65${uniq}` });
+  if (rival.status !== 409) throw new Error("another account must not claim a linked UID: " + rival.status);
+  step("an existing unlinked UID links immediately and cannot be claimed by another account");
 }
 
 // Bracket: a single elimination cup seeded by hand, started, played and corrected
@@ -1039,18 +1036,7 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await page.fill('.claim-form input[name="name"]', `Disc-${uniq}`);
   await page.click(".claim-form button:has-text('ผูกโปรไฟล์')");
   await page.locator(`.me-player:has-text('Disc-${uniq}')`).waitFor();
-  // An existing player (Ace from the demo data) is linked with their stats.
-  await page.fill('.claim-form input[name="uid"]', "81000100");
-  await page.click(".claim-form button:has-text('ผูกโปรไฟล์')");
-  await page.locator(".claim-form .success:has-text('รอผู้จัดอนุมัติ')").waitFor();
-  await page.goto(base + "/me");
-  await page.locator("[data-pending-links]:has-text('Ace')").waitFor();
-  if (await page.locator(".me-player:has-text('Ace')").count()) throw new Error("an existing character was linked without approval");
-  const [aceRequest] = (await apiCall("GET", "/players/link-requests")).data.filter((r) => r.player.uid === "81000100");
-  await apiCall("POST", `/players/link-requests/${aceRequest.id}/approve`);
-  await page.goto(base + "/me");
-  await page.locator(".me-player:has-text('Ace')").waitFor();
-  step("logged in with Discord; created a new profile by UID; an existing one waited for approval, then linked");
+  step("logged in with Discord and created a new profile by UID");
 
   const mine = page.locator(`.me-player:has-text('Disc-${uniq}')`);
   await mine.locator('input[name="nickname"]').fill(`Nick ${uniq}`);
@@ -1066,9 +1052,6 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
 
   console.log("— Teams run by players");
   await page.goto(base + "/me");
-  const ace = page.locator(".me-player:has-text('Ace')");
-  await ace.locator(".me-rank", { hasText: DEFAULT_GAME }).waitFor();
-  if (!/อันดับ #\d+ จาก \d+ คน ใน /.test(await ace.locator(".me-rank").textContent())) throw new Error("own rank in the game missing on /me");
   const disc = page.locator(`.me-player:has-text('Disc-${uniq}')`);
   await disc.locator('.team-create input[name="name"]').fill(`Squad ${uniq}`);
   await disc.locator('.team-create input[name="tag"]').fill("SQD");
@@ -1077,7 +1060,7 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   const invite = new URL(await disc.locator(".invite-box input").inputValue()).pathname;
   if (!/^\/join\/[A-Z0-9]{8}$/.test(invite)) throw new Error("no invite link for the captain: " + invite);
   await page.screenshot({ path: OUT + "/me-team.png", fullPage: true });
-  step("/me shows the rank in each game; a player created a team and got an invite link");
+  step("a player created a team and got an invite link");
 
   // A teammate opens the link, logs in, makes a profile and joins.
   discordUser = TEAMMATE;

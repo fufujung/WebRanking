@@ -79,7 +79,7 @@ after(async () => {
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
-test("a new UID links straight away; an existing character waits for an organizer", async () => {
+test("new and unclaimed existing UIDs link immediately; an owned UID cannot be claimed", async () => {
   const fresh = command("link", OWNER, { uid: "900000001", name: "Ace" });
   await links.onCommand(fresh, false);
   assert.match(last(fresh), /✅ ผูกตัวละคร \*\*Ace\*\*/);
@@ -91,19 +91,27 @@ test("a new UID links straight away; an existing character waits for an organize
   assert.match(last(steal), /❌ .*ผูกกับบัญชี Discord อื่นอยู่แล้ว/);
   assert.equal((await prisma.player.findFirstOrThrow({ where: { uid: "900000001" } })).discordId, OWNER);
 
-  // Characters the organizers added (no Discord yet) wait for approval; two people may ask for the same one.
+  // An existing character without a Discord owner is linked immediately.
   await prisma.player.create({ data: { name: "Bolt", uid: "900000002" } });
-  await prisma.player.create({ data: { name: "Cat", uid: "900000003" } });
-  for (const [who, uid] of [[OTHER, "900000002"], [FAKER, "900000002"], [FAKER, "900000003"]]) {
-    const ask = command("link", who, { uid });
-    await links.onCommand(ask, false);
-    assert.match(last(ask), /⏳ ส่งคำขอผูกตัวละคร/);
-  }
-  assert.equal(await prisma.player.count({ where: { discordId: { not: null } } }), 1, "nothing linked yet");
-  assert.equal(await prisma.playerLinkRequest.count(), 3);
+  const claim = command("link", OTHER, { uid: "900000002" });
+  await links.onCommand(claim, false);
+  assert.match(last(claim), /✅ ผูกตัวละคร \*\*Bolt\*\*/);
+  assert.equal((await prisma.player.findFirstOrThrow({ where: { uid: "900000002" } })).discordId, OTHER);
+  const rival = command("link", FAKER, { uid: "900000002" });
+  await links.onCommand(rival, false);
+  assert.match(last(rival), /❌ .*ผูกกับบัญชี Discord อื่นอยู่แล้ว/);
+  assert.equal(await prisma.playerLinkRequest.count(), 0);
 });
 
 test("/linkreq is for organizers; approve and deny with buttons, players get a DM", async () => {
+  // Legacy requests can predate immediate UID linking and remain manageable.
+  const boltPlayer = await prisma.player.create({ data: { name: "Bolt Legacy", uid: "900000004" } });
+  const catPlayer = await prisma.player.create({ data: { name: "Cat", uid: "900000003" } });
+  await prisma.playerLinkRequest.createMany({ data: [
+    { playerId: boltPlayer.id, discordId: OTHER },
+    { playerId: boltPlayer.id, discordId: FAKER },
+    { playerId: catPlayer.id, discordId: FAKER },
+  ] });
   const nope = command("linkreq", FAKER);
   await links.onCommand(nope, false);
   assert.match(last(nope), /สำหรับผู้จัดเท่านั้น/);
@@ -115,7 +123,7 @@ test("/linkreq is for organizers; approve and deny with buttons, players get a D
   assert.equal(buttons(view).length, 6);
 
   const requests = await prisma.playerLinkRequest.findMany({ include: { player: true } });
-  const bolt = requests.find((r) => r.player.name === "Bolt" && r.discordId === OTHER)!;
+  const bolt = requests.find((r) => r.player.id === boltPlayer.id && r.discordId === OTHER)!;
   const cat = requests.find((r) => r.player.name === "Cat")!;
 
   // Players can't press the organizer buttons.

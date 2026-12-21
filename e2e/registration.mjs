@@ -20,6 +20,7 @@ if (process.argv[2] === "--fixture-api") {
   const { prisma } = await import("../apps/api/src/lib/db.ts");
   const { createApiKey } = await import("../apps/api/src/lib/apiKeys.ts");
   const game = await prisma.game.create({ data: { name: "Browser Basketball", ranks: JSON.stringify([{ name: "Gold", iconUrl: null }, { name: "Silver", iconUrl: null }]) } });
+  const unclaimed = await prisma.player.create({ data: { name: "Existing Unclaimed", uid: "881099", gameId: game.id, mmr: 1250 } });
   const captain = await prisma.player.create({ data: { name: "Browser Captain", uid: "881001", discordId: users.captain, gameId: game.id } });
   const mate = await prisma.player.create({ data: { name: "Browser Mate", uid: "881002", discordId: users.mate, gameId: game.id } });
   const unlinkPlayer = await prisma.player.create({ data: { name: "Unlink Fixture", uid: "881003", discordId: "880000000000000098", gameId: game.id } });
@@ -42,7 +43,7 @@ if (process.argv[2] === "--fixture-api") {
   const key = (await createApiKey("isolated browser", "admin")).key;
   const server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
-  fs.writeFileSync(path.join(process.argv[3], "fixture.json"), JSON.stringify({ api: `http://127.0.0.1:${server.address().port}`, key, game, otherGame, captain, mate, unlinkPlayer, normal, special, solo, other, soloPlayers: [captain, mate, ...extras] }));
+  fs.writeFileSync(path.join(process.argv[3], "fixture.json"), JSON.stringify({ api: `http://127.0.0.1:${server.address().port}`, key, game, otherGame, captain, mate, unlinkPlayer, unclaimed, normal, special, solo, other, soloPlayers: [captain, mate, ...extras] }));
 } else {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tr-registration-browser-"));
   const out = path.join(root, "e2e/screenshots");
@@ -153,7 +154,20 @@ if (process.argv[2] === "--fixture-api") {
     await newMemberPage.getByRole("link", { name: "+ เพิ่มตัวละคร / เกม" }).click();
     await newMemberPage.waitForURL((url) => url.pathname === "/me/player");
     await newMemberPage.getByRole("heading", { name: "เลือกเกมที่คุณต้องการเพิ่มโปรไฟล์" }).waitFor();
+    await newMemberPage.locator(".profile-setup-game", { hasText: f.game.name }).getByRole("radio").check();
+    await newMemberPage.getByRole("button", { name: "ถัดไป" }).click();
+    await newMemberPage.locator('input[name="uid"]').fill(f.unclaimed.uid);
+    await newMemberPage.getByRole("button", { name: "บันทึกโปรไฟล์" }).click();
+    await newMemberPage.getByRole("heading", { name: "เพิ่มข้อมูลตัวละคร" }).waitFor();
+    assert.equal(await newMemberPage.locator('input[name="playerId"]').inputValue(), f.unclaimed.id);
+    const linkedResponse = await fetch(`${f.api}/api/v1/players/${f.unclaimed.id}`, { headers: { "X-API-Key": f.key } });
+    const linkedPlayer = await linkedResponse.json();
+    assert.equal(linkedPlayer.discordId, "880000000000000099");
+    assert.equal(linkedPlayer.mmr, 1250, "claiming keeps existing MMR");
+    const rivalResponse = await fetch(`${f.api}/api/v1/players/discord/880000000000000097/claim`, { method: "POST", headers: { "X-API-Key": f.key, "Content-Type": "application/json" }, body: JSON.stringify({ uid: f.unclaimed.uid, gameId: f.game.id }) });
+    assert.equal(rivalResponse.status, 409, "another account cannot claim the linked UID");
     await newMemberContext.close();
+    console.log("PASS Existing unclaimed UID links immediately in profile setup and retains MMR");
     await login(context, users.captain);
     await page.goto(base + "/me");
     assert.equal(await page.locator("#add-game").count(), 0);

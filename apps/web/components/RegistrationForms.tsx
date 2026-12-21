@@ -24,7 +24,7 @@ export function PlayerRegistrationForm({ player, ranks, positions = defaultPosit
 export function RegistrationClaimForm({ games, gameId, next }: { games: { id: string; name: string }[]; gameId?: string; next: string }) {
   const [state, action, pending] = useActionState(claimRegistrationPlayer, undefined);
   return <form action={action} className="form card registration-form">
-    <h2>ผูกตัวละครก่อนสมัคร</h2><p className="muted small">ใส่ UID และชื่อในเกม หากมีตัวละครเดิมที่ยังไม่ได้ผูกบัญชี ต้องรอผู้จัดยืนยันเจ้าของก่อน</p>
+    <h2>ผูกตัวละครก่อนสมัคร</h2><p className="muted small">ใส่ UID และชื่อในเกม ระบบจะผูกตัวละครที่ยังไม่มีเจ้าของให้ทันที</p>
     <input type="hidden" name="next" value={next} />
     {gameId ? <input type="hidden" name="gameId" value={gameId} /> : <label>เกม *<select name="gameId" required defaultValue=""><option value="" disabled>เลือกเกม</option>{games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
     <label>UID ในเกม *<input name="uid" required maxLength={40} /></label>
