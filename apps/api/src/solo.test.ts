@@ -261,8 +261,8 @@ test("prediction-only members need no character; configured games isolate profil
   const configured = await ok("PATCH", `/games/${a.id}`, { ranks: [{ name: "Beginner" }, { name: "Expert" }], positions: [{ id: "ATTACK", label: "Attacker" }] });
   await ok("PATCH", `/games/${b.id}`, { ranks: [{ name: "Silver" }] });
   const pendingPlayer = await ok("POST", "/players", { gameId: a.id, uid: "pending-uid", name: "Pending" });
-  assert.equal((await call("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "pending-uid" })).status, 202);
-  const pendingLink = (await ok("GET", `/players/discord/${discord}`)).pending.find((r: any) => r.player.id === pendingPlayer.id);
+  // Requests created before instant linking still cannot bypass the one-character rule.
+  const pendingLink = await prisma.playerLinkRequest.create({ data: { playerId: pendingPlayer.id, discordId: discord } });
   const first = await ok("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "same-uid", name: "First" });
   assert.equal((await call("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "another-uid", name: "Extra" })).status, 409);
   assert.equal((await call("POST", `/players/discord/${discord}/claim`, { gameId: a.id, uid: "same-uid", name: "First" })).status, 200, "relinking the same character is idempotent");
