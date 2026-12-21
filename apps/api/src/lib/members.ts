@@ -47,8 +47,7 @@ export async function assertOneCharacterPerGame(tx: Prisma.TransactionClient, id
 
 /**
  * Links the player with this UID to the account, or creates them when the UID is new. UIDs are public,
- * so linking a character that already exists waits for an organizer (pending), unless the account is
- * already on a roster with that character or the caller is the organizer (trusted).
+ * and an existing character without a Discord owner is linked immediately.
  */
 export async function claimByUid(id: string, input: z.input<typeof claimInput>, opts: { trusted?: boolean } = {}) {
   const parsed = claimInput.parse(input);
@@ -60,16 +59,6 @@ export async function claimByUid(id: string, input: z.input<typeof claimInput>, 
     if (owner) {
       if (owner.discordId && owner.discordId !== id) {
         throw fail(409, "This player is linked to another Discord account", `UID ${parsed.uid} ผูกกับบัญชี Discord อื่นอยู่แล้ว ถ้าเป็นของคุณจริงให้ติดต่อผู้จัด`);
-      }
-      const proven = opts.trusted || owner.discordId === id || (await tx.rosterPlayer.count({ where: { playerId: owner.id, discordId: id } })) > 0;
-      if (!proven) {
-        await tx.playerLinkRequest.upsert({
-          where: { playerId_discordId: { playerId: owner.id, discordId: id } },
-          create: { playerId: owner.id, discordId: id, name: parsed.discordName },
-          update: parsed.discordName ? { name: parsed.discordName } : {},
-        });
-        const player = await tx.player.findUniqueOrThrow({ where: { id: owner.id }, include: { team: teamSummary } });
-        return { player, created: false, pending: true };
       }
       const player = await tx.player.update({
         where: { id: owner.id },

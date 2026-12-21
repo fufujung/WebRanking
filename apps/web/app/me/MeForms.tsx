@@ -24,7 +24,7 @@ export function ClaimForm({ first, games }: { first: boolean; games: Game[] }) {
       <div>
         <h2 style={{ margin: 0 }}>{first ? "ผูกโปรไฟล์ผู้เล่นของคุณ" : "ผูกตัวละครอื่นเพิ่ม"}</h2>
         <p className="muted small" style={{ margin: 0 }}>
-          ใส่ UID ในเกม หากพบโปรไฟล์เดิมที่ยังไม่ผูกบัญชี ผู้จัดจะตรวจสอบก่อนอนุมัติ สถิติและ MMR เดิมยังอยู่ครบ
+          ใส่ UID ในเกม หากพบโปรไฟล์เดิมที่ยังไม่ผูกบัญชี ระบบจะผูกให้ทันที สถิติและ MMR เดิมยังอยู่ครบ
         </p>
       </div>
       <div className="form-row">
