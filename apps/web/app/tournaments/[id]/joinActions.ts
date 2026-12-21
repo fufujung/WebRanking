@@ -27,3 +27,20 @@ export async function joinTournament(id: string, solo: boolean, _: JoinState, fo
   revalidatePath("/", "layout");
   return { ok: "Join success / สมัครสำเร็จแล้ว" };
 }
+
+/** A solo player changes their own sign-up: in-game name, position and rank (until the organizer draws the teams). */
+export async function editSoloSignup(id: string, _: JoinState, form: FormData): Promise<JoinState> {
+  const member = await getMember();
+  if (!member) return { error: "เข้าสู่ระบบด้วย Discord ก่อน" };
+  const text = (k: string) => String(form.get(k) ?? "").trim();
+  try {
+    await api(`/members/${member.id}/solo/${encodeURIComponent(id)}`, {
+      method: "POST",
+      json: { playerId: text("playerId"), position: text("position"), rank: text("rank"), name: text("name") || undefined },
+    });
+  } catch (e) {
+    return { error: explain(e) };
+  }
+  revalidatePath("/", "layout");
+  return { ok: "บันทึกการแก้ไขแล้ว" };
+}

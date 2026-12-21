@@ -70,6 +70,8 @@ export async function TournamentJoin({
           rosterMin={t.rosterMin}
           rosterMax={t.rosterMax}
           gameId={t.gameId}
+          mySignup={solo && member ? view?.signups.find((s) => s.discordId === member.id) ?? null : null}
+          canEdit={Boolean(solo && view?.registrationOpen && !view.drawn)}
         />
       )}
     </div>

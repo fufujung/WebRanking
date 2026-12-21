@@ -1141,7 +1141,7 @@ export class TourManager {
         id = p.id;
       }
       if (!id) return void (await i.editReply("เลือกตัวละครที่จะลงก่อน"));
-      const v = await this.api.post<SoloView>(`/members/${i.user.id}/solo/${tid}`, { playerId: id, position: pick("position"), rank: pick("rank") });
+      const v = await this.api.post<SoloView>(`/members/${i.user.id}/solo/${tid}`, { playerId: id, position: pick("position"), rank: pick("rank"), name: text("rename") || undefined });
       const me = v.signups.find((s) => s.playerId === id);
       await this.refreshPanel(i.client, tour);
       await i.editReply(me ? `✅ ลงชื่อแล้ว: **${me.nickname || me.name}** · ${positionLabel(me.position)} · ${me.rank}\nกด 🙋 อีกครั้งเพื่อแก้ไข` : "✅ ลงชื่อแล้ว");

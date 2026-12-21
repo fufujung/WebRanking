@@ -1372,11 +1372,11 @@ describe("a SOLO tournament from Discord", () => {
     // Pressing again opens the form for the one character, filled in.
     const again = tap(`tr:tso:${tid}`, SOLO[5], panel(tid));
     await bot.onButton(again);
-    assert.deepEqual(Object.keys(formFields(again.modal)), ["position", "rank"]);
+    assert.deepEqual(Object.keys(formFields(again.modal)), ["rename", "position", "rank"]);
     assert.equal(again.modal.custom_id, `tr:tsu:${tid}:${(await api.get<any>(`/tournaments/${tid}/solo`)).signups[5].playerId}`);
-    const change = signUpForm(again.modal.custom_id, SOLO[5], {}, { position: "CENTER", rank: "เจ้าแห่ง ZONE" });
+    const change = signUpForm(again.modal.custom_id, SOLO[5], { rename: "Solo6 Renamed" }, { position: "CENTER", rank: "เจ้าแห่ง ZONE" });
     await bot.onModal(change);
-    assert.match(text(last(change.replies)), /Center \(เซ็นเตอร์\) · เจ้าแห่ง ZONE/);
+    assert.match(text(last(change.replies)), /Solo6 Renamed\*\* · Center \(เซ็นเตอร์\) · เจ้าแห่ง ZONE/);
     assert.equal((await api.get<any>(`/tournaments/${tid}/solo`)).signups.length, 6, "changed, not added");
 
     // A UID someone else linked is refused.

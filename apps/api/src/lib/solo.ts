@@ -13,6 +13,7 @@ import { normaliseName, POSITIONS, type Position } from "./validate.js";
 import { activeRanks, configFor, DEFAULT_POSITIONS, DEFAULT_SOLO_RANKS, positionAllowed, rankForName, type GameConfig, type GamePosition, type GameRank } from "./games.js";
 import { serial } from "./competition.js";
 import { assertOneCharacterPerGame } from "./members.js";
+import { renamePlayer } from "./players.js";
 import { notifyDraw, safely } from "./notifications.js";
 
 /** Used while the tournament's game has no ranks set: Kuroko's season ranks, lowest first. */
@@ -28,6 +29,8 @@ export const signupInput = z.object({
   playerId: z.string().trim().min(1),
   position: z.string().trim().min(1).max(60),
   rank: z.string().trim().min(1).max(30),
+  /** The in-game name, when the member keeps the same character and the name changed in the game. */
+  name: z.string().trim().min(1).max(100).optional(),
 });
 
 const confirmInput = z.object({
@@ -101,6 +104,14 @@ export async function signUp(discordId: string, tournamentId: string, body: unkn
       create: { tournamentId, playerId: player.id, ...data },
       update: data,
     });
+    // A new in-game name for the character already signed up: the old one stays in its name history.
+    if (!savedProfileOnly && input.name && current?.playerId === player.id && input.name !== player.name) {
+      const key = normaliseName(input.name);
+      if (!key) throw fail(400, "Player names must contain letters or numbers", "ชื่อผู้เล่นต้องมีตัวอักษรหรือตัวเลข");
+      const taken = (await tx.player.findMany({ where: { id: { not: player.id }, ...(player.gameId ? { gameId: player.gameId } : {}) }, select: { name: true } })).some((p) => normaliseName(p.name) === key);
+      if (taken) throw fail(409, "Another player already uses this name", "ชื่อนี้มีผู้เล่นคนอื่นใช้แล้ว ติดต่อผู้จัดถ้าเป็นชื่อของคุณ");
+      await renamePlayer(tx, player, input.name);
+    }
     // The position picked here is the player's position on the website too.
     await tx.player.update({ where: { id: player.id }, data: { role: input.position, inGameRank: input.rank, ...(t.gameId && !player.gameId ? { gameId: t.gameId } : {}) } });
   }, { timeout: 15000 }));

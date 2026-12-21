@@ -144,6 +144,15 @@ export function soloModal(tid: string, v: SoloView, characters: Character[], cur
       ),
     );
   }
+  if (current && characters.length) {
+    // Renames the character already signed up; ignored when switching to another character.
+    labels.push(
+      new LabelBuilder()
+        .setLabel("ชื่อในเกม")
+        .setDescription("แก้ได้ถ้าเปลี่ยนชื่อในเกม (UID เปลี่ยนไม่ได้ ติดต่อผู้จัด)")
+        .setTextInputComponent(box("rename", 100, "ชื่อในเกมตอนนี้").setValue(current.name.slice(0, 100))),
+    );
+  }
   labels.push(
     new LabelBuilder().setLabel("ตำแหน่งที่เล่น").setStringSelectMenuComponent(
       new StringSelectMenuBuilder()

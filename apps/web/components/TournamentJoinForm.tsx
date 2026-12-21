@@ -4,12 +4,13 @@ import Link from "@/components/LoadingLink";
 import { useActionState, useState } from "react";
 import { joinTournament } from "@/app/tournaments/[id]/joinActions";
 import { defaultPositions } from "@/lib/solo";
-import type { GamePosition, MyCharacter } from "@/lib/types";
+import type { GamePosition, MyCharacter, SoloSignup } from "@/lib/types";
+import { SoloSignupEdit } from "./SoloSignupEdit";
 
 type JoinCharacter = Pick<MyCharacter, "id" | "name" | "role" | "inGameRank" | "team">;
 
-export function TournamentJoinForm({ id, solo, characters, ranks, positions = defaultPositions, registered, drawn, canWithdraw, closed, rosterMin, rosterMax, gameId }: {
-  id: string; solo: boolean; characters: JoinCharacter[]; ranks: string[]; positions?: GamePosition[]; registered: boolean; drawn: boolean; canWithdraw: boolean; closed: string | null; rosterMin: number; rosterMax: number; gameId?: string | null;
+export function TournamentJoinForm({ id, solo, characters, ranks, positions = defaultPositions, registered, drawn, canWithdraw, closed, rosterMin, rosterMax, gameId, mySignup, canEdit }: {
+  id: string; solo: boolean; characters: JoinCharacter[]; ranks: string[]; positions?: GamePosition[]; registered: boolean; drawn: boolean; canWithdraw: boolean; closed: string | null; rosterMin: number; rosterMax: number; gameId?: string | null; mySignup?: SoloSignup | null; canEdit?: boolean;
 }) {
   const [playerId, setPlayerId] = useState(characters[0]?.id ?? "");
   const [state, action, pending] = useActionState(joinTournament.bind(null, id, solo), undefined);
@@ -49,6 +50,7 @@ export function TournamentJoinForm({ id, solo, characters, ranks, positions = de
         {solo && !readyProfile ? <div><p>กรอกตำแหน่งและแรงค์ในเกมก่อน แล้วกลับมากด Join ได้เลย</p><Link className="btn btn-primary" href={setup}>กรอกข้อมูลผู้เล่น</Link></div> : !solo && !team ? <div><p>คุณยังไม่มีทีม สร้างทีมและเชิญเพื่อนเพื่อสมัครรายการนี้</p><Link href={`/teams/new?tournamentId=${id}`} className="btn btn-primary">สร้างทีม</Link></div> : !solo && !team?.isCaptain ? <p className="notice">ให้หัวหน้าทีมกด Join Tournament เพื่อสมัครทั้งทีม</p> : <button className="btn btn-primary" disabled={pending || Boolean(closed) || tooSmall || (!solo && !validSelection)}>{pending ? "กำลังสมัคร…" : "Join Tournament"}</button>}
       </form>}
     </>}
+    {succeeded && solo && canEdit && mySignup && <SoloSignupEdit id={id} signup={mySignup} positions={positions} ranks={ranks} />}
     {succeeded && <><Link href={solo ? "#teams" : "/me#my-teams"}>ดู{solo ? "รายชื่อผู้สมัคร" : "ทีมของฉัน"}</Link>{solo && canWithdraw && <form action={action}><input type="hidden" name="intent" value="leave" /><button className="btn" disabled={pending}>{pending ? "กำลังถอนชื่อ…" : "ถอนชื่อ"}</button></form>}{state?.error && <p role="alert" className="error">{state.error}</p>}</>}
   </div>;
 }
