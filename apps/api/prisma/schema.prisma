@@ -266,6 +266,17 @@ model SeasonReserve {
   @@index([playerId])
 }
 
+/// A Discord account's own contact details, entered once on the website or in Discord.
+/// Only that account's teammates in a tournament and the organizers see them; never public.
+model MemberContact {
+  discordId    String   @id
+  facebook     String? // a Facebook profile link (https://www.facebook.com/…)
+  /// The athlete chose to hide Facebook from teammates (organizers still see it).
+  hideFacebook Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 model ReservePlayer {
   id        String   @id @default(cuid())
   playerId  String   @unique

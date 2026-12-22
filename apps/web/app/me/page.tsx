@@ -9,12 +9,13 @@ import type {
   SpecialSeason,
   GameRank,
   MyCompetition,
+  MemberContact,
 } from "@/lib/types";
 import { siteOrigin } from "@/lib/site";
 import { allGames } from "@/lib/games";
 import { Avatar } from "@/components/ui";
 import { TierBadge } from "@/components/Tier";
-import { EditMyPlayer, ReserveForm } from "./MeForms";
+import { ContactForm, EditMyPlayer, ReserveForm } from "./MeForms";
 import { TeamPanel } from "./TeamPanel";
 import { GuildPanel } from "./GuildPanel";
 import { memberLogout } from "./actions";
@@ -72,11 +73,13 @@ export default async function MePage({
     games,
     { pending },
     { data: competitions },
+    { data: contact },
   ] = await Promise.all([
     api<{ data: MyCharacter[] }>(`/members/${me.id}`),
     allGames(),
     api<{ pending: PendingLink[] }>(`/players/discord/${me.id}`),
     api<{ data: MyCompetition[] }>(`/members/${me.id}/registrations`),
+    api<{ data: MemberContact }>(`/members/${me.id}/contact`),
   ]);
   const byGame = [...new Map(mine.map((c) => [c.game?.id ?? "unassigned", { id: c.game?.id ?? "unassigned", name: c.game?.name ?? "ยังไม่ระบุเกม" }])).values()];
   for (const t of competitions) {
@@ -200,6 +203,7 @@ export default async function MePage({
             openSeasons={openSeasons}
           />
       )}
+      {(mine.length > 0 || competitions.length > 0) && <ContactForm contact={contact} />}
       {selection && <section className="card stack" style={{ marginBottom: 24 }}>
         <div className="row between"><h2 style={{ margin: 0 }}>การแข่งขันของฉัน</h2>{selection.id !== "unassigned" && <Link className="btn" href={`/tournaments${qs({ game: selection.id })}`}>ดูรายการแข่งขันของเกมนี้</Link>}</div>
         {registrations.length === 0 ? <p className="muted small" style={{ margin: 0 }}>ยังไม่มีรายการแข่งขันที่ลงทะเบียน</p> : <div className="stack">

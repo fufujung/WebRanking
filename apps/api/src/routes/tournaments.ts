@@ -8,6 +8,7 @@ import { standings } from "../lib/stats.js";
 import { datesInOrder, entryInput, rosterSizeOk, searchQuery, tournamentInput, tournamentStatus } from "../lib/validate.js";
 import * as comp from "../lib/competition.js";
 import { requireAdmin } from "../lib/apiKeys.js";
+import { tournamentContacts } from "../lib/contacts.js";
 import { matchInclude, matchOrder } from "../lib/selects.js";
 import { syncBlacklist } from "../lib/blacklist.js";
 import { syncPredictions } from "../lib/predict.js";
@@ -240,6 +241,10 @@ tournaments.put("/:id/entries/:teamId/roster", requireAdmin, async (req, res) =>
 
 // ---------- Solo sign-ups and the team draw ----------
 
+/** Organizers: each team's players with their Facebook, also the ones hidden from teammates. Never public. */
+tournaments.get("/:id/contacts", requireAdmin, async (req, res) => {
+  res.json({ data: await tournamentContacts(String(req.params.id)) });
+});
 tournaments.get("/:id/solo", async (req, res) => {
   res.json(await soloView(String(req.params.id)));
 });

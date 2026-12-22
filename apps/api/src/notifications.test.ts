@@ -220,7 +220,8 @@ describe("solo draw", () => {
       const expected = draw.teams.find((team: { players: { discordId: string }[] }) => team.players.some((p) => p.discordId === id)).players.map((p: { discordId: string }) => p.discordId).sort();
       assert.deepEqual(profile.roster.map((p: { discordId: string }) => p.discordId).sort(), expected);
       assert.ok(profile.roster.every((p: { role: string; inGameRank: string }) => p.role && p.inGameRank));
-      assert.ok(profile.roster.every((p: object) => !("phone" in p) && !("facebook" in p)));
+      // No phone ever; Facebook only once the athlete has saved one for teammates (none here).
+      assert.ok(profile.roster.every((p: { facebook?: unknown }) => !("phone" in p) && p.facebook === null));
       const href = new URL(box.data[0].link!, "https://test.example");
       assert.equal(href.pathname, "/me");
       assert.equal(href.searchParams.get("game"), profile.gameId ?? "unassigned");

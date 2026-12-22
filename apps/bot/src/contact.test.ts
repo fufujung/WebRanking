@@ -1,0 +1,166 @@
+/**
+ * Teammates' Facebook in Discord: /facebook set, hide and team, and the Facebook button of a team room.
+ * Runs against the real API (in-process, temporary database) with stand-ins for Discord.
+ */
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tr-contact-bot-test-"));
+const apiDir = path.resolve(import.meta.dirname, "../../api");
+fs.writeFileSync(path.join(tmp, "test.db"), "");
+process.env.DATABASE_URL = `file:${path.join(tmp, "test.db").replaceAll("\\", "/")}`;
+process.env.UPLOAD_DIR = path.join(tmp, "uploads");
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.DISCORD_WEBHOOK_URL;
+execSync("npx prisma db push --skip-generate", { cwd: apiDir, stdio: "ignore", env: process.env });
+
+const { createApp } = await import("../../api/src/app.js");
+const { createApiKey } = await import("../../api/src/lib/apiKeys.js");
+const { prisma } = await import("../../api/src/lib/db.js");
+const { createApi } = await import("./api.js");
+const { TournamentBot } = await import("./bot.js");
+const { commandData } = await import("./commands.js");
+const { teamText, facebookEmoji, teammatesButton } = await import("./contact.js");
+
+const RED = ["600000000000000001", "600000000000000002", "600000000000000003"];
+const BLUE = ["600000000000000011", "600000000000000012", "600000000000000013"];
+const OUTSIDER = "600000000000000099";
+const SITE = "https://ranking.example";
+
+let server: Server;
+let bot: InstanceType<typeof TournamentBot>;
+let tid = "";
+
+function base(userId: string) {
+  return {
+    guildId: "g1",
+    channelId: "c1",
+    user: { id: userId },
+    member: { roles: [] },
+    memberPermissions: { has: () => false },
+    replies: [] as any[],
+    async reply(p: any) {
+      this.replies.push(p);
+    },
+    async deferReply() {},
+    async editReply(p: any) {
+      this.replies.push(p);
+    },
+  };
+}
+function command(sub: string, options: Record<string, unknown>, userId: string) {
+  return {
+    ...base(userId),
+    commandName: "facebook",
+    options: {
+      getSubcommand: () => sub,
+      getString: (n: string) => (options[n] as string) ?? null,
+      getBoolean: (n: string) => (options[n] as boolean) ?? null,
+      getInteger: () => null,
+    },
+  } as any;
+}
+const press = (customId: string, userId: string) => ({ ...base(userId), customId }) as any;
+const last = (i: any) => i.replies.at(-1);
+const said = (p: any) => (typeof p === "string" ? p : (p?.content ?? ""));
+
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise((r) => server.once("listening", r));
+  const key = (await createApiKey("bot test", "admin")).key;
+  const api = createApi(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, key);
+  const t = await api.post<{ id: string }>("/tournaments", { name: "FB Cup", startDate: "2031-03-01T12:00:00.000Z", format: "SINGLE_ELIMINATION", registrationOpen: true, rosterMin: 3, rosterMax: 4 });
+  tid = t.id;
+  await api.post(`/tournaments/${tid}/registrations`, { teamName: "Red", captainDiscordId: RED[0], players: RED.map((d, i) => ({ name: `Red P${i}`, discordId: d })) });
+  await api.post(`/tournaments/${tid}/registrations`, { teamName: "Blue", captainDiscordId: BLUE[0], players: BLUE.map((d, i) => ({ name: `Blue P${i}`, discordId: d })) });
+  bot = new TournamentBot({ api, dataDir: path.join(tmp, "data"), siteUrl: SITE, log: () => {} });
+});
+after(async () => {
+  server.close();
+  await prisma.$disconnect();
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+describe("/facebook", () => {
+  test("is registered with team, set and hide", () => {
+    const c = commandData.find((x) => x.name === "facebook") as any;
+    assert.ok(c);
+    assert.deepEqual(c.options.map((o: any) => o.name), ["team", "set", "hide"]);
+  });
+
+  test("set saves a Facebook link and refuses anything else; every answer is only for the caller", async () => {
+    const bad = command("set", { link: "https://evil.example/x" }, RED[1]);
+    await bot.onCommand(bad);
+    assert.match(said(last(bad)), /❌ .*Facebook/);
+    assert.equal(last(bad).ephemeral, true);
+    const good = command("set", { link: "facebook.com/red.one" }, RED[1]);
+    await bot.onCommand(good);
+    assert.match(said(last(good)), /✅ บันทึก Facebook แล้ว/);
+    assert.match(said(last(good)), /<https:\/\/facebook\.com\/red\.one>/);
+    assert.equal(last(good).ephemeral, true);
+    await bot.onCommand(command("set", { link: "facebook.com/blue.one" }, BLUE[1]));
+  });
+
+  test("team shows the caller's teammates only, and hide takes the caller off their list", async () => {
+    const i = command("team", {}, RED[0]);
+    await bot.onCommand(i);
+    const text = said(last(i));
+    assert.match(text, /📘 \*\*Red\*\* · FB Cup/);
+    assert.match(text, /\*\*Red P1\*\* · \[Facebook\]\(<https:\/\/facebook\.com\/red\.one>\)/);
+    assert.match(text, /\*\*Red P0\*\* \(คุณ\)/);
+    assert.doesNotMatch(text, /blue\.one/, "another team's Facebook never shows");
+    assert.deepEqual(last(i).allowedMentions, { parse: [] }, "listing teammates pings nobody");
+    const links = last(i).components.flatMap((r: any) => r.toJSON().components);
+    assert.deepEqual(links.map((b: any) => [b.style, b.label, b.url]), [[5, "Red P1", "https://facebook.com/red.one"]], "one Facebook link button per teammate with a link");
+    assert.deepEqual(links[0].emoji, { name: "📘" });
+
+    const hide = command("hide", { hidden: true }, RED[1]);
+    await bot.onCommand(hide);
+    assert.match(said(last(hide)), /🙈 ซ่อน Facebook/);
+    const again = command("team", {}, RED[0]);
+    await bot.onCommand(again);
+    assert.doesNotMatch(said(last(again)), /red\.one/);
+    await bot.onCommand(command("hide", { hidden: false }, RED[1]));
+  });
+
+  test("someone on no team is told so", async () => {
+    const i = command("team", {}, OUTSIDER);
+    await bot.onCommand(i);
+    assert.match(said(last(i)), /ยังไม่ได้อยู่ในทีม/);
+  });
+});
+
+describe("Facebook button in a team room", () => {
+  test("shows the presser's own team; someone not on a team of that tournament gets nothing", async () => {
+    const mine = press(`fb:team:${tid}`, BLUE[2]);
+    await bot.onButton(mine);
+    assert.match(said(last(mine)), /\*\*Blue\*\*/);
+    assert.match(said(last(mine)), /blue\.one/);
+    assert.match(said(last(mine)), /คุณยังไม่ได้ใส่ Facebook/);
+    assert.equal(last(mine).ephemeral, true);
+    const other = press(`fb:team:${tid}`, OUTSIDER);
+    await bot.onButton(other);
+    assert.match(said(last(other)), /❌ คุณไม่ได้อยู่ในทีมของรายการนี้/);
+    assert.doesNotMatch(said(last(other)), /facebook\.com/);
+  });
+
+  test("the button carries a Facebook icon; FACEBOOK_EMOJI swaps in the bot's own logo", () => {
+    assert.deepEqual(teammatesButton("t1").toJSON().components[0], { type: 2, custom_id: "fb:team:t1", style: 1, emoji: { name: "📘" }, label: "Facebook เพื่อนร่วมทีม" });
+    assert.deepEqual(facebookEmoji("<:facebook:123456789012345678>"), { name: "facebook", id: "123456789012345678" });
+    assert.deepEqual(facebookEmoji("123456789012345678"), { name: "facebook", id: "123456789012345678" });
+    assert.deepEqual(facebookEmoji("not an emoji"), { name: "📘" });
+  });
+
+  test("names cannot inject links or pings", () => {
+    const text = teamText({ tournament: { id: "t", name: "Cup" }, team: { id: "x", name: "[evil](https://x.example) @everyone" }, members: [{ name: "<@123>", discordId: null, isMe: false, facebook: "[a](b)", facebookUrl: null }] });
+    assert.doesNotMatch(text, /\]\(https:\/\/x/);
+    assert.doesNotMatch(text, /<@123>/);
+    assert.doesNotMatch(text, /@everyone/);
+  });
+});

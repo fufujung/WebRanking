@@ -14,6 +14,7 @@ import type {
   Story,
   Team,
   TournamentDetail,
+  TeamContacts,
 } from "@/lib/types";
 import { PredictControls } from "@/components/admin/PredictControls";
 import { StoryEditor } from "@/components/admin/StoryEditor";
@@ -30,6 +31,7 @@ import { requireAdmin } from "@/lib/auth";
 import { AdminTabs, type AdminTab } from "@/components/admin/AdminTabs";
 import { ReserveDraw } from "@/components/admin/ReserveDraw";
 import { TournamentLifecycle } from "@/components/admin/TournamentLifecycle";
+import { ContactList } from "@/components/admin/ContactList";
 
 export const metadata = { title: "แก้ไขทัวร์นาเมนต์" };
 
@@ -62,6 +64,7 @@ export default async function EditTournament({
   // Organizers put teams together from the season's list (when the event has a season) or the substitutes list.
   const stories = (await api<{ data: Story[] }>(`/tournaments/${t.id}/stories`))
     .data;
+  const contacts = t.teams.length ? (await api<{ data: TeamContacts[] }>(`/tournaments/${t.id}/contacts`)).data : [];
   const predictions = await apiOrNull<{ markets: Market[]; openable?: OpenableMarket[] }>(
     `/predict/tournaments/${t.id}`,
   );
@@ -283,6 +286,11 @@ export default async function EditTournament({
         </>
       ),
     },
+    ...(contacts.length ? [{
+      key: "contacts",
+      label: "ช่องทางติดต่อ",
+      content: <ContactList teams={contacts} />,
+    }] : []),
     {
       key: "settings",
       label: "รายละเอียดและตั้งค่า",

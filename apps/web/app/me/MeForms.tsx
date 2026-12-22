@@ -1,10 +1,10 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
-import { claimPlayer, leaveMyReserve, saveMyReserve, updateMyPlayer, type MeState } from "./actions";
+import { claimPlayer, leaveMyReserve, saveMyContact, saveMyReserve, updateMyPlayer, type MeState } from "./actions";
 import Link from "@/components/LoadingLink";
 import { ImageDrop } from "@/components/ImageDrop";
-import type { Game, Player, ReservePlayer, GameRank, GamePosition } from "@/lib/types";
+import type { Game, Player, ReservePlayer, GameRank, GamePosition, MemberContact } from "@/lib/types";
 import { defaultPositions } from "@/lib/solo";
 
 function useSubmit(action: (s: MeState, f: FormData) => Promise<MeState>) {
@@ -43,6 +43,32 @@ export function ClaimForm({ first, games }: { first: boolean; games: Game[] }) {
       {state?.error && <div className="error">{state.error}</div>}
       {state?.ok && <div className="success">{state.ok}</div>}
       <div><button className="btn btn-primary" disabled={pending}>{pending ? "กำลังตรวจสอบ…" : "ผูกโปรไฟล์"}</button></div>
+    </form>
+  );
+}
+
+/** The member's Facebook for teammates: entered once for every game, hidden with one switch. */
+export function ContactForm({ contact }: { contact: MemberContact }) {
+  const [state, onSubmit, pending] = useSubmit(saveMyContact);
+  return (
+    <form id="contact" onSubmit={onSubmit} className="form card me-contact">
+      <div>
+        <h2 style={{ margin: 0 }}>ช่องทางติดต่อ</h2>
+        <p className="muted small" style={{ margin: 0 }}>
+          เพื่อนร่วมทีมในรายการที่คุณลงแข่งจะเห็นลิงก์นี้ เพื่อทักคุยกันทาง Facebook ได้ คนอื่นและหน้าสาธารณะไม่เห็น (ผู้จัดเห็น)
+        </p>
+      </div>
+      <label>
+        ลิงก์ Facebook
+        <input name="facebook" type="text" inputMode="url" autoComplete="url" maxLength={300} defaultValue={contact.facebookUrl ?? ""} placeholder="https://www.facebook.com/ชื่อของคุณ" />
+      </label>
+      {contact.source === "reserve" && <p className="muted small" style={{ margin: 0 }}>{contact.facebookUrl ? "ดึงมาจากตอนสมัครตัวสำรอง กดบันทึกเพื่อให้เพื่อนร่วมทีมเห็น" : `ตอนสมัครตัวสำรองใส่ไว้ว่า "${contact.facebook}" ซึ่งยังไม่ใช่ลิงก์ ใส่ลิงก์โปรไฟล์เพื่อให้เพื่อนกดทักได้`}</p>}
+      <label className="check">
+        <input type="checkbox" name="hideFacebook" defaultChecked={contact.hideFacebook} /> ซ่อนจากเพื่อนร่วมทีม
+      </label>
+      {state?.error && <div className="error">{state.error}</div>}
+      {state?.ok && <div className="success" role="status">{state.ok}</div>}
+      <div><button className="btn btn-primary" disabled={pending}>{pending ? "กำลังบันทึก…" : "บันทึก"}</button></div>
     </form>
   );
 }

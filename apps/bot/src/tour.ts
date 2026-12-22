@@ -3,6 +3,7 @@
  * a private room per match with check-in, walkover and dispute buttons, and announcements
  * as the bracket moves on. The bracket itself lives in the API; this keeps Discord in step.
  */
+import { teammatesButton } from "./contact.js";
 import { seasonChoices } from "./season.js";
 import path from "node:path";
 import {
@@ -102,6 +103,8 @@ export interface TeamVoice {
   id: string;
   /** Discord accounts let in, to add/remove on roster changes. */
   memberIds: string[];
+  /** The teammates' Facebook button is posted in the room (rooms made before it get it once). */
+  contactPosted?: boolean;
 }
 
 export interface MemberInfo {
@@ -1574,6 +1577,7 @@ export class TourManager {
     if (b.status === "LIVE" && now - (this.memberChecks.get(tid) ?? 0) >= MEMBER_CHECK_MS) {
       this.memberChecks.set(tid, now);
       await this.refreshTeamRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room refresh failed:", e?.message));
+      await this.postContactButtons(client, this.tours.get(tid)!).catch((e) => this.log("contact button failed:", e?.message));
     }
     await this.refreshOverview(client, this.tours.get(tid)!, b).catch((e) => this.log("overview refresh failed:", e?.message));
     await this.sweepRoomNotices(client, this.tours.get(tid)!, b).catch((e) => this.log("notice cleanup failed:", e?.message));
@@ -2119,9 +2123,14 @@ export class TourManager {
         this.save(tour.tournamentId, { teamRooms: { ...cur.teamRooms, [team.id]: { id: channel.id, memberIds } } });
         this.roomFailures.delete(key);
         if (channel.isSendable()) {
-          await channel
-            .send({ content: `🔒 ห้องแชทของทีม **${team.name}** ใน ${b.name} (เห็นเฉพาะทีมนี้และผู้จัด) ${memberIds.map((id) => `<@${id}>`).join(" ")}`, allowedMentions: { users: memberIds } })
+          const sent = await channel
+            .send({
+              content: `🔒 ห้องแชทของทีม **${team.name}** ใน ${b.name} (เห็นเฉพาะทีมนี้และผู้จัด) ${memberIds.map((id) => `<@${id}>`).join(" ")}\nกดปุ่ม Facebook ด้านล่างเพื่อดูและทัก Facebook ของเพื่อนร่วมทีม (เห็นคนเดียว)`,
+              allowedMentions: { users: memberIds },
+              components: [teammatesButton(tour.tournamentId)],
+            })
             .catch(() => null);
+          if (sent) this.markContactPosted(tour.tournamentId, team.id);
         }
       } catch (e) {
         const reason = e instanceof Error ? e.message : String(e);
@@ -2129,6 +2138,25 @@ export class TourManager {
         if (this.roomFailures.get(key) !== reason) this.log(`team room create failed (${team.name}):`, reason);
         this.roomFailures.set(key, reason);
       }
+    }
+  }
+
+  private markContactPosted(tid: string, teamId: string) {
+    const rooms = this.tours.get(tid)?.teamRooms;
+    const room = rooms?.[teamId];
+    if (room) this.save(tid, { teamRooms: { ...rooms, [teamId]: { ...room, contactPosted: true } } });
+  }
+
+  /** Team rooms made before the Facebook button existed get it once, as a short message. */
+  private async postContactButtons(client: Client, tour: TourConfig) {
+    for (const [teamId, room] of Object.entries(this.tours.get(tour.tournamentId)?.teamRooms ?? {})) {
+      if (room.contactPosted) continue;
+      const channel = await client.channels.fetch(room.id).catch(() => null);
+      if (!channel?.isSendable()) continue;
+      const sent = await channel
+        .send({ content: "กดปุ่ม Facebook ด้านล่างเพื่อดูและทัก Facebook ของเพื่อนร่วมทีม (เห็นคนเดียว) · ใส่ของตัวเองด้วย /facebook set", components: [teammatesButton(tour.tournamentId)], allowedMentions: { parse: [] } })
+        .catch(() => null);
+      if (sent) this.markContactPosted(tour.tournamentId, teamId);
     }
   }
 
