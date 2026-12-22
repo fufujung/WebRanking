@@ -7,6 +7,7 @@ import { TournamentBot } from "./bot.js";
 import { commandData, READ_POST_COMMAND } from "./commands.js";
 import { createGuildInvite, ensureSiteInvite } from "./invite.js";
 import { TrustedGuilds } from "./guilds.js";
+import { ensureFacebookEmoji } from "./contact.js";
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -41,6 +42,8 @@ const client = new Client({
 client.once(Events.ClientReady, async (c) => {
   console.log(`[bot] ออนไลน์แล้วในชื่อ ${c.user.tag} (${c.guilds.cache.size} เซิร์ฟเวอร์)`);
   trusted.load([...c.guilds.cache.keys()]);
+  // The Facebook logo on the teammates' Facebook buttons (the bot's own emoji, uploaded once).
+  await ensureFacebookEmoji(c.application.emojis);
   for (const guild of c.guilds.cache.values()) {
     if (!trusted.has(guild.id)) {
       await leave(guild);
