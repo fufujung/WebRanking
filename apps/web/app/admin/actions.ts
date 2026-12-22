@@ -811,6 +811,15 @@ export async function setAllMarketsOpen(tournamentId: string, open: boolean) {
   return predictRun(tournamentId, () => api(`/predict/tournaments/${encodeURIComponent(tournamentId)}/status`, { method: "POST", json: { status: open ? "OPEN" : "CLOSED" } }), open ? "เปิดรับทายทุกคู่แล้ว" : "ปิดรับทายทุกคู่แล้ว");
 }
 
+/** Opens predictions on one bracket match, or on the champion (code "CHAMPION"). Nothing opens by itself. */
+export async function openBracketMarket(tournamentId: string, code: string) {
+  return predictRun(
+    tournamentId,
+    () => api(`/predict/tournaments/${encodeURIComponent(tournamentId)}/markets/bracket`, { method: "POST", json: { code } }),
+    code === "CHAMPION" ? "เปิดทายแชมป์แล้ว" : "เปิดทายคู่นี้แล้ว",
+  );
+}
+
 /** A pair to predict set up by hand ("ทีม A vs ทีม B"). */
 export async function createPair(tournamentId: string, _: FormState, form: FormData): Promise<FormState> {
   const close = text(form, "locksAt");
@@ -834,7 +843,7 @@ export async function setPairRounds(tournamentId: string, marketId: string, best
 }
 
 export async function deletePair(tournamentId: string, marketId: string) {
-  return predictRun(tournamentId, () => api(`/predict/markets/${encodeURIComponent(marketId)}`, { method: "DELETE" }), "ลบคู่แล้ว คืนเหรียญแล้ว");
+  return predictRun(tournamentId, () => api(`/predict/markets/${encodeURIComponent(marketId)}`, { method: "DELETE" }), "ลบแล้ว คืนเหรียญแล้ว");
 }
 
 // ---------- Lucky draws (สุ่มแจกของบนไลฟ์) ----------

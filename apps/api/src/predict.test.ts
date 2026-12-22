@@ -78,19 +78,23 @@ const markets = (tid: string, who?: string) => ok("GET", `/predict/tournaments/$
 const wallet = (who: string) => ok("GET", `/predict/members/${who}`);
 const bet = (who: string, marketId: string, teamId: string, amount: number) => call("POST", `/predict/members/${who}/bets`, { marketId, teamId, amount });
 const soon = () => new Date(Date.now() + 3600_000).toISOString();
+/** What an organizer does: opens predictions on a bracket match or on the champion. */
+const openMarket = (tid: string, code: string) => ok("POST", `/predict/tournaments/${tid}/markets/bracket`, { code });
+/** Opens everything the organizer may open right now (the champion while signing up, ready matches). */
+async function openAll(tid: string) {
+  for (const o of (await markets(tid)).openable) await openMarket(tid, o.code);
+}
 
-test("free-form special events automatically accept picks for two full teams and settle/refund through admin controls", async () => {
+test("nothing opens by itself: a special event's pair is opened by its organizer and settled through admin controls", async () => {
   const t = await newTournament({ special: true, format: null, startDate: soon() });
   const a = await registerTeam(t.id, "Special predict A");
-  assert.equal((await markets(t.id)).markets.length, 0, "one team cannot be predicted");
   const b = await registerTeam(t.id, "Special predict B");
+  assert.equal((await markets(t.id)).markets.length, 0, "two full teams open no pair by themselves");
+  assert.deepEqual((await markets(t.id)).openable, [], "no bracket: the organizer uses the two-team form");
+  const pair = await ok("POST", `/predict/tournaments/${t.id}/markets`, { teamAId: a.id, teamBId: b.id });
   const list = (await ok("GET", "/predict/tournaments")).data;
   assert.equal(list.find((row: any) => row.id === t.id)?.open, 1);
   assert.equal(list.find((row: any) => row.id === t.id)?.special, true);
-  const pair = (await markets(t.id)).markets.find((m: any) => m.key === "SPECIAL_PAIR");
-  assert.equal(pair.kind, "CUSTOM");
-  assert.equal(pair.open, true);
-  assert.equal(pair.options.length, 2);
   const fan = a.captainDiscordId, fan2 = discord();
   await wallet(fan); await wallet(fan2);
   assert.equal((await bet(fan, pair.id, b.id, 30)).status, 200, "competitor may pick the opposing side");
@@ -102,36 +106,50 @@ test("free-form special events automatically accept picks for two full teams and
     { teamId: b.id, name: "Special predict B", slots: [null, null, null] },
   ] })).status, 409, "lineups cannot change while stakes exist");
   await ok("PATCH", `/tournaments/${t.id}`, { status: "ONGOING" });
-  assert.equal((await markets(t.id)).markets.find((m: any) => m.id === pair.id).open, false);
-  assert.equal((await bet(discord(), pair.id, a.id, 5)).status, 409);
-  assert.equal((await bet(fan, pair.id, a.id, 5)).status, 409, "competitors follow the same closing rules");
-  // Opened again by hand after the event started: it stays open (the start no longer closes it).
-  await ok("PATCH", `/predict/markets/${pair.id}`, { status: "OPEN" });
-  assert.equal((await markets(t.id)).markets.find((m: any) => m.id === pair.id).open, true, "reopened by hand stays open");
+  assert.equal((await markets(t.id)).markets.find((m: any) => m.id === pair.id).open, true, "the organizer's pair stays open until they close it");
   assert.equal((await bet(fan2, pair.id, b.id, 5)).status, 200);
   await ok("PATCH", `/predict/markets/${pair.id}`, { status: "CLOSED" });
+  assert.equal((await bet(discord(), pair.id, a.id, 5)).status, 409);
+  assert.equal((await bet(fan, pair.id, a.id, 5)).status, 409, "competitors follow the same closing rules");
   const before = (await wallet(fan)).coins;
   await ok("POST", `/predict/markets/${pair.id}/settle`, { winnerTeamId: a.id });
   assert.equal((await wallet(fan)).coins, before + 35, "the second pick replaced fan2's 10 with 5");
   assert.equal((await markets(t.id)).markets.find((m: any) => m.id === pair.id).status, "SETTLED", "sync preserves manual settlement");
   await ok("DELETE", `/predict/markets/${pair.id}`);
-  assert.equal((await markets(t.id)).markets.filter((m: any) => m.open).length, 0);
-  assert.equal(await prisma.market.count({ where: { tournamentId: t.id } }), 1, "cancelled auto pair is not recreated");
+  assert.equal(await prisma.market.count({ where: { tournamentId: t.id } }), 0, "a deleted pair is gone and nothing comes back");
 });
 
-test("special prediction drafts require complete rosters and keep bracket markets separate", async () => {
+test("an older automatic special pair still follows its event until settled", async () => {
+  const t = await newTournament({ special: true, format: null, startDate: soon() });
+  const a = await registerTeam(t.id, "Legacy A");
+  const b = await registerTeam(t.id, "Legacy B");
+  // Made before organizers opened every pair themselves (as on the live site).
+  const pair = await prisma.market.create({ data: { tournamentId: t.id, kind: "CUSTOM", key: "SPECIAL_PAIR", teamIds: JSON.stringify([a.id, b.id]) } });
+  assert.equal((await markets(t.id)).markets.find((m: any) => m.id === pair.id).open, true);
+  await ok("PATCH", `/tournaments/${t.id}`, { status: "ONGOING" });
+  assert.equal((await markets(t.id)).markets.find((m: any) => m.id === pair.id).open, false, "closes once the event starts, as before");
+});
+
+test("bracket events open nothing by themselves; the organizer opens the champion and each match", async () => {
   const t = await newTournament({ special: true, format: null });
   const draft = await ok("PUT", `/tournaments/${t.id}/special-teams`, { teams: [
     { name: "Draft predict A", slots: [{ name: "Draft P1" }, null, null] },
     { name: "Draft predict B", slots: [null, null, null] },
   ] });
-  assert.equal((await markets(t.id)).markets.length, 0);
   await ok("PUT", `/tournaments/${t.id}/special-teams`, { teams: draft.teams.map((team: any, side: number) => ({ ...team, slots: [0, 1, 2].map((i) => ({ name: `Draft side ${side} player ${i}` })) })) });
-  assert.equal((await markets(t.id)).markets.filter((m: any) => m.open && m.kind !== "GAME").length, 1);
+  assert.equal((await markets(t.id)).markets.length, 0);
   await ok("PATCH", `/tournaments/${t.id}`, { format: "SINGLE_ELIMINATION" });
-  const bracketMarkets = (await markets(t.id)).markets;
-  assert.equal(bracketMarkets.some((m: any) => m.key === "SPECIAL_PAIR" && m.open), false);
-  assert.equal(bracketMarkets.some((m: any) => m.kind === "CHAMPION" && m.open), true);
+  let view = await markets(t.id);
+  assert.equal(view.markets.length, 0, "no champion pick until the organizer opens it");
+  assert.deepEqual(view.openable.map((o: any) => o.code), ["CHAMPION"]);
+  assert.equal((await call("POST", `/predict/tournaments/${t.id}/markets/bracket`, { code: "CHAMPION" }, reader)).status, 403, "organizers only");
+  const champ = await openMarket(t.id, "CHAMPION");
+  assert.equal(champ.kind, "CHAMPION");
+  assert.equal((await call("POST", `/predict/tournaments/${t.id}/markets/bracket`, { code: "CHAMPION" })).status, 409, "opened once");
+  view = await markets(t.id);
+  assert.equal(view.markets.find((m: any) => m.kind === "CHAMPION").open, true);
+  assert.deepEqual(view.openable, []);
+  assert.equal((await call("POST", `/predict/tournaments/${t.id}/markets/bracket`, { code: "NOPE" })).status, 404);
 });
 
 describe("predictions", () => {
@@ -164,24 +182,29 @@ describe("predictions", () => {
     assert.equal(idle.live, false);
   });
 
-  test("a match opens once both teams and a start time are known; competitors may predict their event", async () => {
+  test("a match the organizer opens can be predicted, settles from its result; competitors may predict their event", async () => {
     const t = await newTournament();
     const capA = discord();
     const a = await registerTeam(t.id, "Aces", capA);
     const b = await registerTeam(t.id, "Bulls");
     let view = await markets(t.id);
+    assert.equal(view.markets.length, 0, "nothing to predict until the organizer opens it");
+    assert.equal((await ok("GET", "/predict/tournaments")).data.find((x: any) => x.id === t.id).open, 0);
+    await openMarket(t.id, "CHAMPION");
+    view = await markets(t.id);
     const champ = view.markets.find((m: any) => m.kind === "CHAMPION");
     assert.ok(champ?.open, "the champion pick is open during sign-ups");
     const listed = (await ok("GET", "/predict/tournaments")).data.find((x: any) => x.id === t.id);
     assert.equal(listed.open, 1);
     await ok("POST", `/tournaments/${t.id}/bracket/seed`, { method: "manual", order: [a.id, b.id] });
     view = await markets(t.id);
-    const m1 = view.markets.find((m: any) => m.kind === "MATCH");
-    assert.ok(m1);
-    assert.equal(m1.open, false, "no start time yet");
-    const early = await bet(alice, m1.id, a.id, 10);
-    assert.equal(early.status, 409);
-    assert.match(early.body.details.th, /ยังไม่ได้ตั้งเวลา/);
+    assert.equal(view.markets.some((m: any) => m.kind === "MATCH"), false, "a seeded bracket opens no match by itself");
+    assert.deepEqual(view.openable.map((o: any) => [o.number, o.title, o.teams.map((x: any) => x.name)]), [[1, "คู่ที่ 1: Aces vs Bulls", ["Aces", "Bulls"]]]);
+    const m1 = await openMarket(t.id, view.openable[0].code);
+    assert.equal(m1.kind, "MATCH");
+    view = await markets(t.id);
+    assert.equal(view.markets.find((m: any) => m.id === m1.id).open, true, "open as soon as the organizer opens it");
+    assert.deepEqual(view.openable, [], "opened: no longer offered");
 
     // Champion picks before the start.
     assert.equal((await bet(carol, champ.id, b.id, 20)).status, 200);
@@ -276,6 +299,7 @@ describe("predictions", () => {
     const t = await newTournament();
     const a = await registerTeam(t.id, "Cats");
     await registerTeam(t.id, "Dogs");
+    await openAll(t.id);
     const champ = (await markets(t.id)).markets.find((m: any) => m.kind === "CHAMPION");
     const before = (await wallet(bob)).coins;
     assert.equal((await bet(bob, champ.id, a.id, 25)).status, 200);
@@ -291,11 +315,12 @@ describe("predictions", () => {
     await ok("POST", `/tournaments/${t.id}/bracket/seed`, { method: "manual", order: [a.id, b.id] });
     await ok("POST", `/tournaments/${t.id}/bracket/start`);
     await ok("POST", `/tournaments/${t.id}/bracket/schedule`, { match: "M1", scheduledAt: soon() });
+    await openAll(t.id);
     const view = await markets(t.id);
     const series = view.markets.find((m: any) => m.kind === "MATCH");
     const games = view.markets.filter((m: any) => m.kind === "GAME");
     assert.deepEqual(games.map((g: any) => [g.match, g.game, g.number, g.open]), [1, 2, 3, 4, 5].map((n) => [series.key, n, 1, true]));
-    assert.deepEqual(view.markets.map((m: any) => m.kind), ["CHAMPION", "MATCH", "GAME", "GAME", "GAME", "GAME", "GAME"], "games follow their match");
+    assert.deepEqual(view.markets.map((m: any) => m.kind), ["MATCH", "GAME", "GAME", "GAME", "GAME", "GAME"], "the games open with their match");
     assert.equal((await ok("GET", "/predict/tournaments")).data.find((x: any) => x.id === t.id).open, 1, "a series counts once");
 
     const before = { alice: (await wallet(alice)).coins, bob: (await wallet(bob)).coins };
@@ -341,6 +366,7 @@ describe("predictions", () => {
     await ok("POST", `/tournaments/${t.id}/bracket/seed`, { method: "manual", order: [a.id, b.id] });
     await ok("POST", `/tournaments/${t.id}/bracket/start`);
     await ok("POST", `/tournaments/${t.id}/bracket/schedule`, { match: "M1", scheduledAt: soon() });
+    await openAll(t.id);
     const m = (await markets(t.id)).markets.find((x: any) => x.kind === "MATCH");
     assert.equal((await bet(carol, m.id, a.id, 10)).status, 200);
     assert.equal((await bet(bob, m.id, b.id, 10)).status, 200);
@@ -403,14 +429,16 @@ describe("organizer controls", () => {
     assert.deepEqual(paid, [6, 5, 10], "the biggest pick first, then the earliest");
   });
 
-  test("bracket matches open as soon as the bracket starts, even without a start time; organizers close one or all", async () => {
+  test("a bracket match the organizer opens is open even without a start time; organizers close one or all", async () => {
     const t = await newTournament();
     const a = await registerTeam(t.id, "Kings");
     const b = await registerTeam(t.id, "Queens");
     await ok("POST", `/tournaments/${t.id}/bracket/seed`, { method: "manual", order: [a.id, b.id] });
     await ok("POST", `/tournaments/${t.id}/bracket/start`);
+    assert.equal((await markets(t.id)).markets.length, 0, "starting the bracket opens nothing by itself");
+    await openAll(t.id);
     let m1 = (await markets(t.id)).markets.find((m: any) => m.kind === "MATCH");
-    assert.equal(m1.open, true, "open without a start time once the bracket is under way");
+    assert.equal(m1.open, true, "open without a start time");
     assert.equal(m1.title, "คู่ที่ 1");
     assert.equal((await bet(fan, m1.id, a.id, 10)).status, 200);
 
@@ -487,9 +515,13 @@ describe("organizer controls", () => {
     const champ = await newTournament();
     const c1 = await registerTeam(champ.id, "C1");
     await registerTeam(champ.id, "C2");
+    await openAll(champ.id);
     const cm = (await markets(champ.id)).markets[0];
     assert.equal((await call("POST", `/predict/markets/${cm.id}/settle`, { winnerTeamId: c1.id })).status, 409, "only hand-made pairs are settled by hand");
-    assert.equal((await call("DELETE", `/predict/markets/${cm.id}`)).status, 409);
+    // Anything the organizer opened can be taken away again (stakes back), and is not made again.
+    await ok("DELETE", `/predict/markets/${cm.id}`);
+    assert.equal((await markets(champ.id)).markets.length, 0);
+    assert.deepEqual((await markets(champ.id)).openable.map((o: any) => o.code), ["CHAMPION"], "can be opened again by hand");
   });
 
   test("the change counter goes up with organizer changes, not with members' picks", async () => {

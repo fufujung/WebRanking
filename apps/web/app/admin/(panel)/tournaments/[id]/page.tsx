@@ -7,6 +7,7 @@ import type {
   Bracket,
   GameRank,
   Market,
+  OpenableMarket,
   ReservePlayer,
   SeasonView,
   SoloView,
@@ -61,7 +62,7 @@ export default async function EditTournament({
   // Organizers put teams together from the season's list (when the event has a season) or the substitutes list.
   const stories = (await api<{ data: Story[] }>(`/tournaments/${t.id}/stories`))
     .data;
-  const predictions = await apiOrNull<{ markets: Market[] }>(
+  const predictions = await apiOrNull<{ markets: Market[]; openable?: OpenableMarket[] }>(
     `/predict/tournaments/${t.id}`,
   );
   const [reserve, season, { data: ranks }] = await Promise.all([
@@ -241,6 +242,7 @@ export default async function EditTournament({
             tournamentId={t.id}
             specialPair={Boolean(t.special && !t.format)}
             markets={predictions?.markets ?? []}
+            openable={predictions?.openable ?? []}
             teams={entries.map((e) => ({ id: e.id, name: e.name }))}
           />
         </>
