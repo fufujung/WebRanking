@@ -2,6 +2,7 @@
 
 import Link from "@/components/LoadingLink";
 import { useState, useTransition } from "react";
+import { FacebookMark } from "@/components/FacebookMark";
 import type { MatchAlert, MatchAlertKind } from "@/lib/types";
 import { markAlertsRead, openCompetitionAlert } from "./actions";
 
@@ -11,7 +12,11 @@ const ICONS: Record<MatchAlertKind, string> = {
   TEAM_DRAWN: "🎲",
   RESERVE: "🪑",
   ROOM_READY: "🏀",
+  FACEBOOK_ASK: "📘",
+  FACEBOOK_ADDED: "📘",
 };
+
+const COMPETITION_LABEL: Partial<Record<MatchAlertKind, string>> = { TEAM_DRAWN: "ดูสมาชิกในทีม", RESERVE: "ดูสถานะการแข่งขัน" };
 
 const when = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -60,10 +65,17 @@ export function MatchAlertList({ alerts }: { alerts: MatchAlert[] }) {
               </div>
               <div className="match-alert-actions">
                 {a.link &&
-                  ((a.kind === "TEAM_DRAWN" || a.kind === "RESERVE") && a.link.startsWith("/me?") ? (
+                  (a.kind === "FACEBOOK_ADDED" && a.link.startsWith("/me?") ? (
                     <form action={openCompetitionAlert}>
                       <input type="hidden" name="id" value={a.id} />
-                      <button className="btn btn-sm btn-primary" type="submit">{a.kind === "TEAM_DRAWN" ? "ดูสมาชิกในทีม" : "ดูสถานะการแข่งขัน"}</button>
+                      <button className="btn btn-sm btn-facebook" type="submit"><FacebookMark /> ดู Facebook เพื่อนร่วมทีม</button>
+                    </form>
+                  ) : a.kind === "FACEBOOK_ASK" && a.link.startsWith("/me") ? (
+                    <Link className="btn btn-sm btn-facebook" href={a.link} onClick={open}><FacebookMark /> ใส่ Facebook ของฉัน</Link>
+                  ) : COMPETITION_LABEL[a.kind] && a.link.startsWith("/me?") ? (
+                    <form action={openCompetitionAlert}>
+                      <input type="hidden" name="id" value={a.id} />
+                      <button className="btn btn-sm btn-primary" type="submit">{COMPETITION_LABEL[a.kind]}</button>
                     </form>
                   ) : isDiscord(a.link) ? (
                     <a className="btn btn-sm btn-primary" href={a.link} target="_blank" rel="noopener noreferrer" onClick={open}>

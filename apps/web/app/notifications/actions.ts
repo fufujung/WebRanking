@@ -45,7 +45,7 @@ export async function markAlertsRead(ids?: string[]): Promise<{ unread: number }
 export async function openCompetitionAlert(form: FormData) {
   const id = String(form.get("id") ?? "");
   const alerts = await getMatchAlerts();
-  const alert = "data" in alerts ? alerts.data.find((a) => a.id === id && (a.kind === "TEAM_DRAWN" || a.kind === "RESERVE")) : undefined;
+  const alert = "data" in alerts ? alerts.data.find((a) => a.id === id && (a.kind === "TEAM_DRAWN" || a.kind === "RESERVE" || a.kind === "FACEBOOK_ADDED")) : undefined;
   if (!alert?.link?.startsWith("/me?")) redirect("/notifications");
   const result = await markAlertsRead([id]);
   if ("error" in result) redirect("/notifications");
