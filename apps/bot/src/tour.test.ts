@@ -1951,11 +1951,17 @@ describe("bracket post with many matches", () => {
     const { overviewEmbed } = await import("./tourFormat.js");
     const team = (n: number) => ({ id: `t${n}`, name: `Street Rivals Showdown ทีม ${n}`, roster: [] }) as any;
     const matches = Array.from({ length: 18 }, (_, k) => ({ id: `m${k}`, number: k + 1, label: "รอบแรก", status: "READY", teamA: team(k * 2 + 1), teamB: team(k * 2 + 2), scheduledAt: null, disputed: false }));
-    const e = overviewEmbed({ tournamentId: "x", name: "Street Rivals Showdown", format: "SINGLE_ELIMINATION", status: "LIVE", matches, placements: [], standings: null, bestOf: 3 } as any);
+    const e = overviewEmbed({ tournamentId: "x", name: "Street Rivals Showdown", format: "SINGLE_ELIMINATION", status: "LIVE", matches, teams: Array.from({ length: 36 }, (_, k) => team(k + 1)), placements: [], standings: null, bestOf: 3 } as any);
     const all = e.fields!.map((f) => f.value).join("\n");
+    assert.match(all, /^M1 ทีม 1 vs ทีม 2/m, "the shared start of the names is left out");
     for (let k = 1; k <= 18; k++) assert.match(all, new RegExp(`M${k} `), `M${k} is shown`);
     assert.ok(e.fields!.every((f) => f.value.length <= 1024 && !f.value.endsWith("…")));
-    assert.ok(e.fields!.length >= 2);
+    // Long names that don't share a start still split instead of being cut.
+    const long = (n: number) => ({ id: `l${n}`, name: `${"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 26]} very long team name number ${n}`, roster: [] }) as any;
+    const lm = Array.from({ length: 18 }, (_, k) => ({ ...matches[k], teamA: long(k * 2 + 1), teamB: long(k * 2 + 2) }));
+    const e2 = overviewEmbed({ tournamentId: "x", name: "X", format: "SINGLE_ELIMINATION", status: "LIVE", matches: lm, teams: Array.from({ length: 36 }, (_, k) => long(k + 1)), placements: [], standings: null, bestOf: 3 } as any);
+    for (let k = 1; k <= 18; k++) assert.match(e2.fields!.map((f) => f.value).join("\n"), new RegExp(`M${k} `));
+    assert.ok(e2.fields!.length >= 2 && e2.fields!.every((f) => f.value.length <= 1024));
   });
 });
 
