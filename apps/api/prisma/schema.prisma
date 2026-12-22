@@ -616,6 +616,8 @@ model Bet {
   @@index([discordId])
 }
 
+// RETIRED 2026-12-22 (Bank removed the feature): no code reads or writes this any more. The model stays
+// so the live tables and their rows are kept and the feature can come back. Do not drop it.
 /**
  * A prize given to a predictor: a shop discount code from the code pool (CODE) or a physical item such
  * as gaming gear (ITEM). Codes are private: only the winner and admins see them. No addresses are kept;
@@ -679,6 +681,8 @@ model SiteSetting {
   updatedAt DateTime @updatedAt
 }
 
+// RETIRED 2026-12-22 (Bank removed the feature): no code reads or writes this any more. The model stays
+// so the live tables and their rows are kept and the feature can come back. Do not drop it.
 /// A lucky draw on stream: viewers type a keyword in the YouTube live chat (or press a button in Discord),
 /// one entry each, and the organizer draws the winners at random. Free to enter.
 model LuckyDraw {

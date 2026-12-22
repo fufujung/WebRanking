@@ -2,7 +2,6 @@ import { Router, type RequestHandler } from "express";
 import { requireAdmin } from "../lib/apiKeys.js";
 import { discordId } from "../lib/members.js";
 import { cancelBet, claimDaily, COINS, createCustomMarket, deleteCustomMarket, leaderboard, predictionTournaments, placeBet, setMarketStatus, setTournamentMarketsStatus, settleCustomMarket, setPairRounds, tournamentMarkets, wallet, watchCoins } from "../lib/predict.js";
-import { addCodes, award, codePool, confirmReceived, deleteFreeCodes, deleteReward, listRewards, markNotified, unnotifiedRewards, updateReward } from "../lib/rewards.js";
 
 /**
  * The prediction game (free coins, no money) and its prizes. Anyone with a key sees the markets and the
@@ -57,9 +56,6 @@ predict.delete("/members/:discordId/bets/:marketId", requireAdmin, async (req, r
   await cancelBet(who(req.params.discordId), String(req.params.marketId));
   res.status(204).end();
 });
-predict.post("/members/:discordId/rewards/:id/received", requireAdmin, async (req, res) => {
-  res.json(await confirmReceived(who(req.params.discordId), String(req.params.id)));
-});
 
 // ---------- Organizers ----------
 
@@ -83,37 +79,5 @@ predict.post("/markets/:id/settle", requireAdmin, async (req, res) => {
 });
 predict.delete("/markets/:id", requireAdmin, async (req, res) => {
   await deleteCustomMarket(String(req.params.id));
-  res.status(204).end();
-});
-
-predict.get("/codes", requireAdmin, async (_req, res) => {
-  res.json({ data: await codePool() });
-});
-predict.post("/codes", requireAdmin, async (req, res) => {
-  res.status(201).json(await addCodes(req.body));
-});
-predict.delete("/codes", requireAdmin, async (req, res) => {
-  const label = typeof req.query.label === "string" ? req.query.label : "";
-  res.json(await deleteFreeCodes(label));
-});
-
-predict.get("/rewards", requireAdmin, async (req, res) => {
-  res.json(await listRewards(req.query));
-});
-predict.post("/rewards", requireAdmin, async (req, res) => {
-  res.status(201).json(await award(req.body));
-});
-/** For the bot: prizes whose winner still needs a DM. */
-predict.get("/rewards/unnotified", requireAdmin, async (_req, res) => {
-  res.json(await unnotifiedRewards());
-});
-predict.post("/rewards/:id/notified", requireAdmin, async (req, res) => {
-  res.json(await markNotified(String(req.params.id)));
-});
-predict.patch("/rewards/:id", requireAdmin, async (req, res) => {
-  res.json(await updateReward(String(req.params.id), req.body));
-});
-predict.delete("/rewards/:id", requireAdmin, async (req, res) => {
-  await deleteReward(String(req.params.id));
   res.status(204).end();
 });

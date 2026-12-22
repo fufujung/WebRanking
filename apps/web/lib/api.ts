@@ -23,8 +23,8 @@ type ApiInit = RequestInit & { json?: unknown; revalidate?: number };
 
 /**
  * A read waits at most this long. When the API is stuck or restarting, a page then shows its error
- * quickly instead of hanging, and stuck page renders don't pile up on the server. Writes (uploads,
- * draws) are not cut short.
+ * quickly instead of hanging, and stuck page renders don't pile up on the server. Writes (uploads)
+ * are not cut short.
  */
 export const READ_TIMEOUT_MS = 15_000;
 

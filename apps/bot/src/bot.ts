@@ -59,7 +59,6 @@ import { SeasonCommands } from "./season.js";
 import { LinkCommands } from "./links.js";
 import { TrashCommands } from "./trash.js";
 import { PredictManager } from "./predict.js";
-import { DrawManager } from "./luckydraw.js";
 import { positionLabel } from "./positions.js";
 import { LadderCommands } from "./ladder.js";
 import { MemberManager } from "./me.js";
@@ -122,7 +121,6 @@ export class TournamentBot {
   readonly links: LinkCommands;
   readonly trash: TrashCommands;
   readonly predict: PredictManager;
-  readonly draws: DrawManager;
   readonly ladder: LadderCommands;
   readonly members: MemberManager;
   readonly manage: ManageCommands;
@@ -157,13 +155,6 @@ export class TournamentBot {
     this.ladder = new LadderCommands(this.api, opts.siteUrl);
     this.members = new MemberManager(this.api, this.ladder, opts.siteUrl);
     this.manage = new ManageCommands(this.api, opts.siteUrl, (tid) => this.tour.tours.get(tid) !== undefined);
-    this.draws = new DrawManager({
-      api: this.api,
-      dataDir: opts.dataDir,
-      log: this.log,
-      channels: () => this.announceChannels(),
-      canManage: (guildId, info) => canSave(info, this.settingsFor(guildId ?? "")),
-    });
   }
 
   private announceChannels() {
@@ -356,7 +347,6 @@ export class TournamentBot {
     const info = memberInfo(i.member as MemberLike, i.memberPermissions);
     if (prefix === "tp") return this.pool.onButton(i, info);
     if (prefix === "pk") return this.predict.onButton(i, info);
-    if (prefix === "ld") return this.draws.onButton(i, info);
     if (prefix === "lk") return this.links.onButton(i, canSave(info, this.settingsFor(i.guildId ?? "")));
     if (prefix === "tb") return this.trash.onButton(i, canSave(info, this.settingsFor(i.guildId ?? "")));
     if (prefix === "lb") return this.ladder.onButton(i);
@@ -409,7 +399,6 @@ export class TournamentBot {
     const [prefix, action, tid, key] = i.customId.split(":");
     if (prefix === "tp") return this.pool.onSelect(i, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (prefix === "me") return this.members.onSelect(i);
-    if (prefix === "mg") return this.manage.onSelect(i as StringSelectMenuInteraction, this.organizer(i));
     if (prefix === "tr" && (action === "tbe" || action === "tbr" || action === "tbu") && tid && key) await this.tour.onBuilder(i, action, tid, key);
   }
 
@@ -506,7 +495,6 @@ export class TournamentBot {
     if (["tour", "register", "roster"].includes(i.commandName)) return this.tour.onCommand(i, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (i.commandName === "pool") return this.pool.onCommand(i, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (i.commandName === "coins" || i.commandName === "predict") return this.predict.onCommand(i, memberInfo(i.member as MemberLike, i.memberPermissions));
-    if (i.commandName === "luckydraw") return this.draws.onCommand(i, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (i.commandName === "trash") return this.trash.onCommand(i, canSave(memberInfo(i.member as MemberLike, i.memberPermissions), this.settingsFor(i.guildId ?? "")));
     if (i.commandName === "link" || i.commandName === "linkreq") return this.links.onCommand(i, canSave(memberInfo(i.member as MemberLike, i.memberPermissions), this.settingsFor(i.guildId ?? "")));
     if (i.commandName === "mmr" || i.commandName === "search") return this.ladder.onCommand(i);
@@ -589,7 +577,6 @@ export class TournamentBot {
     if (i.commandName === "blacklist") return this.blacklist.onAutocomplete(i);
     if (i.commandName === "season") return this.season.onAutocomplete(i);
     if (i.commandName === "predict") return this.predict.onAutocomplete(i);
-    if (i.commandName === "luckydraw") return this.draws.onAutocomplete(i);
     if (i.commandName === "manage") return this.manage.onAutocomplete(i, this.organizer(i));
     if (["me", "myteam", "guild"].includes(i.commandName)) return this.members.onAutocomplete(i);
     if (i.commandName === "mmr" || i.commandName === "rank") return this.ladder.gameChoices(i);

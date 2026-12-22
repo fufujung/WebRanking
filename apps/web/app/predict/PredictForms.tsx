@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useState, useTransition } from "react";
-import { cancelBet, claimDaily, confirmReward, placeBet, type PredictState } from "./actions";
+import { cancelBet, claimDaily, placeBet, type PredictState } from "./actions";
 import type { Market } from "@/lib/types";
 
 /** The daily coins button. */
@@ -64,18 +64,5 @@ export function PickForm({ market, coins }: { market: Market; coins: number }) {
       {shown?.ok && <div className="success small">{shown.ok}</div>}
       {shown?.error && <div className="error small">{shown.error}</div>}
     </form>
-  );
-}
-
-/** The winner says a prize (gear) has arrived. */
-export function ConfirmReward({ id }: { id: string }) {
-  const [state, setState] = useState<PredictState>();
-  const [pending, start] = useTransition();
-  if (state?.ok) return <span className="success small">{state.ok}</span>;
-  return (
-    <>
-      <button type="button" className="btn btn-sm" disabled={pending} onClick={() => start(async () => setState(await confirmReward(id)))}>ได้รับของแล้ว</button>
-      {state?.error && <span className="error small">{state.error}</span>}
-    </>
   );
 }

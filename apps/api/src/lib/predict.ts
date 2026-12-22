@@ -3,8 +3,8 @@
  * logging in each day and for watching while a tournament is live, and stakes them on who wins a bracket
  * match or the whole tournament. Winners share the losers' coins in proportion to their stake.
  *
- * Coins are never sold, bought or exchanged for money: they only rank predictors. Prizes (shop codes,
- * gear) go to the top of a leaderboard and are handed out by organizers (rewards.ts).
+ * Coins are never sold, bought or exchanged for money: they only rank predictors. Organizers hand out
+ * any prizes for the top of a leaderboard themselves, outside the site.
  *
  * Markets follow the bracket: syncPredictions() opens one per match that has both teams and settles,
  * refunds or reopens it whenever the bracket changes, so an overturned result moves the coins back.
@@ -701,20 +701,17 @@ export async function leaderboard(scope: { tournamentId?: string; seasonId?: str
     .map(({ first, ...r }, i) => ({ rank: i + 1, ...r }));
 }
 
-/** A member's own wallet: coins, today's daily coins, recent picks and their prizes (with codes). */
+/** A member's own wallet: coins, today's daily coins, and recent picks. */
 export async function wallet(discordId: string, now = new Date()) {
   const p = await prisma.predictor.findUnique({ where: { discordId } });
   const today = thaiDay(now);
   const streakNow = p?.lastDaily === today || p?.lastDaily === dayBefore(today) ? (p?.streak ?? 0) : 0;
-  const [bets, rewards] = await Promise.all([
-    prisma.bet.findMany({
-      where: { discordId },
-      orderBy: { createdAt: "desc" },
-      take: 30,
-      include: { market: { select: { id: true, kind: true, key: true, label: true, teamIds: true, status: true, winnerTeamId: true, tournament: { select: { id: true, name: true } } } } },
-    }),
-    prisma.reward.findMany({ where: { discordId }, orderBy: { createdAt: "desc" }, include: { code: { select: { code: true, label: true } } } }),
-  ]);
+  const bets = await prisma.bet.findMany({
+    where: { discordId },
+    orderBy: { createdAt: "desc" },
+    take: 30,
+    include: { market: { select: { id: true, kind: true, key: true, label: true, teamIds: true, status: true, winnerTeamId: true, tournament: { select: { id: true, name: true } } } } },
+  });
   const teams = new Map((await prisma.team.findMany({ where: { id: { in: bets.map((b) => b.teamId) } }, select: { id: true, name: true } })).map((t) => [t.id, t.name]));
   const slots = await prisma.bracketMatch.findMany({ where: { tournamentId: { in: [...new Set(bets.map((b) => b.market.tournament.id))] } }, select: { tournamentId: true, code: true, number: true } });
   const numberOf = new Map(slots.map((s) => [`${s.tournamentId}/${s.code}`, s.number]));
@@ -738,7 +735,6 @@ export async function wallet(discordId: string, now = new Date()) {
     watchedToday: p?.watchDay === today ? p.watchToday : 0,
     rules: COINS,
     bets: bets.map((b) => ({ ...b, market: { id: b.market.id, kind: b.market.kind, key: b.market.key, status: b.market.status, winnerTeamId: b.market.winnerTeamId, tournament: b.market.tournament, label: label(b.market) }, teamName: teams.get(b.teamId) ?? "ทีม" })),
-    rewards: rewards.map(({ code, ...r }) => ({ ...r, code: code?.code ?? null, codeLabel: code?.label ?? null })),
   };
 }
 

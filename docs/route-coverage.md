@@ -13,8 +13,6 @@ All existing routes are retained. External API usage is unknown. Static referenc
 | `/admin/ads/new` | Admin; restricted navigation / configured sign-in address |
 | `/admin/ads` | Admin; restricted navigation / configured sign-in address |
 | `/admin/blacklist` | Admin; restricted navigation / configured sign-in address |
-| `/admin/draws/[id]` | Admin; restricted navigation / configured sign-in address |
-| `/admin/draws` | Admin; restricted navigation / configured sign-in address |
 | `/admin/games/[id]` | Admin; restricted navigation / configured sign-in address |
 | `/admin/games` | Admin; restricted navigation / configured sign-in address |
 | `/admin/guilds/[id]` | Admin; restricted navigation / configured sign-in address |
@@ -54,8 +52,6 @@ All existing routes are retained. External API usage is unknown. Static referenc
 | `/matches/[id]` | Public; primary navigation / homepage / contextual detail links |
 | `/matches` | Public; primary navigation / homepage / contextual detail links |
 | `/me` | Member; account navigation / sign-in redirects |
-| `/overlay/draw/data` | Supporting handler; auth, forms, refresh, broadcast, or ads (not a menu destination) |
-| `/overlay/draw` | Supporting handler; auth, forms, refresh, broadcast, or ads (not a menu destination) |
 | `/overlay/predict/data` | Supporting handler; auth, forms, refresh, broadcast, or ads (not a menu destination) |
 | `/overlay/predict` | Supporting handler; auth, forms, refresh, broadcast, or ads (not a menu destination) |
 | `/` | Public; primary navigation / homepage / contextual detail links |
@@ -90,19 +86,6 @@ Paths are relative to `/api/v1`. Path references may include website links as we
 | POST | `/blacklist` | `apps/web/app/admin/(panel)/blacklist/page.tsx:17`; `apps/web/app/admin/actions.ts:423`; `apps/web/app/layout.tsx:152`; `apps/web/app/players/[id]/page.tsx:48` |
 | PATCH | `/blacklist/:id` | `apps/web/app/admin/actions.ts:433`; `apps/web/app/admin/actions.ts:442`; `apps/bot/src/blacklist.ts:252`; `apps/bot/src/blacklist.ts:265` |
 | DELETE | `/blacklist/:id` | `apps/web/app/admin/actions.ts:433`; `apps/web/app/admin/actions.ts:442`; `apps/bot/src/blacklist.ts:252`; `apps/bot/src/blacklist.ts:265` |
-| GET | `/draws/active` | `apps/web/app/overlay/draw/data/route.ts:12`; `apps/bot/src/luckydraw.ts:184` |
-| GET | `/draws/:id/public` | `apps/web/app/overlay/draw/data/route.ts:12`; `apps/bot/src/luckydraw.ts:293` |
-| GET | `/draws` | `apps/web/app/admin/(panel)/draws/page.tsx:15`; `apps/web/app/admin/actions.ts:814`; `apps/bot/src/luckydraw.ts:277`; `apps/bot/src/luckydraw.ts:308` |
-| POST | `/draws` | `apps/web/app/admin/(panel)/draws/page.tsx:15`; `apps/web/app/admin/actions.ts:814`; `apps/bot/src/luckydraw.ts:277`; `apps/bot/src/luckydraw.ts:308` |
-| GET | `/draws/:id` | `apps/web/app/admin/(panel)/draws/[id]/page.tsx:14`; `apps/web/app/admin/actions.ts:823`; `apps/web/app/admin/actions.ts:838`; `apps/web/app/overlay/draw/data/route.ts:12` |
-| PATCH | `/draws/:id` | `apps/web/app/admin/(panel)/draws/[id]/page.tsx:14`; `apps/web/app/admin/actions.ts:823`; `apps/web/app/admin/actions.ts:838`; `apps/web/app/overlay/draw/data/route.ts:12` |
-| DELETE | `/draws/:id` | `apps/web/app/admin/(panel)/draws/[id]/page.tsx:14`; `apps/web/app/admin/actions.ts:823`; `apps/web/app/admin/actions.ts:838`; `apps/web/app/overlay/draw/data/route.ts:12` |
-| POST | `/draws/:id/open` | `apps/bot/src/luckydraw.ts:271`; `apps/bot/src/luckydraw.ts:319` |
-| POST | `/draws/:id/close` | `apps/bot/src/luckydraw.ts:287` |
-| POST | `/draws/:id/draw` | `apps/bot/src/luckydraw.ts:295` |
-| POST | `/draws/:id/entries` | `apps/bot/src/luckydraw.ts:248` |
-| DELETE | `/draws/:id/entries/:entryId` | No literal caller found; integration / dynamic caller usage unknown |
-| POST | `/draws/:id/entries/:entryId/void` | `apps/bot/src/luckydraw.ts:331` |
 | GET | `/games` | `apps/web/app/admin/(panel)/games/page.tsx:12`; `apps/web/app/admin/actions.ts:343`; `apps/web/lib/games.ts:11`; `apps/bot/src/ladder.ts:77` |
 | GET | `/games/:id` | `apps/web/app/admin/(panel)/games/[id]/page.tsx:12`; `apps/web/app/admin/actions.ts:352`; `apps/web/app/admin/actions.ts:362`; `apps/web/app/admin/actions.ts:371` |
 | POST | `/games` | `apps/web/app/admin/(panel)/games/page.tsx:12`; `apps/web/app/admin/actions.ts:343`; `apps/web/lib/games.ts:11`; `apps/bot/src/ladder.ts:77` |
@@ -161,21 +144,11 @@ Paths are relative to `/api/v1`. Path references may include website links as we
 | POST | `/predict/members/:discordId/watch` | `apps/web/app/predict/actions.ts:68` |
 | POST | `/predict/members/:discordId/bets` | `apps/web/app/predict/actions.ts:37`; `apps/bot/src/predict.ts:440` |
 | DELETE | `/predict/members/:discordId/bets/:marketId` | `apps/web/app/predict/actions.ts:55`; `apps/bot/src/predict.ts:423` |
-| POST | `/predict/members/:discordId/rewards/:id/received` | `apps/web/app/predict/actions.ts:78`; `apps/bot/src/predict.ts:396` |
 | PATCH | `/predict/markets/:id` | `apps/web/app/admin/actions.ts:765`; `apps/web/app/admin/actions.ts:791`; `apps/bot/src/predict.ts:384` |
 | POST | `/predict/tournaments/:id/status` | `apps/web/app/admin/actions.ts:770`; `apps/bot/src/predict.ts:518` |
 | POST | `/predict/tournaments/:id/markets` | `apps/web/app/admin/actions.ts:780`; `apps/bot/src/predict.ts:510` |
 | POST | `/predict/markets/:id/settle` | `apps/web/app/admin/actions.ts:787`; `apps/bot/src/predict.ts:387` |
 | DELETE | `/predict/markets/:id` | `apps/web/app/admin/actions.ts:765`; `apps/web/app/admin/actions.ts:791`; `apps/bot/src/predict.ts:384` |
-| GET | `/predict/codes` | `apps/web/app/admin/(panel)/predict/page.tsx:17`; `apps/web/app/admin/actions.ts:665`; `apps/bot/src/manage.ts:373`; `apps/bot/src/manage.ts:473` |
-| POST | `/predict/codes` | `apps/web/app/admin/(panel)/predict/page.tsx:17`; `apps/web/app/admin/actions.ts:665`; `apps/bot/src/manage.ts:373`; `apps/bot/src/manage.ts:473` |
-| DELETE | `/predict/codes` | `apps/web/app/admin/(panel)/predict/page.tsx:17`; `apps/web/app/admin/actions.ts:665`; `apps/bot/src/manage.ts:373`; `apps/bot/src/manage.ts:473` |
-| GET | `/predict/rewards` | `apps/web/app/admin/(panel)/predict/page.tsx:18`; `apps/web/app/admin/actions.ts:690`; `apps/bot/src/manage.ts:332`; `apps/bot/src/manage.ts:495` |
-| POST | `/predict/rewards` | `apps/web/app/admin/(panel)/predict/page.tsx:18`; `apps/web/app/admin/actions.ts:690`; `apps/bot/src/manage.ts:332`; `apps/bot/src/manage.ts:495` |
-| GET | `/predict/rewards/unnotified` | `apps/bot/src/predict.ts:360` |
-| POST | `/predict/rewards/:id/notified` | `apps/bot/src/predict.ts:366` |
-| PATCH | `/predict/rewards/:id` | `apps/web/app/admin/actions.ts:712`; `apps/web/app/admin/actions.ts:721`; `apps/bot/src/manage.ts:601`; `apps/bot/src/manage.ts:629` |
-| DELETE | `/predict/rewards/:id` | `apps/web/app/admin/actions.ts:712`; `apps/web/app/admin/actions.ts:721`; `apps/bot/src/manage.ts:601`; `apps/bot/src/manage.ts:629` |
 | GET | `/rankings/teams` | `apps/web/app/page.tsx:25`; `apps/bot/src/bot.ts:531` |
 | GET | `/rankings/players` | `apps/web/app/admin/(panel)/page.tsx:178`; `apps/web/app/page.tsx:117`; `apps/web/app/players/[id]/page.tsx:116`; `apps/web/app/special/page.tsx:61` |
 | GET | `/rankings/mmr` | `apps/bot/src/ladder.ts:158` |

@@ -2,7 +2,7 @@
  * The prediction game in Discord. Each open match (and the champion pick) gets a card in the announcement
  * channel with a button per team; pressing one asks how many coins. Cards update with the split of coins
  * and close with the result. /coins gives the daily coins, /predict shows the leaderboards and your own
- * picks and prizes, and winners of prizes get a DM with their code.
+ * picks.
  *
  * Coins are free and worth nothing: they cannot be bought, sold or cashed out.
  */
@@ -191,25 +191,7 @@ interface WalletView {
       tournament: { name: string };
     };
   }[];
-  rewards: {
-    title: string;
-    code: string | null;
-    status: string;
-    place: number | null;
-  }[];
 }
-interface PendingReward {
-  id: string;
-  discordId: string;
-  title: string;
-  kind: "CODE" | "ITEM";
-  place: number | null;
-  note: string | null;
-  code: string | null;
-  codeLabel: string | null;
-  tournamentName: string | null;
-}
-
 /** A card the bot posted, so it can be updated and closed later. */
 interface Card {
   channelId: string;
@@ -498,33 +480,6 @@ export function amountModal(
     );
 }
 
-export function rewardDm(r: PendingReward, siteUrl?: string) {
-  const me = siteLink(siteUrl, "/me#rewards");
-  return [
-    `🎁 ยินดีด้วย! คุณได้รางวัล **${r.title}**${r.place ? ` (อันดับ ${r.place} คนทาย${r.tournamentName ? ` ${r.tournamentName}` : ""})` : ""}`,
-    r.code
-      ? `โค้ด${r.codeLabel ? ` ${r.codeLabel}` : ""}: \`${r.code}\`\nใช้ได้ครั้งเดียวที่ร้าน Overtimeboosboos อย่าส่งต่อให้คนอื่น`
-      : "ผู้จัดจะติดต่อทาง DM เพื่อส่งของรางวัล",
-    r.note ? `หมายเหตุ: ${r.note}` : "",
-    isPublicUrl(me) ? `ดูรางวัลทั้งหมด: ${me}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-/** Under a prize DM: the winner says the prize arrived (the API checks the prize is theirs). */
-export function receivedButton(rewardId: string) {
-  return [
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setCustomId(`pk:got:${rewardId}`)
-        .setLabel("ได้รับรางวัลแล้ว")
-        .setEmoji("✅")
-        .setStyle(ButtonStyle.Success),
-    ),
-  ];
-}
-
 type Profile = {
   id: string;
   username: string;
@@ -566,9 +521,8 @@ export class PredictManager {
   }
 
   /**
-   * Posts cards for newly open markets, updates the others, and DMs prize winners. One round at a time:
-   * the timer, the website watcher and buttons all call this, and two rounds at once posted cards and
-   * sent prize codes twice.
+   * Posts cards for newly open markets and updates the others. One round at a time: the timer, the
+   * website watcher and buttons all call this, and two rounds at once posted cards twice.
    */
   sync(client: Client) {
     const run = this.syncing.then(() => this.syncOnce(client));
@@ -604,7 +558,6 @@ export class PredictManager {
           );
       }
     }
-    await this.notifyRewards(client);
   }
 
   private async showCard(
@@ -664,35 +617,6 @@ export class PredictManager {
     this.cards.set(key, { ...card, shown, done: done || !msg });
   }
 
-  private async notifyRewards(client: Client) {
-    const { data } = await this.api.get<{ data: PendingReward[] }>(
-      "/predict/rewards/unnotified",
-    );
-    for (const r of data) {
-      const user = await client.users?.fetch(r.discordId).catch(() => null);
-      const sent = user
-        ? await user
-            .send({
-              content: rewardDm(r, this.opts.siteUrl),
-              components: receivedButton(r.id),
-            })
-            .then(
-              () => true,
-              () => false,
-            )
-        : false;
-      if (!sent)
-        this.opts.log(
-          `prize DM to ${r.discordId} failed (DMs closed?); the prize is on their website page`,
-        );
-      // Marked either way: the prize waits on the website, and the bot does not retry every minute.
-      await this.api.post(
-        `/predict/rewards/${encodeURIComponent(r.id)}/notified`,
-        {},
-      );
-    }
-  }
-
   private canManage(
     tournamentId: string,
     userId: string,
@@ -750,18 +674,6 @@ export class PredictManager {
         }
         await this.sync(i.client);
         return void (await i.editReply(text));
-      }
-      if (action === "got" && marketId) {
-        // pk:got:<reward>: marks the presser's own prize only (the API refuses someone else's).
-        await i.deferReply({ ephemeral: true });
-        await this.api.post(
-          `/predict/members/${i.user.id}/rewards/${encodeURIComponent(marketId)}/received`,
-          {},
-        );
-        await i.editReply("✅ บันทึกแล้วว่าได้รับรางวัล ขอบคุณครับ");
-        return void (await i.message
-          ?.edit({ components: [] })
-          .catch(() => null));
       }
       if (action === "bet" && marketId && teamId) {
         const w = await this.api.get<WalletView>(
@@ -951,10 +863,6 @@ export class PredictManager {
                   : "พลาด";
           return `• ${b.market.tournament.name} ${b.market.label}: ${b.teamName} ${b.amount} เหรียญ · ${result}`;
         });
-        const prizes = w.rewards.map(
-          (r) =>
-            `🎁 ${r.title}${r.code ? ` · \`${r.code}\`` : r.status === "PENDING" ? " · รอผู้จัดส่ง" : ""}`,
-        );
         return void (await i.editReply({
           embeds: [
             fitEmbed({
@@ -968,7 +876,6 @@ export class PredictManager {
                 picks.length
                   ? `\n**คำทายล่าสุด**\n${picks.join("\n")}`
                   : "\nยังไม่ได้ทาย",
-                prizes.length ? `\n**รางวัล**\n${prizes.join("\n")}` : "",
               ]
                 .filter(Boolean)
                 .join("\n"),

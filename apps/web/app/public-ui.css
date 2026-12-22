@@ -271,7 +271,6 @@ main.container {
 }
 .notification-item .predict-daily, .notification-item-error { margin: 0; display: grid; gap: 8px; max-width: 340px; }
 .notification-item .predict-daily .btn:disabled { background: transparent; color: var(--muted); border-color: var(--border); cursor: default; }
-.predict-rewards { scroll-margin-top: 140px; }
 @media (min-width: 1360px) {
   .tr-notification-bell { width: 40px; height: 40px; }
 }

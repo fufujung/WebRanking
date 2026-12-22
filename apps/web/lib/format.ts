@@ -62,9 +62,6 @@ const thaiTimeFmt = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok",
 /** A date and time in Thai time, wherever the page is rendered. */
 export const fmtThaiTime = (d: string | null | undefined) => (d ? `${thaiTimeFmt.format(new Date(d))} น.` : "-");
 
-/** A lucky draw's state, as the organizer sees it. */
-export const DRAW_STATE: Record<"DRAFT" | "OPEN" | "CLOSED", string> = { DRAFT: "ยังไม่เปิด", OPEN: "กำลังเปิดรับ", CLOSED: "ปิดรับแล้ว" };
-
 /**
  * Team names that all start the same way ("Street Rivals Showdown ทีม 1", "… ทีม 2") are cut to the part
  * that tells them apart, so a narrow bracket box shows "ทีม 1" instead of "Street Rivals Show…".

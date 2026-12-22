@@ -732,24 +732,6 @@ export interface PredictLeader {
   picks: number | null;
 }
 
-export interface Reward {
-  id: string;
-  discordId: string;
-  title: string;
-  kind: "CODE" | "ITEM";
-  status: "PENDING" | "SENT" | "RECEIVED";
-  place: number | null;
-  tournamentId: string | null;
-  seasonId: string | null;
-  note: string | null;
-  notifiedAt: string | null;
-  deliveredAt: string | null;
-  createdAt: string;
-  code?: string | null;
-  codeLabel: string | null;
-  predictor?: { name: string; avatarUrl: string | null };
-}
-
 export interface Wallet {
   discordId: string;
   name: string | null;
@@ -762,7 +744,6 @@ export interface Wallet {
   watchedToday: number;
   rules: PredictRules;
   bets: { id: string; teamId: string; teamName: string; amount: number; payout: number | null; createdAt: string; market: { id: string; kind: Market["kind"]; key: string; label: string; status: Market["status"]; winnerTeamId: string | null; tournament: { id: string; name: string } } }[];
-  rewards: Reward[];
 }
 
 /** A story post (ต้นเรื่อง) of an event: a Facebook link with an optional title. */
@@ -771,48 +752,6 @@ export interface Story {
   title: string | null;
   url: string;
   position: number;
-}
-
-/** A free giveaway on stream: people type the keyword in the YouTube live chat or join in Discord. */
-export interface DrawEntry {
-  id: string;
-  source: "YOUTUBE" | "DISCORD" | "MANUAL";
-  externalId: string;
-  name: string;
-  avatarUrl: string | null;
-  createdAt: string;
-  place: number | null;
-  wonAt: string | null;
-  voided: boolean;
-  /** A YouTube channel member / a Discord account linked to a player: the draw's extra chances apply. */
-  member: boolean;
-  linked: boolean;
-}
-
-export interface LuckyDraw {
-  id: string;
-  title: string;
-  keyword: string;
-  prize: string | null;
-  winners: number;
-  minutes: number | null;
-  youtubeUrl: string | null;
-  videoId: string | null;
-  allowDiscord: boolean;
-  memberWeight: number;
-  linkedWeight: number;
-  status: "DRAFT" | "OPEN" | "CLOSED";
-  openedAt: string | null;
-  closesAt: string | null;
-  closedAt: string | null;
-  chatError: string | null;
-  nextPollAt: string | null;
-  createdAt: string;
-  winnerList: DrawEntry[];
-}
-
-export interface LuckyDrawDetail extends LuckyDraw {
-  entries: DrawEntry[];
 }
 
 /** A Discord account asking to be linked to a character that already exists; an organizer approves it. */
