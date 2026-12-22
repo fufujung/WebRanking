@@ -1492,6 +1492,7 @@ export class TourManager {
     if (b.status !== "DONE") await this.syncTeamRoles(client, this.tours.get(tid)!, b).catch((e) => this.log("team roles failed:", e?.message));
     if (b.status !== "LIVE" && b.status !== "DONE") return;
     const now = this.now().getTime();
+    await this.dropOrphanRooms(client, tid, b).catch((e) => this.log("old room cleanup failed:", e?.message));
 
     for (const m of b.matches) {
       const room = this.tours.get(tid)!.rooms[m.id];
@@ -2039,6 +2040,53 @@ export class TourManager {
       if (n && made.includes(Number(n[1]))) await msg.delete().catch(() => null);
     }
     for (const n of made) done.add(n);
+  }
+
+  /**
+   * Rooms of matches that are no longer in the bracket (it was rebuilt on the website faster than the bot
+   * looked, so the reset itself was never seen): their channels are deleted, as a reset would have done,
+   * and the categories are counted again from what is really in them. Team rooms are never touched.
+   */
+  private async dropOrphanRooms(client: Client, tid: string, b: Bracket) {
+    const tour = this.tours.get(tid)!;
+    // Only a whole bracket is trusted to say rooms are gone: an empty or cut-short answer deletes nothing
+    // (any elimination bracket has at least one match per team but one; a round robin has more).
+    if (b.teams.length < 2 || b.matches.length < b.teams.length - 1) return;
+    const ids = new Set(b.matches.map((m) => m.id));
+    const orphans = Object.entries(tour.rooms).filter(([slotId]) => !ids.has(slotId));
+    if (!orphans.length) return;
+    for (const [, room] of orphans) {
+      for (const id of [room.channelId, room.voiceChannelId, room.teamVoice?.A?.id, room.teamVoice?.B?.id]) await this.deleteChannel(client, id);
+    }
+    const rooms = { ...tour.rooms };
+    for (const [slotId] of orphans) delete rooms[slotId];
+    this.save(tid, { rooms });
+    this.log(`removed ${orphans.length} rooms of matches no longer in the bracket of ${b.name}`);
+    await this.recountCategories(client, tid);
+  }
+
+  /** Sets each category's count to what is really in it (categories are never deleted here). */
+  private async recountCategories(client: Client, tid: string) {
+    const tour = this.tours.get(tid)!;
+    const ids = [
+      ...Object.values(tour.rooms).flatMap((r) => [r.channelId, r.voiceChannelId, r.teamVoice?.A?.id, r.teamVoice?.B?.id]),
+      ...Object.values(tour.teamRooms ?? {}).map((v) => v.id),
+    ].filter((x): x is string => Boolean(x));
+    const counts = new Map<string, number>();
+    for (const id of ids) {
+      const channel = await client.channels.fetch(id).catch(() => null);
+      const parent = channel && "parentId" in channel ? (channel as { parentId: string | null }).parentId : null;
+      if (parent) counts.set(parent, (counts.get(parent) ?? 0) + 1);
+    }
+    const kept: { id: string; count: number }[] = [];
+    for (const cat of tour.categories) {
+      const channel = await client.channels.fetch(cat.id).catch(() => null);
+      if (!channel) continue;
+      // Everything in the category counts towards Discord's 50, the organizer's own channels too.
+      const children = "children" in channel ? (channel as unknown as { children: { cache: { size: number } } }).children.cache.size : 0;
+      kept.push({ ...cat, count: Math.max(counts.get(cat.id) ?? 0, children) });
+    }
+    this.save(tid, { categories: kept });
   }
 
   /** Every team in a running tournament gets its own private text room, once. */
