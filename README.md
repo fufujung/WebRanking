@@ -165,7 +165,7 @@ The special competition system maintains a separate MMR ladder and statistics fr
 The prediction system uses free virtual coins that cannot be purchased, sold, or exchanged for money.
 
 - Daily coin rewards, login streak bonuses, and rewards for watching live competitions.
-- Predictions for match winners, individual games, tournament champions, and custom organizer-created markets.
+- Predictions for match winners, individual games, tournament champions, and custom pairs. Organizers open each one (website ทายผล tab or `/predict match` / `/predict pair` in Discord); nothing opens by itself, so Discord only gets the cards organizers asked for.
 - Automatic settlement, refunds, and corrections when match results change.
 - Tournament, season, and overall leaderboards.
 - Organizer-managed prize distribution, coupon codes, delivery status, and member confirmation.

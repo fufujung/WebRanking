@@ -730,6 +730,25 @@ paths:
             schema: { type: object, required: [status], properties: { status: { type: string, enum: [OPEN, CLOSED] } } }
       responses:
         "200": { description: "{ changed }" }
+  /api/v1/predict/tournaments/{id}/markets/bracket:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Predictions]
+      summary: Open predictions on one bracket match (its games too for a BO3/BO5) or on the champion (admin). Nothing opens by itself; the tournament's `openable` list says what can be opened.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, description: 'A bracket match code from `openable`, or "CHAMPION"' }
+      responses:
+        "201": { description: Market }
+        "404": { description: No such match }
+        "409": { description: Already open, teams not known yet, already started or played }
   /api/v1/predict/tournaments/{id}/markets:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
