@@ -406,7 +406,7 @@ The repository uses GitHub Actions and a server-side pull deployment process.
 5. The new version starts with writes temporarily disabled. Health checks verify the API readiness endpoint (`/health/ready`), website, and bot.
 6. Successful checks re-enable writes; failures trigger rollback, including restoration of the previous database if a schema update occurred.
 
-The deployment process retains five recent backups, skips the default 18:00–24:00 live-stream window, and supports optional Discord webhook notifications. Interrupted deployments are recovered on a subsequent run.
+The deployment process retains five recent backups, deploys at any hour (an optional `quietHours` window, e.g. `[18, 24]` Thai time, can be set in the server's `config.json`), and supports optional Discord webhook notifications. Interrupted deployments are recovered on a subsequent run.
 
 Server commands (Windows Command Prompt):
 
