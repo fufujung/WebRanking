@@ -129,7 +129,8 @@ class FakeChannel {
   deleted = false;
   overwrites = new Map<string, { allow: bigint[]; deny: bigint[]; edits?: any }>();
   messages = Object.assign(new Map<string, FakeMessage>(), {
-    fetch: async (id: string) => {
+    fetch: async (id: string | { limit: number }) => {
+      if (typeof id !== "string") return new Map([...this.messages].slice(-id.limit));
       const m = this.messages.get(id);
       if (!m) throw new Error("Unknown Message");
       return m;
@@ -800,6 +801,10 @@ describe("a whole tournament from Discord", () => {
     voiceFails = /^$/;
     const rooms = bot.tour.tours.get(tid)!.rooms;
     assert.equal(Object.keys(rooms).length, 2, "W1-0 and W1-1 are ready");
+    // Once M2's room exists, the bot deletes its own "couldn't make the room" notices; nothing else goes.
+    const notices = [...announce().messages.values()].filter((m) => /สร้างห้องแข่ง M2 ไม่ได้/.test(m.content ?? ""));
+    assert.equal(notices.length, 0, "the warnings about M2 are gone from the channel");
+    assert.ok([...announce().messages.values()].some((m) => /เริ่มแข่งแล้ว/.test(m.content ?? "")), "other posts stay");
     const m1 = b.matches.find((m: any) => m.code === "W1-0");
     const room = roomOf(m1.id);
     assert.equal(room.name, "m1-red-vs-gold");
