@@ -107,6 +107,11 @@ paths:
         "200": { description: "{ data: MyCharacter[] }" }
   /api/v1/members/{discordId}/teams:
     parameters: [{ $ref: "#/components/parameters/discordId" }]
+    get:
+      tags: [Members]
+      summary: This member's teams in tournaments not finished yet, each with teammates' Facebook (admin; for the Discord bot)
+      responses:
+        "200": { description: "{ data: [{ tournament: { id, name, entryMode }, team: { id, name }, members: [{ playerId, name, discordId, isMe, facebook, facebookUrl }] }] }" }
     post:
       tags: [Members]
       summary: Create a team with one of the member's characters as captain (admin)
@@ -200,7 +205,39 @@ paths:
       tags: [Members]
       summary: The member's competitions and confirmed solo teammates (admin)
       responses:
-        "200": { description: "{ data: [{ id, name, status, startDate, gameId, entryMode, teamName, placement, assignment, roster }] }. assignment is WAITING, ASSIGNED, RESERVE, or null for team events. Only a confirmed solo teammate receives roster names, avatars, signup positions/ranks, Discord IDs and isMe; private reserve contact fields are never returned." }
+        "200": { description: "{ data: [{ id, name, status, startDate, gameId, entryMode, teamName, placement, assignment, roster }] }. assignment is WAITING, ASSIGNED, RESERVE, or null for team events. Only a teammate receives the roster (solo: confirmed teammates only) with names, avatars, signup positions/ranks, Discord IDs, isMe and each teammate's facebook/facebookUrl unless they hid it; phone numbers are never returned." }
+  /api/v1/members/{discordId}/contact:
+    parameters:
+      - { $ref: "#/components/parameters/discordId" }
+    get:
+      tags: [Members]
+      summary: This member's own Facebook for teammates (admin). Starts from their substitute sign-up until they set one.
+      responses:
+        "200": { description: "{ data: { facebook, facebookUrl, hideFacebook, source: own | reserve | null } }" }
+    put:
+      tags: [Members]
+      summary: Sets or removes this member's Facebook link and whether teammates see it (admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                facebook: { type: string, description: "A Facebook profile link (facebook.com, fb.com, fb.me, m.me); empty removes it; left out keeps it" }
+                hideFacebook: { type: boolean }
+      responses:
+        "200": { description: "{ data: contact }" }
+        "400": { description: Not a Facebook link }
+  /api/v1/members/{discordId}/tournaments/{tournamentId}/team:
+    parameters:
+      - { $ref: "#/components/parameters/discordId" }
+      - { name: tournamentId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Members]
+      summary: This member's team in one tournament with teammates' Facebook (admin)
+      responses:
+        "200": { description: "{ data: { tournament, team, members } }" }
+        "403": { description: Not on a team in this tournament }
   /api/v1/members/{discordId}/notifications:
     parameters:
       - { $ref: "#/components/parameters/discordId" }
@@ -1356,6 +1393,14 @@ paths:
       responses:
         "200": { description: The entry with its roster }
         "409": { description: Rosters are locked }
+  /api/v1/tournaments/{id}/contacts:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Tournaments]
+      summary: Each team's players with their Facebook, also the ones hidden from teammates (admin)
+      responses:
+        "200": { description: "{ data: [{ team: { id, name }, members: [{ playerId, name, discordId, facebook, facebookUrl, hideFacebook }] }] }" }
   /api/v1/tournaments/{id}/solo:
     parameters: [{ $ref: "#/components/parameters/id" }]
     get:

@@ -872,5 +872,23 @@ export interface MyCompetition {
     inGameRank: string | null;
     discordId: string | null;
     isMe: boolean;
+    /** The teammate's Facebook (a link, or a plain name from an old substitute sign-up); null when none or hidden. */
+    facebook: string | null;
+    /** The same as a safe https Facebook link, or null when it is only a name. */
+    facebookUrl: string | null;
   }[];
+}
+
+/** The logged-in member's own Facebook, shown to their tournament teammates unless hidden. */
+export interface MemberContact {
+  facebook: string | null;
+  facebookUrl: string | null;
+  hideFacebook: boolean;
+  source: "own" | "reserve" | null;
+}
+
+/** Organizers: one tournament team with each player's Facebook (hidden ones too, marked). */
+export interface TeamContacts {
+  team: { id: string; name: string };
+  members: { playerId: string; name: string; discordId: string | null; facebook: string | null; facebookUrl: string | null; hideFacebook: boolean }[];
 }

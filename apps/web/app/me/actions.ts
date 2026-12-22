@@ -212,3 +212,15 @@ export async function leaveMyReserve(gameId: string | null, seasonId?: string | 
   revalidatePath("/special");
   return { ok: seasonId ? "ถอนชื่อจากซีซั่นนี้แล้ว" : "ถอนชื่อแล้ว" };
 }
+
+/** The member's Facebook for teammates: a facebook.com link (empty removes it) and whether teammates see it. */
+export async function saveMyContact(_: MeState, form: FormData): Promise<MeState> {
+  const m = await member();
+  try {
+    await api(`/members/${m.id}/contact`, { method: "PUT", json: { facebook: text(form, "facebook"), hideFacebook: form.get("hideFacebook") === "on" } });
+  } catch (e) {
+    return { error: explain(e) };
+  }
+  revalidatePath("/me");
+  return { ok: "บันทึกช่องทางติดต่อแล้ว" };
+}

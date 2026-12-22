@@ -2331,7 +2331,11 @@ header.tr-header .header-search input:focus-visible:not([data-pointer-focus]) {
 .game-position-row .check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 @media (max-width: 540px) { .game-position-row { grid-template-columns: 1fr auto; } .game-position-row > input { grid-column: 1 / -1; } .me-game-option { width: 100%; } }
 .me-page .page-head { gap: 20px; margin-bottom: 28px; }
-.me-page .me-player, .me-page .me-coins, .me-page .claim-form, .me-page #reserve, .me-page .me-add-profile { padding: 24px; }
+.me-page .me-player, .me-page .me-coins, .me-page .claim-form, .me-page #reserve, .me-page .me-add-profile, .me-page .me-contact { padding: 24px; }
+.me-page .me-contact { margin-bottom: 24px; }
+.me-contact .check { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+.me-contact .check input { width: auto; flex: none; margin: 0; }
+.me-competition-contacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .me-page .me-sub { margin: 24px 0 12px; font-size: 16px; }
 .me-page .me-disclosure { margin-top: 20px; }
 .me-page .me-disclosure > summary, .me-page .me-add-profile > summary, .me-page .me-team-choice > summary {
@@ -2365,7 +2369,7 @@ header.tr-header .header-search input:focus-visible:not([data-pointer-focus]) {
 .me-page .me-add-profile > .claim-form { padding: 20px 0 0; border: 0; }
 .me-page .me-logout { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border); }
 @media (max-width: 640px) {
-  .me-page .me-player, .me-page .me-coins, .me-page .claim-form, .me-page #reserve, .me-page .me-add-profile { padding: 18px; }
+  .me-page .me-player, .me-page .me-coins, .me-page .claim-form, .me-page #reserve, .me-page .me-add-profile, .me-page .me-contact { padding: 18px; }
   .me-page .me-add-profile > .claim-form { padding: 20px 0 0; }
 }
 

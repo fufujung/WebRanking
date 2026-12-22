@@ -1,0 +1,181 @@
+/** Teammates' Facebook (ช่องทางติดต่อเพื่อนร่วมทีม): saving, the substitute fallback, hiding, and who may see it. */
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "tr-contact-test-"));
+fs.writeFileSync(path.join(tmp, "test.db"), "");
+process.env.DATABASE_URL = `file:${path.join(tmp, "test.db").replaceAll("\\", "/")}`;
+process.env.UPLOAD_DIR = path.join(tmp, "uploads");
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.DISCORD_WEBHOOK_URL;
+execSync("npx prisma db push --skip-generate", { stdio: "ignore", env: process.env });
+
+const { createApp } = await import("./app.js");
+const { createApiKey } = await import("./lib/apiKeys.js");
+const { prisma } = await import("./lib/db.js");
+const { facebookUrl } = await import("./lib/contacts.js");
+
+let server: Server;
+let base: string;
+let admin: string;
+
+async function call(method: string, url: string, body?: unknown, key: string | null = admin) {
+  const headers: Record<string, string> = {};
+  if (key) headers["X-API-Key"] = key;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(`${base}/api/v1${url}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  return { status: res.status, body: text ? JSON.parse(text) : null, text };
+}
+async function ok(method: string, url: string, body?: unknown) {
+  const res = await call(method, url, body);
+  assert.ok(res.status < 300, `${method} ${url} → ${res.status} ${res.text}`);
+  return res.body;
+}
+
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise((r) => server.once("listening", r));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  admin = (await createApiKey("test admin", "admin")).key;
+});
+after(async () => {
+  server.close();
+  await prisma.$disconnect();
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
+
+let n = 0;
+const discord = () => String(300000000000000000n + BigInt(++n));
+
+/** A team tournament with two teams of three; returns the Discord ids of each team. */
+async function cup() {
+  const t = await ok("POST", "/tournaments", { name: `Contact Cup ${++n}`, startDate: "2031-02-01T12:00:00.000Z", format: "SINGLE_ELIMINATION", registrationOpen: true, rosterMin: 3, rosterMax: 4 });
+  const A = [discord(), discord(), discord()];
+  const B = [discord(), discord(), discord()];
+  await ok("POST", `/tournaments/${t.id}/registrations`, { teamName: `Red ${n}`, captainDiscordId: A[0], players: A.map((d, i) => ({ name: `Red${n} P${i}`, discordId: d })) });
+  await ok("POST", `/tournaments/${t.id}/registrations`, { teamName: `Blue ${n}`, captainDiscordId: B[0], players: B.map((d, i) => ({ name: `Blue${n} P${i}`, discordId: d })) });
+  return { t, A, B };
+}
+
+describe("facebook links", () => {
+  test("only https Facebook links are kept, other sites and scripts are not", () => {
+    assert.equal(facebookUrl("facebook.com/somebody"), "https://facebook.com/somebody");
+    assert.equal(facebookUrl("http://www.facebook.com/profile.php?id=123"), "https://www.facebook.com/profile.php?id=123");
+    assert.equal(facebookUrl("https://m.me/somebody"), "https://m.me/somebody");
+    assert.equal(facebookUrl("Somchai Jaidee"), null);
+    assert.equal(facebookUrl("https://evil.example/facebook.com"), null);
+    assert.equal(facebookUrl("https://facebook.com.evil.example/x"), null);
+    assert.equal(facebookUrl("javascript:alert(1)//facebook.com"), null);
+    assert.equal(facebookUrl("https://user:pw@facebook.com/x"), null);
+  });
+
+  test("saving checks the link, and an empty value removes it", async () => {
+    const me = discord();
+    assert.equal((await call("PUT", `/members/${me}/contact`, { facebook: "https://evil.example/me" })).status, 400);
+    assert.equal((await call("PUT", `/members/${me}/contact`, { facebook: "just a name" })).status, 400);
+    const saved = (await ok("PUT", `/members/${me}/contact`, { facebook: "www.facebook.com/me.here" })).data;
+    assert.deepEqual(saved, { facebook: "https://www.facebook.com/me.here", facebookUrl: "https://www.facebook.com/me.here", hideFacebook: false, source: "own" });
+    const hidden = (await ok("PUT", `/members/${me}/contact`, { hideFacebook: true })).data;
+    assert.equal(hidden.facebook, "https://www.facebook.com/me.here", "changing only the hide switch keeps the link");
+    assert.equal(hidden.hideFacebook, true);
+    const removed = (await ok("PUT", `/members/${me}/contact`, { facebook: "" })).data;
+    assert.equal(removed.facebook, null);
+  });
+
+  test("the contact routes need the admin key", async () => {
+    const me = discord();
+    assert.equal((await call("GET", `/members/${me}/contact`, undefined, null)).status, 401);
+    assert.equal((await call("PUT", `/members/${me}/contact`, { facebook: "facebook.com/x" }, null)).status, 401);
+  });
+});
+
+describe("substitute sign-ups", () => {
+  test("the Facebook given as a substitute is the starting value, until the athlete removes it", async () => {
+    const me = discord();
+    const player = await prisma.player.create({ data: { name: `Sub ${n}`, discordId: me } });
+    await prisma.reservePlayer.create({ data: { playerId: player.id, discordId: me, facebook: "https://www.facebook.com/sub.player" } });
+    const first = (await ok("GET", `/members/${me}/contact`)).data;
+    assert.equal(first.source, "reserve");
+    assert.equal(first.facebookUrl, "https://www.facebook.com/sub.player");
+    await ok("PUT", `/members/${me}/contact`, { facebook: "" });
+    assert.equal((await ok("GET", `/members/${me}/contact`)).data.facebook, null, "a removed link does not come back from the old sign-up");
+  });
+
+  test("teammates see a substitute's Facebook only after the athlete saves it for them", async () => {
+    const { t, A } = await cup();
+    const player = await prisma.player.create({ data: { name: `Sub ${n}`, discordId: A[1] } });
+    await prisma.reservePlayer.create({ data: { playerId: player.id, discordId: A[1], facebook: "https://www.facebook.com/given.to.admins" } });
+    const before = (await ok("GET", `/members/${A[0]}/tournaments/${t.id}/team`)).data;
+    assert.equal(before.members.find((m: any) => m.discordId === A[1]).facebook, null);
+    const admins = (await ok("GET", `/tournaments/${t.id}/contacts`)).data.flatMap((x: any) => x.members);
+    assert.equal(admins.find((m: any) => m.discordId === A[1]).facebookUrl, "https://www.facebook.com/given.to.admins", "organizers already saw it");
+    await ok("PUT", `/members/${A[1]}/contact`, { hideFacebook: false }); // pressing save on /me keeps the filled-in link
+    const afterSave = (await ok("GET", `/members/${A[0]}/tournaments/${t.id}/team`)).data;
+    assert.equal(afterSave.members.find((m: any) => m.discordId === A[1]).facebookUrl, "https://www.facebook.com/given.to.admins");
+  });
+
+  test("a plain name from the substitute list is shown as text, with no link", async () => {
+    const me = discord();
+    const player = await prisma.player.create({ data: { name: `Sub ${n}`, discordId: me } });
+    await prisma.reservePlayer.create({ data: { playerId: player.id, discordId: me, facebook: "Somchai Jaidee" } });
+    const c = (await ok("GET", `/members/${me}/contact`)).data;
+    assert.equal(c.facebook, "Somchai Jaidee");
+    assert.equal(c.facebookUrl, null);
+  });
+});
+
+describe("who sees it", () => {
+  test("teammates see each other's Facebook; a hidden one and other teams do not", async () => {
+    const { t, A, B } = await cup();
+    await ok("PUT", `/members/${A[1]}/contact`, { facebook: "facebook.com/red.one" });
+    await ok("PUT", `/members/${A[2]}/contact`, { facebook: "facebook.com/red.two", hideFacebook: true });
+    await ok("PUT", `/members/${B[1]}/contact`, { facebook: "facebook.com/blue.one" });
+
+    const team = (await ok("GET", `/members/${A[0]}/tournaments/${t.id}/team`)).data;
+    assert.equal(team.team.name, `Red ${n}`);
+    const byId = new Map(team.members.map((m: any) => [m.discordId, m]));
+    assert.equal((byId.get(A[1]) as any).facebookUrl, "https://facebook.com/red.one");
+    assert.equal((byId.get(A[2]) as any).facebook, null, "hidden from teammates");
+    assert.equal((byId.get(A[0]) as any).isMe, true);
+    assert.ok(!JSON.stringify(team).includes("blue.one"), "the other team's Facebook never shows");
+
+    const outsider = await call("GET", `/members/${discord()}/tournaments/${t.id}/team`);
+    assert.equal(outsider.status, 403);
+
+    const regs = (await ok("GET", `/members/${A[1]}/registrations`)).data;
+    const reg = regs.find((r: any) => r.id === t.id);
+    assert.equal(reg.roster.length, 3, "team tournaments list the roster too");
+    assert.equal(reg.roster.find((r: any) => r.discordId === A[1]).facebookUrl, "https://facebook.com/red.one");
+    assert.equal(reg.roster.find((r: any) => r.discordId === A[2]).facebook, null);
+
+    const mine = (await ok("GET", `/members/${B[0]}/teams`)).data;
+    assert.ok(mine.some((x: any) => x.tournament.id === t.id && x.members.some((m: any) => m.facebookUrl === "https://facebook.com/blue.one")));
+  });
+
+  test("public pages never carry Facebook", async () => {
+    const { t, A } = await cup();
+    await ok("PUT", `/members/${A[1]}/contact`, { facebook: "facebook.com/secret.person" });
+    for (const url of [`/tournaments/${t.id}`, `/tournaments/${t.id}/registrations`, `/tournaments/${t.id}/bracket`, "/players", "/teams"]) {
+      const res = await call("GET", url, undefined, null);
+      assert.ok(!res.text.includes("secret.person"), `${url} must not show Facebook`);
+    }
+  });
+
+  test("organizers see every team's Facebook, hidden ones too; without the key nothing", async () => {
+    const { t, A } = await cup();
+    await ok("PUT", `/members/${A[1]}/contact`, { facebook: "facebook.com/hidden.one", hideFacebook: true });
+    const all = (await ok("GET", `/tournaments/${t.id}/contacts`)).data;
+    assert.equal(all.length, 2);
+    const m = all.flatMap((x: any) => x.members).find((x: any) => x.discordId === A[1]);
+    assert.equal(m.facebookUrl, "https://facebook.com/hidden.one");
+    assert.equal(m.hideFacebook, true);
+    assert.equal((await call("GET", `/tournaments/${t.id}/contacts`, undefined, null)).status, 401);
+  });
+});

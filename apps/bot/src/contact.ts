@@ -1,0 +1,148 @@
+/**
+ * Teammates' Facebook in Discord (ช่องทางติดต่อเพื่อนร่วมทีม), the same as the website's /me:
+ * /facebook team shows the caller's teammates in every tournament not finished yet, /facebook set saves
+ * the caller's own link, /facebook hide hides it from teammates. The Facebook button in each team's private room
+ * shows that tournament's team. Every answer is ephemeral (only the caller sees it), and the API checks the
+ * caller is on the team, so a button pressed by someone else shows nothing.
+ */
+import {
+  ActionRowBuilder,
+  ApplicationCommandOptionType as O,
+  ButtonBuilder,
+  ButtonStyle,
+  type ApplicationCommandData,
+  type ButtonInteraction,
+  type ChatInputCommandInteraction,
+} from "discord.js";
+import { thaiError, type Api } from "./api.js";
+import { siteLink } from "./format.js";
+
+export const facebookCommand: ApplicationCommandData = {
+  name: "facebook",
+  description: "Facebook ของเพื่อนร่วมทีม และลิงก์ Facebook ของคุณ (เห็นคนเดียว)",
+  dmPermission: false,
+  options: [
+    { type: O.Subcommand, name: "team", description: "ดู Facebook ของเพื่อนร่วมทีมในรายการที่กำลังแข่ง" },
+    {
+      type: O.Subcommand,
+      name: "set",
+      description: "ใส่ลิงก์ Facebook ของคุณ ให้เพื่อนร่วมทีมทักได้ (เว้นว่างเพื่อลบ)",
+      options: [{ type: O.String, name: "link", description: "เช่น https://www.facebook.com/ชื่อของคุณ (เว้นว่าง = ลบ)", maxLength: 300 }],
+    },
+    {
+      type: O.Subcommand,
+      name: "hide",
+      description: "ซ่อนหรือแสดง Facebook ของคุณให้เพื่อนร่วมทีม",
+      options: [{ type: O.Boolean, name: "hidden", description: "True = ซ่อนจากเพื่อนร่วมทีม, False = แสดง", required: true }],
+    },
+  ],
+};
+
+interface Contact {
+  facebook: string | null;
+  facebookUrl: string | null;
+  hideFacebook: boolean;
+  source: "own" | "reserve" | null;
+}
+interface TeamView {
+  tournament: { id: string; name: string };
+  team: { id: string; name: string };
+  members: { name: string; discordId: string | null; isMe: boolean; facebook: string | null; facebookUrl: string | null }[];
+}
+
+/**
+ * The Facebook icon on buttons. Discord has no built-in Facebook emoji: put the bot's own emoji in
+ * FACEBOOK_EMOJI ("<:facebook:123…>" or just its id, uploaded under the app's Emojis in the Discord
+ * Developer Portal) to show the real logo; without it the blue book 📘 stands in.
+ */
+export function facebookEmoji(value = process.env.FACEBOOK_EMOJI?.trim()) {
+  const custom = value?.match(/^<a?:(\w{2,32}):(\d{15,25})>$/);
+  if (custom) return { name: custom[1], id: custom[2] };
+  if (value && /^\d{15,25}$/.test(value)) return { name: "facebook", id: value };
+  return { name: "📘" };
+}
+
+/** The Facebook button posted in a team's private room. */
+export function teammatesButton(tournamentId: string) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`fb:team:${tournamentId}`).setStyle(ButtonStyle.Primary).setEmoji(facebookEmoji()).setLabel("Facebook เพื่อนร่วมทีม"),
+  );
+}
+
+/** One link button per teammate with a Facebook link (5 to a row, at most 25): tap to open their profile. */
+export function facebookButtons(teams: TeamView[]) {
+  const links = teams.flatMap((t) => t.members.filter((m) => !m.isMe && m.facebookUrl).map((m) => ({ name: m.name, url: m.facebookUrl! })));
+  const seen = new Set<string>();
+  const unique = links.filter((l) => !seen.has(l.url) && seen.add(l.url)).slice(0, 25);
+  const rows: ActionRowBuilder<ButtonBuilder>[] = [];
+  for (let i = 0; i < unique.length; i += 5) {
+    rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(unique.slice(i, i + 5).map((l) => new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(l.url).setEmoji(facebookEmoji()).setLabel(l.name.slice(0, 80)))));
+  }
+  return rows;
+}
+
+/** Markdown links break on ) and ], and a link must never ping: names are shown as plain text. */
+const plain = (s: string) => s.replace(/[\\`*_~|[\]()<>@#]/g, "").slice(0, 80);
+
+export function teamText(t: TeamView) {
+  const lines = t.members.map((m) => {
+    const who = `**${plain(m.name)}**${m.isMe ? " (คุณ)" : ""}`;
+    const fb = m.facebookUrl ? `[Facebook](<${m.facebookUrl}>)` : m.facebook ? `FB: ${plain(m.facebook)}` : "ยังไม่ใส่ Facebook";
+    const dc = m.discordId ? ` · <@${m.discordId}>` : "";
+    return `• ${who} · ${fb}${dc}`;
+  });
+  return `📘 **${plain(t.team.name)}** · ${plain(t.tournament.name)}\n${lines.join("\n")}`;
+}
+
+const myText = (c: Contact) =>
+  c.facebookUrl ? `Facebook ของคุณ: <${c.facebookUrl}>${c.hideFacebook ? " (ซ่อนจากเพื่อนร่วมทีม)" : ""}` : c.facebook ? `Facebook ของคุณ: ${plain(c.facebook)} (ยังไม่ใช่ลิงก์ ใช้ /facebook set ใส่ลิงก์)` : "คุณยังไม่ได้ใส่ Facebook · ใช้ /facebook set ใส่ลิงก์";
+
+export class ContactManager {
+  constructor(
+    private readonly api: Api,
+    private readonly siteUrl?: string,
+  ) {}
+
+  private footer() {
+    const link = siteLink(this.siteUrl, "/me#contact");
+    return link ? `\nแก้ไขได้ที่หน้าเว็บ ${link}` : "";
+  }
+
+  async onCommand(i: ChatInputCommandInteraction) {
+    const sub = i.options.getSubcommand();
+    try {
+      if (sub === "team") {
+        const { data } = await this.api.get<{ data: TeamView[] }>(`/members/${i.user.id}/teams`);
+        const mine = await this.api.get<{ data: Contact }>(`/members/${i.user.id}/contact`);
+        const body = data.length ? data.map(teamText).join("\n\n") : "คุณยังไม่ได้อยู่ในทีมของรายการที่กำลังแข่ง";
+        return void (await i.reply({ ephemeral: true, content: `${body}\n\n${myText(mine.data)}${this.footer()}`.slice(0, 1990), components: facebookButtons(data), allowedMentions: { parse: [] } }));
+      }
+      if (sub === "set") {
+        const link = i.options.getString("link")?.trim() ?? "";
+        const { data } = await this.api.put<{ data: Contact }>(`/members/${i.user.id}/contact`, { facebook: link });
+        const head = link ? "✅ บันทึก Facebook แล้ว เพื่อนร่วมทีมจะเห็นลิงก์นี้" : "🗑️ ลบ Facebook ของคุณแล้ว";
+        return void (await i.reply({ ephemeral: true, content: `${head}\n${myText(data)}`, allowedMentions: { parse: [] } }));
+      }
+      if (sub === "hide") {
+        const hidden = i.options.getBoolean("hidden") ?? true;
+        const { data } = await this.api.put<{ data: Contact }>(`/members/${i.user.id}/contact`, { hideFacebook: hidden });
+        return void (await i.reply({ ephemeral: true, content: `${hidden ? "🙈 ซ่อน Facebook จากเพื่อนร่วมทีมแล้ว (ผู้จัดยังเห็น)" : "👀 เพื่อนร่วมทีมเห็น Facebook ของคุณแล้ว"}\n${myText(data)}`, allowedMentions: { parse: [] } }));
+      }
+    } catch (e) {
+      return void (await i.reply({ ephemeral: true, content: `❌ ${thaiError(e)}` }));
+    }
+  }
+
+  async onButton(i: ButtonInteraction) {
+    const [, action, tid] = i.customId.split(":");
+    if (action !== "team" || !tid) return;
+    try {
+      const { data } = await this.api.get<{ data: TeamView }>(`/members/${i.user.id}/tournaments/${encodeURIComponent(tid)}/team`);
+      const mine = data.members.find((m) => m.isMe);
+      const hint = mine && !mine.facebook ? "\n\nคุณยังไม่ได้ใส่ Facebook · ใช้ /facebook set ให้เพื่อนทักได้" : "";
+      await i.reply({ ephemeral: true, content: `${teamText(data)}${hint}${this.footer()}`.slice(0, 1990), components: facebookButtons([data]), allowedMentions: { parse: [] } });
+    } catch (e) {
+      await i.reply({ ephemeral: true, content: `❌ ${thaiError(e)}` });
+    }
+  }
+}

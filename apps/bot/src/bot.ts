@@ -62,6 +62,7 @@ import { PredictManager } from "./predict.js";
 import { positionLabel } from "./positions.js";
 import { LadderCommands } from "./ladder.js";
 import { MemberManager } from "./me.js";
+import { ContactManager } from "./contact.js";
 import { ManageCommands } from "./manage.js";
 import type { BracketMatch, Draft, Match, MatchDetail, Page, PlayerDetail, RankedPlayer, RankedTeam, TeamDetail, Tournament } from "./types.js";
 
@@ -123,6 +124,7 @@ export class TournamentBot {
   readonly predict: PredictManager;
   readonly ladder: LadderCommands;
   readonly members: MemberManager;
+  readonly contacts: ContactManager;
   readonly manage: ManageCommands;
   private trackers = new Map<string, AnnounceTracker>();
   /** Result posts being saved right now, so two admins can't record one twice. */
@@ -154,6 +156,7 @@ export class TournamentBot {
     });
     this.ladder = new LadderCommands(this.api, opts.siteUrl);
     this.members = new MemberManager(this.api, this.ladder, opts.siteUrl);
+    this.contacts = new ContactManager(this.api, opts.siteUrl);
     this.manage = new ManageCommands(this.api, opts.siteUrl, (tid) => this.tour.tours.get(tid) !== undefined);
   }
 
@@ -351,6 +354,7 @@ export class TournamentBot {
     if (prefix === "tb") return this.trash.onButton(i, canSave(info, this.settingsFor(i.guildId ?? "")));
     if (prefix === "lb") return this.ladder.onButton(i);
     if (prefix === "me") return this.members.onButton(i);
+    if (prefix === "fb") return this.contacts.onButton(i);
     if (prefix === "mg") return this.manage.onButton(i, this.organizer(i));
     if (prefix === "bk") return this.blacklist.onButton(i, this.organizer(i));
     if (prefix !== "tr" || !sourceId) return;
@@ -499,6 +503,7 @@ export class TournamentBot {
     if (i.commandName === "link" || i.commandName === "linkreq") return this.links.onCommand(i, canSave(memberInfo(i.member as MemberLike, i.memberPermissions), this.settingsFor(i.guildId ?? "")));
     if (i.commandName === "mmr" || i.commandName === "search") return this.ladder.onCommand(i);
     if (["me", "myteam", "guild"].includes(i.commandName)) return this.members.onCommand(i);
+    if (i.commandName === "facebook") return this.contacts.onCommand(i);
     if (i.commandName === "manage") return this.manage.onCommand(i, this.organizer(i));
     try {
       if (i.commandName === "blacklist" || i.commandName === "season") {
