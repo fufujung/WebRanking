@@ -60,6 +60,7 @@ export async function soloView(tournamentId: string) {
   return {
     entryMode: t.entryMode,
     teamSize: t.teamSize,
+    maxTeams: soloTeamLimit(t),
     ranks: activeRanks(config),
     positions: config.positions,
     registrationOpen: config.allowSolo && t.registrationOpen && teams === 0 && t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE",
@@ -87,7 +88,7 @@ export async function signUp(discordId: string, tournamentId: string, body: unkn
     if (!t.registrationOpen) throw fail(409, "Registration is closed", "ปิดรับสมัครแล้ว");
     if (t.bracketStatus === "LIVE" || t.bracketStatus === "DONE") throw fail(409, "The tournament has started", "ทัวร์นาเมนต์เริ่มแข่งแล้ว");
     if (await tx.tournamentEntry.count({ where: { tournamentId } })) throw fail(409, "Teams have been drawn", "ผู้จัดสุ่มทีมไปแล้ว ลงทะเบียนเพิ่มไม่ได้ (ติดต่อผู้จัด)");
-    if (!current && t.maxTeams != null && await tx.soloSignup.count({ where: { tournamentId } }) >= t.maxTeams * t.teamSize) throw fail(409, "Tournament full", "ผู้สมัครครบจำนวนแล้ว");
+    // maxTeams limits the draw, not the number of solo registrations.
     if (!activeRanks(config).some((r) => r.name === input.rank)) throw fail(400, "Unknown rank", "เลือกแรงค์จากรายการของเกมนี้");
     if (!positionAllowed(config, input.position)) throw fail(400, "Unknown position", "เลือกตำแหน่งจากรายการของเกมนี้");
     if (t.gameId && player.gameId && player.gameId !== t.gameId) throw fail(400, "This character plays another game", "ตัวละครนี้อยู่คนละเกมกับทัวร์นาเมนต์");
@@ -216,6 +217,11 @@ export function balanceTeams(players: DrawPlayer[], size: number, rand: (n: numb
     .sort((x, y) => y.reduce((n, p) => n + p.rank, 0) - x.reduce((n, p) => n + p.rank, 0));
 }
 
+/** Special events always draw two teams; ordinary solo events may have no limit. */
+function soloTeamLimit(t: Tournament) {
+  return t.special ? 2 : t.maxTeams;
+}
+
 /** Snapshot all inputs so a preview cannot silently become stale. */
 async function drawSnapshot(tournamentId: string, tx: Prisma.TransactionClient) {
   const t = await soloTournament(tournamentId, tx);
@@ -227,7 +233,7 @@ async function drawSnapshot(tournamentId: string, tx: Prisma.TransactionClient) 
   const config = await configFor(t.gameId, tx);
   const ranks = config.ranks;
   const entries = await tx.tournamentEntry.findMany({ where: { tournamentId }, select: { id: true }, orderBy: { id: "asc" } });
-  const count = Math.min(Math.floor(signups.length / t.teamSize), t.special ? 2 : (t.maxTeams ?? Infinity));
+  const count = Math.min(Math.floor(signups.length / t.teamSize), soloTeamLimit(t) ?? Infinity);
   const playing = count * t.teamSize;
   const revision = createHash("sha256").update(JSON.stringify([
     t.id, t.teamSize, t.maxTeams, t.special, t.gameId, t.seasonId, ranks, config.positions,

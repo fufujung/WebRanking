@@ -129,7 +129,11 @@ tournaments.patch("/:id", requireAdmin, async (req, res) => {
     if (input.registrationOpen === true && !existing.registrationOpen && next.entryMode === "SOLO" && existing.entries.length > 0) {
       throw fail(409, "Teams have been drawn", "จัดทีมแล้ว ไม่สามารถเปิดรับสมัครเดี่ยวอีกครั้งได้");
     }
-    if (capacityChanged && next.maxTeams !== null && (existing.entries.length > next.maxTeams || (next.entryMode === "SOLO" && existing.soloSignups.length > next.maxTeams * next.teamSize))) {
+    // Solo capacity applies to the next draw only; never discard existing sign-ups or teams.
+    if (capacityChanged && next.entryMode === "SOLO" && !next.special && (started || existing.status === "COMPLETED" || existing._count.matches > 0)) {
+      throw fail(409, "Solo draw limit is locked after competition starts", "เริ่มแข่งขันแล้ว ไม่สามารถเปลี่ยนจำนวนทีมสุ่มได้");
+    }
+    if (capacityChanged && (next.entryMode !== "SOLO" || next.special) && next.maxTeams !== null && existing.entries.length > next.maxTeams) {
       throw fail(409, "Capacity is below participation", "จำนวนทีมสูงสุดน้อยกว่าทีมหรือผู้สมัครปัจจุบัน");
     }
     if ((input.rosterMin !== undefined || input.rosterMax !== undefined) && existing.entries.some((e) =>

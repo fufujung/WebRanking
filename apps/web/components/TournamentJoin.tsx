@@ -28,15 +28,9 @@ export async function TournamentJoin({
           eligible.some((p) => p.team?.id === e.id),
       );
   const state = registrationLabel(t, t.teams.length);
-  const fullSolo =
-    solo &&
-    t.maxTeams != null &&
-    (view?.signups.length ?? 0) >= t.maxTeams * (t.teamSize ?? 1);
   const closed =
     state === "เปิดรับสมัคร"
-      ? solo && view && !view.registrationOpen ? "ปิดรับสมัคร" : fullSolo
-        ? "ผู้สมัครครบจำนวนแล้ว"
-        : null
+      ? solo && view && !view.registrationOpen ? "ปิดรับสมัคร" : null
       : state;
   return (
     <div className="tournament-join-action">

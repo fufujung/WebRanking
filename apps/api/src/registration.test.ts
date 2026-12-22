@@ -142,11 +142,11 @@ test("last team slot, closed registration, different games and season eligibilit
   assert.equal((await join(a, restricted.id)).status, 403);
 });
 
-test("solo joins require owned, valid saved details; duplicate joins and last-slot races do not overbook", async () => {
+test("solo joins require owned, valid saved details; draw capacity never limits registration", async () => {
   const game = await prisma.game.create({ data: { name: "Solo game", ranks: JSON.stringify([{ name: "Gold" }, { name: "Silver" }]) } });
   const a = await prisma.player.create({ data: { name: "Solo A", gameId: game.id, discordId: String(++nextAccount) } });
   const b = await prisma.player.create({ data: { name: "Solo B", gameId: game.id, discordId: String(++nextAccount) } });
-  const t = await tournament("Solo cup", game.id, { entryMode: "SOLO", maxTeams: 1, teamSize: 2 });
+  const t = await tournament("Solo cup", game.id, { entryMode: "SOLO", maxTeams: 2, teamSize: 2 });
   const join = (p: typeof a) => call("POST", `/members/${p.discordId}/solo/${t.id}/join`, { playerId: p.id, position: "CENTER", rank: "Gold" });
   assert.equal((await join(a)).status, 400, "request cannot replace missing saved profile");
   assert.equal((await call("POST", `/members/${b.discordId}/player-profile`, { playerId: a.id, position: "GUARD", inGameRank: "Gold" })).status, 403);
@@ -156,11 +156,12 @@ test("solo joins require owned, valid saved details; duplicate joins and last-sl
   assert.equal((await join(a)).status, 200);
   assert.equal((await prisma.soloSignup.findFirstOrThrow({ where: { tournamentId: t.id, playerId: a.id } })).position, "GUARD");
   const c = await prisma.player.create({ data: { name: "Solo C", gameId: game.id, discordId: String(++nextAccount), role: "FORWARD", inGameRank: "Silver" } });
-  assert.deepEqual((await Promise.all([join(b), join(c)])).map((r) => r.status).sort(), [200, 409]);
-  assert.equal(await prisma.soloSignup.count({ where: { tournamentId: t.id } }), 2);
+  const [d, e] = await Promise.all(["Solo D", "Solo E"].map(name => prisma.player.create({ data: { name, gameId: game.id, discordId: String(++nextAccount), role: "FORWARD", inGameRank: "Silver" } })));
+  assert.deepEqual((await Promise.all([join(b), join(c), join(d), join(e)])).map((r) => r.status), [200, 200, 200, 200]);
+  assert.equal(await prisma.soloSignup.count({ where: { tournamentId: t.id } }), 5);
   await prisma.tournament.update({ where: { id: t.id }, data: { registrationOpen: false } });
   assert.equal((await join(a)).status, 200, "already joined survives closure");
-  assert.equal(await prisma.soloSignup.count({ where: { tournamentId: t.id } }), 2);
+  assert.equal(await prisma.soloSignup.count({ where: { tournamentId: t.id } }), 5);
 });
 
 test("backfill uses valid same-game history and never overwrites a saved profile or old signups", async () => {

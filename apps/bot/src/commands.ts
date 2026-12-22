@@ -69,7 +69,7 @@ const tourCommand: ApplicationCommandData = {
         { type: O.Integer, name: "late", description: "มาสายได้กี่นาที (ค่าเริ่มต้น 15)", minValue: 0, maxValue: 240 },
         { type: O.Integer, name: "roster_min", description: "ผู้เล่นขั้นต่ำต่อทีม (ค่าเริ่มต้น 3)", minValue: 1, maxValue: 6 },
         { type: O.Integer, name: "roster_max", description: "ผู้เล่นสูงสุดต่อทีม (ค่าเริ่มต้น 5)", minValue: 1, maxValue: 6 },
-        { type: O.Integer, name: "max_teams", description: "รับกี่ทีม (ไม่ใส่ = ไม่จำกัด)", minValue: 2, maxValue: 256 },
+        { type: O.Integer, name: "max_teams", description: "จำนวนทีมสูงสุด (Solo: จำกัดเฉพาะสุ่มทีม)", minValue: 2, maxValue: 256 },
         { type: O.Role, name: "organizer_role", description: "ยศผู้จัด: เห็นทุกห้องแข่งและกดตัดสินได้" },
         { type: O.Channel, name: "category", description: "หมวดที่จะสร้างห้องแข่ง (ไม่ใส่ = บอทสร้างให้)", channelTypes: [ChannelType.GuildCategory] },
         { type: O.Channel, name: "announce_channel", description: "ห้องประกาศสายและผล (ไม่ใส่ = ห้องนี้)", channelTypes: [ChannelType.GuildText] },

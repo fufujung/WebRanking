@@ -11,12 +11,13 @@ export async function SoloSection({ t }: { t: TournamentDetail }) {
   const [solo, me] = await Promise.all([api<SoloView>(`/tournaments/${t.id}/solo`), getMember()]);
   const current = solo.signups.find((s) => s.discordId === me?.id);
   const mine = current && me ? (await api<{ data: MyCharacter[] }>(`/members/${me.id}`)).data.filter((p) => !t.gameId || !p.game || p.game.id === t.gameId) : [];
-  const teams = Math.floor(solo.signups.length / solo.teamSize);
+  const teams = solo.drawn ? t.teams.length : Math.min(Math.floor(solo.signups.length / solo.teamSize), solo.maxTeams ?? Infinity);
+  const reserves = Math.max(0, solo.signups.length - teams * solo.teamSize);
   return (
     <section className="mt solo-section">
       {current && mine.length > 0 && solo.registrationOpen && !solo.drawn && t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE" && <details className="card"><summary>แก้ไขข้อมูลการสมัครเดี่ยว</summary><SoloForm tournamentId={t.id} ranks={solo.ranks} positions={solo.positions} current={{ playerId: current.playerId, position: current.position, rank: current.rank }} characters={mine.map((p) => ({ id: p.id, label: `${p.name}${p.uid ? ` (UID ${p.uid})` : ""}` }))} /></details>}
       <h2 className="mt">
-        ผู้ลงทะเบียน ({solo.signups.length} คน{teams > 0 ? ` · ได้ ${teams} ทีม` : ""}{solo.signups.length % solo.teamSize ? ` · สำรอง ${solo.signups.length % solo.teamSize}` : ""})
+        ผู้ลงทะเบียน ({solo.signups.length} คน{teams > 0 ? ` · ได้ ${teams} ทีม` : ""}{reserves ? ` · สำรอง ${reserves}` : ""})
       </h2>
       {solo.signups.length === 0 ? (
         <Empty>ยังไม่มีคนลงทะเบียน</Empty>

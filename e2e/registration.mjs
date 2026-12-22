@@ -39,7 +39,7 @@ if (process.argv[2] === "--fixture-api") {
   await prisma.match.create({ data: { tournamentId: normal.id, teamAId: teamA.id, teamBId: teamB.id, scoreA: 1, scoreB: 0 } });
   await prisma.match.create({ data: { tournamentId: other.id, teamAId: teamA.id, teamBId: teamB.id, scoreA: 2, scoreB: 0 } });
   for (let i = 0; i < 3; i++) await prisma.match.create({ data: { tournamentId: other.id, teamAId: teamA.id, teamBId: teamB.id, scoreA: 3, scoreB: 0 } });
-  const extras = await Promise.all([0, 1].map((i) => prisma.player.create({ data: { name: `Solo Fixture ${i}`, uid: `88101${i}`, discordId: `88000000000000001${i}`, gameId: game.id } })));
+  const extras = await Promise.all([0, 1, 2, 3].map((i) => prisma.player.create({ data: { name: `Solo Fixture ${i}`, uid: `88101${i}`, discordId: `88000000000000001${i}`, gameId: game.id } })));
   const key = (await createApiKey("isolated browser", "admin")).key;
   const server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -252,7 +252,7 @@ if (process.argv[2] === "--fixture-api") {
     await admin.locator('[name="format"]').selectOption("SINGLE_ELIMINATION");
     await admin.locator('[name="entryMode"]').selectOption("SOLO");
     await admin.locator('[name="teamSize"]').fill("2");
-    await admin.locator('[name="maxTeams"]').fill("2");
+    await admin.locator('[name="maxTeams"]').fill("3");
     await admin.locator('[name="registrationOpen"]').check();
     await admin.getByRole("button", { name: "สร้างทัวร์นาเมนต์", exact: true }).click();
     await admin.waitForURL(/\/admin\/tournaments\/(?!new\?)[^/?#]+\?created=1$/);
@@ -265,12 +265,20 @@ if (process.argv[2] === "--fixture-api") {
       });
       assert.equal(res.status, 200, await res.text());
     }
+    await admin.goto(base + `/admin/tournaments/${soloId}#settings`);
+    const settings = admin.locator('[data-topic-panel="settings"]');
+    await settings.locator('[name="maxTeams"]').fill("2");
+    await settings.getByRole("button", { name: "บันทึกการแก้ไข" }).click();
+    await admin.waitForURL(/saved=1#settings$/);
     await admin.goto(base + `/admin/tournaments/${soloId}#draw`);
     await admin.reload();
     const draw = admin.locator(".solo-admin");
+    await draw.getByText("ลงทะเบียนเดี่ยว 6 คน", { exact: true }).waitFor();
+    await draw.getByText(/สุ่มได้ 2 ทีม.*สำรอง 2 คน/).waitFor();
     await draw.getByRole("button", { name: /สุ่มทีม$/ }).click();
     await draw.locator(".solo-team").first().waitFor();
     assert.equal(await draw.locator(".solo-team").count(), 2);
+    assert.equal(await draw.locator(".solo-reserves .solo-player").count(), 2);
     const soloProfileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
     await login(soloProfileContext, users.captain);
     const soloProfile = await soloProfileContext.newPage();
