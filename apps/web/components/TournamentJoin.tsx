@@ -2,7 +2,7 @@ import Link from "@/components/LoadingLink";
 import { api } from "@/lib/api";
 import { getMember } from "@/lib/member";
 import { registrationLabel } from "@/lib/tournamentWorkflow";
-import type { MyCharacter, SoloView, TournamentDetail } from "@/lib/types";
+import type { MemberContact, MyCharacter, SoloView, TournamentDetail } from "@/lib/types";
 import { TournamentJoinForm } from "./TournamentJoinForm";
 
 export async function TournamentJoin({
@@ -12,9 +12,10 @@ export async function TournamentJoin({
 }) {
   const member = await getMember();
   const solo = t.entryMode === "SOLO";
-  const [mine, view] = await Promise.all([
+  const [mine, view, contact] = await Promise.all([
     member ? api<{ data: MyCharacter[] }>(`/members/${member.id}`) : null,
     solo ? api<SoloView>(`/tournaments/${t.id}/solo`) : null,
+    member ? api<{ data: MemberContact }>(`/members/${member.id}/contact`).then((r) => r.data).catch(() => null) : null,
   ]);
   const eligible =
     mine?.data.filter((p) => !t.gameId || !p.game || p.game.id === t.gameId) ??
@@ -66,6 +67,7 @@ export async function TournamentJoin({
           gameId={t.gameId}
           mySignup={solo && member ? view?.signups.find((s) => s.discordId === member.id) ?? null : null}
           canEdit={Boolean(solo && view?.registrationOpen && !view.drawn)}
+          facebook={contact?.facebookUrl ?? ""}
         />
       )}
     </div>

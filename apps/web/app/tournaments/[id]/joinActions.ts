@@ -16,6 +16,10 @@ export async function joinTournament(id: string, solo: boolean, _: JoinState, fo
       revalidatePath("/", "layout");
       return { left: true };
     }
+    // Teammates reach each other on Facebook: every new sign-up gives the athlete's own link (saved for next time).
+    const facebook = String(form.get("facebook") ?? "").trim();
+    if (!facebook) return { error: "ใส่ลิงก์ Facebook ของคุณก่อนสมัคร" };
+    await api(`/members/${member.id}/contact`, { method: "PUT", json: { facebook } });
     await api(`/members/${member.id}/${solo ? `solo/${encodeURIComponent(id)}` : `tournaments/${encodeURIComponent(id)}`}/join`, {
       method: "POST",
       json: { playerId: String(form.get("playerId") ?? ""), ...(form.has("playerIds") ? { playerIds: form.getAll("playerIds").map(String) } : {}) },

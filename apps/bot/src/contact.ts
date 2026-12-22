@@ -10,9 +10,14 @@ import {
   ApplicationCommandOptionType as O,
   ButtonBuilder,
   ButtonStyle,
+  LabelBuilder,
+  ModalBuilder,
+  TextInputBuilder,
+  TextInputStyle,
   type ApplicationCommandData,
   type ButtonInteraction,
   type ChatInputCommandInteraction,
+  type ModalSubmitInteraction,
 } from "discord.js";
 import { thaiError, type Api } from "./api.js";
 import { siteLink } from "./format.js";
@@ -92,12 +97,31 @@ export async function ensureFacebookEmoji(emojis: EmojiStore | undefined, log: (
   }
 }
 
-/** The Facebook button posted in a team's private room. */
+/** The buttons posted in a team's private room: put in my own Facebook (first), and see my teammates'. */
 export function teammatesButton(tournamentId: string) {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    setFacebookButton(),
     new ButtonBuilder().setCustomId(`fb:team:${tournamentId}`).setStyle(ButtonStyle.Primary).setEmoji(facebookEmoji()).setLabel("Facebook เพื่อนร่วมทีม"),
   );
 }
+
+/** Opens the one-box form for the presser's own Facebook link; next is the button to carry on with afterwards. */
+export function setFacebookButton(next?: string) {
+  return new ButtonBuilder().setCustomId(next ? `fb:set:${next}` : "fb:set").setStyle(ButtonStyle.Success).setEmoji(facebookEmoji()).setLabel("ใส่ Facebook ของฉัน");
+}
+
+/** The form: one box for a Facebook profile link, filled with what the athlete has already given. */
+export function facebookModal(next?: string, current?: string | null) {
+  const box = new TextInputBuilder().setCustomId("facebook").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(300).setPlaceholder("https://www.facebook.com/ชื่อของคุณ");
+  if (current) box.setValue(current.slice(0, 300));
+  return new ModalBuilder()
+    .setCustomId((next ? `fb:save:${next}` : "fb:save").slice(0, 100))
+    .setTitle("ลิงก์ Facebook ของคุณ")
+    .addLabelComponents(new LabelBuilder().setLabel("ลิงก์โปรไฟล์ Facebook").setDescription("เพื่อนร่วมทีมจะเห็นไว้ทักคุยกัน คนอื่นไม่เห็น").setTextInputComponent(box));
+}
+
+/** What a sign-up button carries on with after the Facebook form, with its label. */
+const NEXT_LABELS: Record<string, string> = { treg: "สมัครทีมต่อ", tso: "ลงชื่อต่อ" };
 
 /** One link button per teammate with a Facebook link (5 to a row, at most 25): tap to open their profile. */
 export function facebookButtons(teams: TeamView[]) {
@@ -163,14 +187,63 @@ export class ContactManager {
     }
   }
 
+  /** The athlete's own saved Facebook (a link given only for the substitute list does not count yet). */
+  private async ownLink(userId: string) {
+    const { data } = await this.api.get<{ data: Contact }>(`/members/${userId}/contact`);
+    return { saved: data.source === "own" && Boolean(data.facebookUrl), current: data.facebookUrl };
+  }
+
+  /**
+   * Sign-ups need the athlete's own Facebook link. Returns true when it is there; otherwise opens the
+   * Facebook form right away (next = the button to press again after it) and returns false.
+   */
+  async gate(i: ButtonInteraction | ChatInputCommandInteraction, next?: string) {
+    try {
+      const { saved, current } = await this.ownLink(i.user.id);
+      if (saved) return true;
+      await i.showModal(facebookModal(next, current));
+    } catch (e) {
+      await i.reply({ ephemeral: true, content: `❌ ${thaiError(e)}` });
+    }
+    return false;
+  }
+
+  async onModal(i: ModalSubmitInteraction) {
+    if (!i.customId.startsWith("fb:save")) return;
+    const next = i.customId.slice("fb:save:".length) || undefined;
+    try {
+      const { data } = await this.api.put<{ data: Contact }>(`/members/${i.user.id}/contact`, { facebook: i.fields.getTextInputValue("facebook") });
+      const action = next?.split(":")[1] ?? "";
+      const label = NEXT_LABELS[action];
+      const go = next && label ? [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(next).setStyle(ButtonStyle.Success).setEmoji("📝").setLabel(label))] : [];
+      const after = go.length ? "\nกดปุ่มด้านล่างเพื่อสมัครต่อ" : next ? "\nสั่งคำสั่งสมัครอีกครั้งได้เลย" : "";
+      await i.reply({ ephemeral: true, content: `✅ บันทึก Facebook แล้ว เพื่อนร่วมทีมจะเห็นลิงก์นี้\n${myText(data)}${after}`, components: go, allowedMentions: { parse: [] } });
+    } catch (e) {
+      const retry = new ActionRowBuilder<ButtonBuilder>().addComponents(setFacebookButton(next));
+      await i.reply({ ephemeral: true, content: `❌ ${thaiError(e)}`, components: [retry] });
+    }
+  }
+
   async onButton(i: ButtonInteraction) {
     const [, action, tid] = i.customId.split(":");
+    if (action === "set") {
+      const next = i.customId.slice("fb:set:".length) || undefined;
+      try {
+        const { current } = await this.ownLink(i.user.id);
+        return void (await i.showModal(facebookModal(next, current)));
+      } catch (e) {
+        return void (await i.reply({ ephemeral: true, content: `❌ ${thaiError(e)}` }));
+      }
+    }
     if (action !== "team" || !tid) return;
     try {
       const { data } = await this.api.get<{ data: TeamView }>(`/members/${i.user.id}/tournaments/${encodeURIComponent(tid)}/team`);
       const mine = data.members.find((m) => m.isMe);
-      const hint = mine && !mine.facebook ? "\n\nคุณยังไม่ได้ใส่ Facebook · ใช้ /facebook set ให้เพื่อนทักได้" : "";
-      await i.reply({ ephemeral: true, content: `${teamText(data)}${hint}${this.footer()}`.slice(0, 1990), components: facebookButtons([data]), allowedMentions: { parse: [] } });
+      const missing = Boolean(mine && !mine.facebook);
+      const hint = missing ? "\n\nคุณยังไม่ได้ใส่ Facebook · กด ใส่ Facebook ของฉัน ให้เพื่อนทักได้" : "";
+      const rows = facebookButtons([data]).slice(0, missing ? 4 : 5);
+      if (missing) rows.unshift(new ActionRowBuilder<ButtonBuilder>().addComponents(setFacebookButton()));
+      await i.reply({ ephemeral: true, content: `${teamText(data)}${hint}${this.footer()}`.slice(0, 1990), components: rows, allowedMentions: { parse: [] } });
     } catch (e) {
       await i.reply({ ephemeral: true, content: `❌ ${thaiError(e)}` });
     }

@@ -157,6 +157,8 @@ export class TournamentBot {
     this.ladder = new LadderCommands(this.api, opts.siteUrl);
     this.members = new MemberManager(this.api, this.ladder, opts.siteUrl);
     this.contacts = new ContactManager(this.api, opts.siteUrl);
+    // Sign-ups in Discord ask for the athlete's own Facebook first (teammates reach each other there).
+    this.tour.facebookGate = (i, next) => this.contacts.gate(i, next);
     this.manage = new ManageCommands(this.api, opts.siteUrl, (tid) => this.tour.tours.get(tid) !== undefined);
   }
 
@@ -411,6 +413,7 @@ export class TournamentBot {
     if (i.customId.startsWith("tp:")) return this.pool.onModal(i);
     if (i.customId.startsWith("pk:")) return this.predict.onModal(i);
     if (i.customId.startsWith("me:")) return this.members.onModal(i);
+    if (i.customId.startsWith("fb:")) return this.contacts.onModal(i);
     if (i.customId.startsWith("mg:")) return this.manage.onModal(i, this.organizer(i));
     await this.tour.onModal(i);
   }

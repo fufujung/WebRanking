@@ -9,8 +9,8 @@ import { SoloSignupEdit } from "./SoloSignupEdit";
 
 type JoinCharacter = Pick<MyCharacter, "id" | "name" | "role" | "inGameRank" | "team">;
 
-export function TournamentJoinForm({ id, solo, characters, ranks, positions = defaultPositions, registered, drawn, canWithdraw, closed, rosterMin, rosterMax, gameId, mySignup, canEdit }: {
-  id: string; solo: boolean; characters: JoinCharacter[]; ranks: string[]; positions?: GamePosition[]; registered: boolean; drawn: boolean; canWithdraw: boolean; closed: string | null; rosterMin: number; rosterMax: number; gameId?: string | null; mySignup?: SoloSignup | null; canEdit?: boolean;
+export function TournamentJoinForm({ id, solo, characters, ranks, positions = defaultPositions, registered, drawn, canWithdraw, closed, rosterMin, rosterMax, gameId, mySignup, canEdit, facebook = "" }: {
+  id: string; solo: boolean; characters: JoinCharacter[]; ranks: string[]; positions?: GamePosition[]; registered: boolean; drawn: boolean; canWithdraw: boolean; closed: string | null; rosterMin: number; rosterMax: number; gameId?: string | null; mySignup?: SoloSignup | null; canEdit?: boolean; facebook?: string;
 }) {
   const [playerId, setPlayerId] = useState(characters[0]?.id ?? "");
   const [state, action, pending] = useActionState(joinTournament.bind(null, id, solo), undefined);
@@ -47,7 +47,13 @@ export function TournamentJoinForm({ id, solo, characters, ranks, positions = de
           {team.isCaptain && team.inviteCode && <div className="invite-box"><label>ลิงก์เชิญเข้าทีม<input readOnly aria-label="ลิงก์เชิญเข้าทีม" value={`/join/${team.inviteCode}`} onFocus={(e) => e.currentTarget.select()} /></label><button type="button" className="btn" onClick={async () => { try { await navigator.clipboard.writeText(`${window.location.origin}/join/${team.inviteCode}`); setCopied(true); setCopyError(""); } catch { setCopyError("คัดลอกไม่ได้ ใช้รหัสเชิญที่แสดงแทน"); } }}>{copied ? "คัดลอกแล้ว" : "คัดลอกลิงก์เชิญ"}</button><span className="muted small">รหัส {team.inviteCode}</span>{copyError && <p role="alert">{copyError}</p>}</div>}
         </div>}
         {state?.error && <p role="alert" className="error">{state.error}</p>}
-        {solo && !readyProfile ? <div><p>กรอกตำแหน่งและแรงค์ในเกมก่อน แล้วกลับมากด Join ได้เลย</p><Link className="btn btn-primary" href={setup}>กรอกข้อมูลผู้เล่น</Link></div> : !solo && !team ? <div><p>คุณยังไม่มีทีม สร้างทีมและเชิญเพื่อนเพื่อสมัครรายการนี้</p><Link href={`/teams/new?tournamentId=${id}`} className="btn btn-primary">สร้างทีม</Link></div> : !solo && !team?.isCaptain ? <p className="notice">ให้หัวหน้าทีมกด Join Tournament เพื่อสมัครทั้งทีม</p> : <button className="btn btn-primary" disabled={pending || Boolean(closed) || tooSmall || (!solo && !validSelection)}>{pending ? "กำลังสมัคร…" : "Join Tournament"}</button>}
+        {solo && !readyProfile ? <div><p>กรอกตำแหน่งและแรงค์ในเกมก่อน แล้วกลับมากด Join ได้เลย</p><Link className="btn btn-primary" href={setup}>กรอกข้อมูลผู้เล่น</Link></div> : !solo && !team ? <div><p>คุณยังไม่มีทีม สร้างทีมและเชิญเพื่อนเพื่อสมัครรายการนี้</p><Link href={`/teams/new?tournamentId=${id}`} className="btn btn-primary">สร้างทีม</Link></div> : !solo && !team?.isCaptain ? <p className="notice">ให้หัวหน้าทีมกด Join Tournament เพื่อสมัครทั้งทีม</p> : <>
+          <label className="join-facebook">ลิงก์ Facebook ของคุณ *
+            <input name="facebook" type="text" inputMode="url" autoComplete="url" required maxLength={300} defaultValue={facebook} placeholder="https://www.facebook.com/ชื่อของคุณ" />
+            <span className="muted small">เพื่อนร่วมทีมจะเห็นลิงก์นี้ไว้ทักคุยกัน คนอื่นไม่เห็น (ซ่อนได้ที่หน้า &quot;ของฉัน&quot;)</span>
+          </label>
+          <button className="btn btn-primary" disabled={pending || Boolean(closed) || tooSmall || (!solo && !validSelection)}>{pending ? "กำลังสมัคร…" : "Join Tournament"}</button>
+        </>}
       </form>}
     </>}
     {succeeded && solo && canEdit && mySignup && <SoloSignupEdit id={id} signup={mySignup} positions={positions} ranks={ranks} />}

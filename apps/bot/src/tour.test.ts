@@ -439,6 +439,8 @@ before(async () => {
   await new Promise((r) => server.once("listening", r));
   const key = (await createApiKey("bot test", "admin")).key;
   api = createApi(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, key);
+  // Sign-ups ask for the athlete's own Facebook first (contact.test.ts covers that form): everyone here has one.
+  await prisma.memberContact.createMany({ data: [OWNER, REF, ...Array.from({ length: 1000 }, (_, n) => person(n))].map((discordId) => ({ discordId, facebook: `https://www.facebook.com/p${discordId}` })) });
   new FakeChannel(ANNOUNCE);
   bot = new TournamentBot({
     api,

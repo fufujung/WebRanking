@@ -66,7 +66,10 @@ function command(sub: string, options: Record<string, unknown>, userId: string) 
     },
   } as any;
 }
-const press = (customId: string, userId: string) => ({ ...base(userId), customId }) as any;
+const press = (customId: string, userId: string) => ({ ...base(userId), customId, modal: null as any, async showModal(m: any) { this.modal = m.toJSON(); } }) as any;
+function submit(customId: string, facebook: string, userId: string) {
+  return { ...base(userId), customId, fields: { getTextInputValue: () => facebook } } as any;
+}
 const last = (i: any) => i.replies.at(-1);
 const said = (p: any) => (typeof p === "string" ? p : (p?.content ?? ""));
 
@@ -151,7 +154,9 @@ describe("Facebook button in a team room", () => {
   });
 
   test("the button carries a Facebook icon; FACEBOOK_EMOJI swaps in the bot's own logo", () => {
-    assert.deepEqual(teammatesButton("t1").toJSON().components[0], { type: 2, custom_id: "fb:team:t1", style: 1, emoji: { name: "📘" }, label: "Facebook เพื่อนร่วมทีม" });
+    const [mine, team] = teammatesButton("t1").toJSON().components as any[];
+    assert.deepEqual(mine, { type: 2, custom_id: "fb:set", style: 3, emoji: { name: "📘" }, label: "ใส่ Facebook ของฉัน" }, "putting in your own Facebook comes first");
+    assert.deepEqual(team, { type: 2, custom_id: "fb:team:t1", style: 1, emoji: { name: "📘" }, label: "Facebook เพื่อนร่วมทีม" });
     assert.deepEqual(facebookEmoji("<:facebook:123456789012345678>"), { name: "facebook", id: "123456789012345678" });
     assert.deepEqual(facebookEmoji("123456789012345678"), { name: "facebook", id: "123456789012345678" });
     assert.deepEqual(facebookEmoji("not an emoji"), { name: "📘" });
@@ -175,7 +180,7 @@ describe("Facebook button in a team room", () => {
       assert.equal(made[0].name, "facebook");
       assert.ok(made[0].attachment.subarray(1, 4).toString() === "PNG", "a PNG logo is uploaded");
       assert.deepEqual(facebookEmoji(""), { name: "facebook", id: "222222222222222222" });
-      assert.deepEqual(teammatesButton("t1").toJSON().components[0].emoji, { name: "facebook", id: "222222222222222222" });
+      assert.deepEqual((teammatesButton("t1").toJSON().components as any[]).map((c) => c.emoji), [{ name: "facebook", id: "222222222222222222" }, { name: "facebook", id: "222222222222222222" }]);
 
       await ensureFacebookEmoji(store([{ id: "333333333333333333", name: "facebook" }]));
       assert.equal(made.length, 1, "an emoji already there is reused, not uploaded again");
@@ -196,5 +201,57 @@ describe("Facebook button in a team room", () => {
     assert.doesNotMatch(text, /\]\(https:\/\/x/);
     assert.doesNotMatch(text, /<@123>/);
     assert.doesNotMatch(text, /@everyone/);
+  });
+});
+
+describe("putting in your own Facebook from Discord", () => {
+  const NEW = "600000000000000050";
+
+  test("a team member with no link gets 'ใส่ Facebook ของฉัน' first; the form saves it without the website", async () => {
+    const look = press(`fb:team:${tid}`, BLUE[0]);
+    await bot.onButton(look);
+    const rows = last(look).components.map((r: any) => r.toJSON().components);
+    assert.equal(rows[0][0].custom_id, "fb:set", "the first button is to put in your own link");
+
+    const open = press("fb:set", BLUE[0]);
+    await bot.onButton(open);
+    assert.equal(open.modal.custom_id, "fb:save");
+    const bad = submit("fb:save", "https://evil.example/me", BLUE[0]);
+    await bot.onModal(bad);
+    assert.match(said(last(bad)), /❌ .*Facebook/);
+    assert.equal(last(bad).components[0].toJSON().components[0].custom_id, "fb:set", "a wrong link can be tried again");
+
+    const good = submit("fb:save", "facebook.com/blue.zero", BLUE[0]);
+    await bot.onModal(good);
+    assert.match(said(last(good)), /✅ บันทึก Facebook แล้ว/);
+    assert.equal(last(good).ephemeral, true);
+    const mate = press(`fb:team:${tid}`, BLUE[1]);
+    await bot.onButton(mate);
+    assert.match(said(last(mate)), /blue\.zero/, "a teammate sees it straight away");
+  });
+
+  test("the form is filled with the link given for the substitute list, which counts only once saved", async () => {
+    const player = await prisma.player.create({ data: { name: "Sub", discordId: NEW } });
+    await prisma.reservePlayer.create({ data: { playerId: player.id, discordId: NEW, facebook: "https://www.facebook.com/old.sub" } });
+    const open = press("fb:set", NEW);
+    await bot.onButton(open);
+    const box = open.modal.components[0].component;
+    assert.equal(box.value, "https://www.facebook.com/old.sub");
+  });
+
+  test("signing up asks for the athlete's own Facebook first, then carries on with the same button", async () => {
+    const tour = bot.tour as any;
+    let gated = 0;
+    const pressed = press(`tr:treg:${tid}`, NEW);
+    assert.equal(await tour.facebookGate(pressed, `tr:treg:${tid}`), false, "no own link yet: the form opens instead");
+    assert.equal(pressed.modal.custom_id, `fb:save:tr:treg:${tid}`);
+    const done = submit(`fb:save:tr:treg:${tid}`, "facebook.com/new.player", NEW);
+    await bot.onModal(done);
+    const next = last(done).components[0].toJSON().components[0];
+    assert.deepEqual([next.custom_id, next.label], [`tr:treg:${tid}`, "สมัครทีมต่อ"]);
+    const again = press(`tr:treg:${tid}`, NEW);
+    if (await tour.facebookGate(again, `tr:treg:${tid}`)) gated++;
+    assert.equal(gated, 1, "with a saved link the sign-up goes straight on");
+    assert.equal(again.modal, null);
   });
 });
