@@ -1985,6 +1985,36 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     assert.ok(redRoom.overwrites.has(redRole.id) && !blueRoom.overwrites.has(redRole.id), "the role opens only its own team room");
     assert.ok(text.overwrites.has(redRole.id) && text.overwrites.has(tour().teamRoles![blue.id].id), "both teams' roles open the match room");
 
+    // The live upgrade: a room has the welcome, an old Facebook message (no id kept), a newer one, and players' chat.
+    // One pass leaves one Facebook message of ours, edited in place without pings; the welcome and chat stay.
+    const welcome = [...redRoom.messages.values()].find((m) => (m.content ?? "").startsWith("🔒"))!;
+    assert.ok(welcome.buttons.some((b: any) => b.custom_id === `fb:set`), "new rooms carry the buttons in the welcome");
+    const fbRow = { type: 1, components: [{ type: 2, custom_id: `fb:team:${tid}`, style: 1, label: "Facebook เพื่อนร่วมทีม" }] };
+    const v1 = await redRoom.send({ content: "กดปุ่ม Facebook ด้านล่างเพื่อดูและทัก Facebook ของเพื่อนร่วมทีม", components: [fbRow] });
+    const v2 = await redRoom.send({ content: "📘 ทักกันทาง Facebook (old text)", components: [fbRow] });
+    const chat = new FakeMessage(redRoom.id, "เจอกันเสาร์นี้", 0, undefined, captain(0));
+    const other = await redRoom.send({ content: "🏀 something else of ours" });
+    const sentBefore = redRoom.sent.length;
+    bot.tour.tours.set(tid, { ...tour(), teamRooms: { ...tour().teamRooms!, [red.id]: { ...tour().teamRooms![red.id], contactVersion: 2, contactMessageId: v2.id } } });
+    const recheck = () => (bot.tour as any).memberChecks.delete(tid); // the rooms are looked at once a minute
+    recheck();
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(redRoom.messages.has(v1.id), false, "the older Facebook message is removed");
+    assert.ok(redRoom.messages.has(v2.id), "the newer one is kept");
+    assert.match(v2.content ?? "", /ใส่ Facebook ของฉัน/, "and edited in place to the current text");
+    assert.deepEqual(v2.buttons.map((b: any) => b.custom_id), ["fb:set", `fb:team:${tid}`]);
+    assert.deepEqual(v2.allowedMentions, { parse: [] }, "no pings");
+    assert.equal(redRoom.sent.length, sentBefore, "nothing new is posted");
+    assert.ok(redRoom.messages.has(welcome.id) && redRoom.messages.has(chat.id) && redRoom.messages.has(other.id), "welcome, players' chat and other posts stay");
+    assert.equal(tour().teamRooms![red.id].contactVersion, 3);
+    assert.equal(tour().teamRooms![red.id].contactMessageId, v2.id);
+    recheck();
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(redRoom.sent.length, sentBefore, "done once");
+    const blueSent = blueRoom.sent.length;
+    assert.ok([...blueRoom.messages.values()].filter((m) => m.buttons.some((b: any) => b.custom_id === `fb:team:${tid}`)).length === 1, "a room made with the buttons in its welcome gets no extra message");
+    assert.equal(blueRoom.sent.length, blueSent);
+
     // The player joins the server: within a minute the match room and the team room let them in.
     members.set(late, { roles: [], manage: false, name: "Late" });
     clockOffset = 61_000;
