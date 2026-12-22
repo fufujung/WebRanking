@@ -33,6 +33,7 @@ import {
   OverwriteType,
   type OverwriteResolvable,
   type User,
+  type TextChannel,
 } from "discord.js";
 import { ApiError, thaiError, type Api } from "./api.js";
 import { isPublicUrl, shortTeamNames, siteLink } from "./format.js";
@@ -106,7 +107,11 @@ export interface Room {
 }
 
 /** The version of the Facebook buttons in team rooms; a room with an older one gets the new message once. */
-const CONTACT_VERSION = 2;
+const CONTACT_VERSION = 3;
+/** Our Facebook message in team rooms made before the buttons were part of the welcome. */
+const CONTACT_TEXT = "📘 ทักกันทาง Facebook: กด **ใส่ Facebook ของฉัน** แล้ววางลิงก์โปรไฟล์ (ไม่ต้องเข้าเว็บ) จากนั้นกด **Facebook เพื่อนร่วมทีม** เพื่อดูของเพื่อน (เห็นคนเดียว)";
+/** How the team room's welcome message starts; it is never removed. */
+const WELCOME_MARK = "🔒 ห้องแชทของทีม";
 
 export interface TeamVoice {
   id: string;
@@ -2174,12 +2179,12 @@ export class TourManager {
         if (channel.isSendable()) {
           const sent = await channel
             .send({
-              content: `🔒 ห้องแชทของทีม **${team.name}** ใน ${b.name} (เห็นเฉพาะทีมนี้และผู้จัด) ${memberIds.map((id) => `<@${id}>`).join(" ")}\nกด **ใส่ Facebook ของฉัน** ให้เพื่อนทักได้ แล้วกด **Facebook เพื่อนร่วมทีม** เพื่อดูของเพื่อน (เห็นคนเดียว)`,
+              content: `${WELCOME_MARK} **${team.name}** ใน ${b.name} (เห็นเฉพาะทีมนี้และผู้จัด) ${memberIds.map((id) => `<@${id}>`).join(" ")}\nกด **ใส่ Facebook ของฉัน** ให้เพื่อนทักได้ แล้วกด **Facebook เพื่อนร่วมทีม** เพื่อดูของเพื่อน (เห็นคนเดียว)`,
               allowedMentions: { users: memberIds },
               components: [teammatesButton(tour.tournamentId)],
             })
             .catch(() => null);
-          if (sent) this.markContactPosted(tour.tournamentId, team.id); // the welcome message is never removed
+          if (sent) this.markContactPosted(tour.tournamentId, team.id); // the welcome carries the buttons; it is never removed
         }
       } catch (e) {
         const reason = e instanceof Error ? e.message : String(e);
@@ -2196,18 +2201,52 @@ export class TourManager {
     if (room) this.save(tid, { teamRooms: { ...rooms, [teamId]: { ...room, contactPosted: true, contactVersion: CONTACT_VERSION, contactMessageId: messageId } } });
   }
 
-  /** Team rooms made before the current Facebook buttons get them once, as a short message (an older one of ours is removed). */
+  /**
+   * Team rooms keep one Facebook message of ours with the current buttons. A room whose buttons are older is
+   * brought up to date once: our message is edited in place (no ping), any other standalone Facebook message of
+   * ours is removed, and only a room with no current buttons at all gets a new one. The room's welcome message
+   * and anything players wrote are left alone.
+   */
   private async postContactButtons(client: Client, tour: TourConfig) {
-    for (const [teamId, room] of Object.entries(this.tours.get(tour.tournamentId)?.teamRooms ?? {})) {
-      if ((room.contactVersion ?? (room.contactPosted ? 1 : 0)) >= CONTACT_VERSION) continue;
+    const tid = tour.tournamentId;
+    for (const [teamId, room] of Object.entries(this.tours.get(tid)?.teamRooms ?? {})) {
+      const had = room.contactVersion ?? (room.contactPosted ? 1 : 0);
+      if (had >= CONTACT_VERSION) continue;
       const channel = await client.channels.fetch(room.id).catch(() => null);
-      if (!channel?.isSendable()) continue;
-      if (room.contactMessageId && "messages" in channel) await channel.messages.delete(room.contactMessageId).catch(() => null);
-      const sent = await channel
-        .send({ content: "📘 ทักกันทาง Facebook: กด **ใส่ Facebook ของฉัน** แล้ววางลิงก์โปรไฟล์ (ไม่ต้องเข้าเว็บ) จากนั้นกด **Facebook เพื่อนร่วมทีม** เพื่อดูของเพื่อน (เห็นคนเดียว)", components: [teammatesButton(tour.tournamentId)], allowedMentions: { parse: [] } })
-        .catch(() => null);
-      if (sent) this.markContactPosted(tour.tournamentId, teamId, sent.id);
+      if (!channel?.isSendable() || !("messages" in channel)) continue;
+      const payload = { content: CONTACT_TEXT, components: [teammatesButton(tid)], allowedMentions: { parse: [] as [] } };
+      let keep: string | undefined;
+      if (room.contactMessageId) {
+        const msg = await channel.messages.fetch(room.contactMessageId).catch(() => null);
+        if (msg && (await msg.edit(payload).catch(() => null))) keep = msg.id;
+      }
+      const tidied = await this.removeOldContactMessages(client, channel as TextChannel, keep);
+      if (!tidied) continue; // history could not be read: try again on a later pass rather than post a second one
+      if (!keep && (had < 2 || room.contactMessageId)) {
+        const sent = await channel.send(payload).catch(() => null);
+        if (!sent) continue;
+        keep = sent.id;
+      }
+      this.markContactPosted(tid, teamId, keep);
     }
+  }
+
+  /** Deletes our standalone Facebook-button messages in a team room except `keep`; never the welcome or anyone else's. */
+  private async removeOldContactMessages(client: Client, channel: { messages: TextChannel["messages"] }, keep?: string) {
+    let before: string | undefined;
+    for (let page = 0; page < 5; page++) {
+      const batch = await channel.messages.fetch({ limit: 100, ...(before ? { before } : {}) }).catch(() => null);
+      if (!batch) return false;
+      for (const msg of batch.values()) {
+        if (msg.id === keep || msg.author?.id !== client.user!.id) continue;
+        if ((msg.content ?? "").startsWith(WELCOME_MARK)) continue;
+        const ids = msg.components.flatMap((r: any) => ("components" in r ? r.components : [])).map((c: any) => c.customId ?? c.custom_id ?? "");
+        if (ids.some((x: string) => x.startsWith("fb:team:"))) await msg.delete().catch(() => null);
+      }
+      if (batch.size < 100) break;
+      before = [...batch.values()].at(-1)?.id;
+    }
+    return true;
   }
 
   /** Each team's text room follows that team's roster and who is in the server, and its name. */
