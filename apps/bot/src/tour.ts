@@ -63,6 +63,8 @@ export interface TourConfig {
   panel: { channelId: string; messageId: string } | null;
   draft: { channelId: string; messageId: string } | null;
   rooms: Record<string, Room>;
+  /** Each team's own text room for the whole tournament (that team, the organizers and the bot), by team id. */
+  teamRooms?: Record<string, TeamVoice>;
   /** Bracket matches whose result was already announced. */
   announced: string[];
   finished: boolean;
@@ -108,6 +110,8 @@ const ROOM_ALLOW = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMes
 const VOICE_ALLOW = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak, PermissionFlagsBits.Stream, PermissionFlagsBits.UseVAD];
 const VOICE_EDIT = { ViewChannel: true, Connect: true, Speak: true, Stream: true, UseVAD: true };
 const CATEGORY_LIMIT = 48;
+/** How often open match rooms are checked for players who joined the server after the room was made. */
+const MEMBER_CHECK_MS = 60_000;
 /** Channels per match: the text room, the shared voice room and one voice room per team. */
 const ROOM_SLOTS = 4;
 const REMIND_BEFORE = 10 * 60_000;
@@ -391,6 +395,10 @@ export class TourManager {
   private syncRounds = 0;
   /** Rooms where the bot's own reopen button already said the result was cancelled. */
   private saidReopen = new Set<string>();
+  /** When each running tournament's rooms were last checked for players who joined the server late. */
+  private memberChecks = new Map<string, number>();
+  /** The bracket overview last drawn in each tournament's announcement post, to redraw it when the website changes. */
+  private overviews = new Map<string, string>();
 
   constructor(opts: TourOptions) {
     this.api = opts.api;
@@ -1531,6 +1539,15 @@ export class TourManager {
       }
     }
 
+    // Players who joined the server after their room was made (or rejoined) are let in; the check is
+    // light (one member lookup per player) but there is no need to run it on every 5-second nudge.
+    if (b.status === "LIVE") await this.ensureTeamTextRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("team room create failed:", e?.message));
+    if (b.status === "LIVE" && now - (this.memberChecks.get(tid) ?? 0) >= MEMBER_CHECK_MS) {
+      this.memberChecks.set(tid, now);
+      await this.refreshTeamRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room refresh failed:", e?.message));
+    }
+    await this.refreshOverview(client, this.tours.get(tid)!, b).catch((e) => this.log("overview refresh failed:", e?.message));
+
     // Announcements: each finished match once, then the champion.
     const fresh = this.tours.get(tid)!;
     const announced = new Set(fresh.announced);
@@ -1858,11 +1875,101 @@ export class TourManager {
     this.save(tid, { categories: cur.categories.map((c) => (c.id === categoryId ? { ...c, count: Math.max(0, c.count - slots) } : c)) });
   }
 
-  /** After a roster change: open rooms let in the new players and stop showing the removed ones. */
-  private async refreshTeamRooms(client: Client, tour: TourConfig) {
+  /**
+   * The bracket post in the announcement channel (the draft, turned into the overview at the start)
+   * follows the website: results, times and teams moved on by a result. Posted again if it was deleted.
+   */
+  private async refreshOverview(client: Client, tour: TourConfig, b: Bracket) {
+    if (b.status !== "LIVE" && b.status !== "DONE") return;
+    const embed = overviewEmbed(b, this.siteUrl);
+    const sig = JSON.stringify(embed);
+    if (this.overviews.get(tour.tournamentId) === sig) return;
+    const payload = { embeds: [embed], components: [], allowedMentions: { parse: [] } };
+    const old = tour.draft ? await this.fetchMessage(client, tour.draft.channelId, tour.draft.messageId) : null;
+    let msg = old;
+    if (old) {
+      await old.edit(payload);
+    } else {
+      const channel = await client.channels.fetch(tour.announceChannelId).catch(() => null);
+      if (!channel?.isSendable()) return;
+      msg = await channel.send(payload);
+      this.save(tour.tournamentId, { draft: { channelId: channel.id, messageId: msg.id } });
+    }
+    // Pinned, so it stays easy to find under the prediction cards and results.
+    if (!old || !this.overviews.has(tour.tournamentId)) await msg?.pin().catch(() => null);
+    this.overviews.set(tour.tournamentId, sig);
+  }
+
+  /** Every team in a running tournament gets its own private text room, once. */
+  private async ensureTeamTextRooms(client: Client, tour: TourConfig, b: Bracket) {
+    const missing = b.teams.filter((t) => !this.tours.get(tour.tournamentId)?.teamRooms?.[t.id]);
+    if (!missing.length) return;
     const guild = await this.guild(client, tour);
     if (!guild) return;
-    const b = await this.bracket(tour.tournamentId);
+    for (const team of missing) {
+      const key = `${tour.tournamentId}:team:${team.id}`;
+      let parent: string | null = null;
+      try {
+        const memberIds = await this.presentMembers(client, guild, tour, team);
+        parent = await this.categoryFor(guild, tour, b, 1);
+        const channel = await guild.channels.create({
+          name: `ทีม-${channelSlug(team.name)}`,
+          type: ChannelType.GuildText,
+          parent,
+          topic: `${b.name} · ห้องส่วนตัวของทีม ${team.name} (เห็นเฉพาะทีมนี้และผู้จัด)`.slice(0, 1024),
+          permissionOverwrites: [
+            { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+            { id: client.user!.id, allow: ROOM_ALLOW },
+            { id: tour.ownerId, allow: ROOM_ALLOW },
+            ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: ROOM_ALLOW }] : []),
+            ...memberIds.map((id) => ({ id, allow: ROOM_ALLOW })),
+          ],
+        });
+        const cur = this.tours.get(tour.tournamentId)!;
+        this.save(tour.tournamentId, { teamRooms: { ...cur.teamRooms, [team.id]: { id: channel.id, memberIds } } });
+        this.roomFailures.delete(key);
+        if (channel.isSendable()) {
+          await channel
+            .send({ content: `🔒 ห้องแชทของทีม **${team.name}** ใน ${b.name} (เห็นเฉพาะทีมนี้และผู้จัด) ${memberIds.map((id) => `<@${id}>`).join(" ")}`, allowedMentions: { users: memberIds } })
+            .catch(() => null);
+        }
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        if (parent) this.releaseCategory(tour.tournamentId, parent, 1);
+        if (this.roomFailures.get(key) !== reason) this.log(`team room create failed (${team.name}):`, reason);
+        this.roomFailures.set(key, reason);
+      }
+    }
+  }
+
+  /** Each team's text room follows that team's roster and who is in the server, and its name. */
+  private async refreshTeamTextRooms(client: Client, guild: Guild, tour: TourConfig, b: Bracket) {
+    const rooms = this.tours.get(tour.tournamentId)?.teamRooms;
+    if (!rooms) return;
+    const next = { ...rooms };
+    for (const [teamId, v] of Object.entries(rooms)) {
+      const team = b.teams.find((t) => t.id === teamId);
+      const channel = await client.channels.fetch(v.id).catch(() => null);
+      if (!team || !channel || !("permissionOverwrites" in channel)) continue;
+      const name = `ทีม-${channelSlug(team.name)}`;
+      if ("name" in channel && channel.name !== name && "edit" in channel) await (channel as { edit(o: { name: string }): Promise<unknown> }).edit({ name }).catch(() => null);
+      const wanted = await this.presentMembers(client, guild, tour, team);
+      if (wanted.join() === v.memberIds.join()) continue;
+      const add = wanted.filter((x) => !v.memberIds.includes(x));
+      for (const id of add) await channel.permissionOverwrites.edit(id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true }).catch(() => null);
+      for (const id of v.memberIds.filter((x) => !wanted.includes(x))) await channel.permissionOverwrites.delete(id).catch(() => null);
+      next[teamId] = { ...v, memberIds: wanted };
+      if (add.length && channel.isSendable()) await channel.send({ content: `👋 ยินดีต้อนรับ ${add.map((id) => `<@${id}>`).join(" ")}`, allowedMentions: { users: add } }).catch(() => null);
+    }
+    this.save(tour.tournamentId, { teamRooms: next });
+  }
+
+  /** After a roster change, or a player joining the server: open rooms let in the new players and stop showing the removed ones. */
+  private async refreshTeamRooms(client: Client, tour: TourConfig, bracket?: Bracket) {
+    const guild = await this.guild(client, tour);
+    if (!guild) return;
+    const b = bracket ?? (await this.bracket(tour.tournamentId));
+    await this.refreshTeamTextRooms(client, guild, tour, b);
     for (const [slotId, room] of Object.entries(this.tours.get(tour.tournamentId)!.rooms)) {
       if (room.closed) continue;
       const m = b.matches.find((x) => x.id === slotId);
@@ -1975,12 +2082,16 @@ export class TourManager {
       await this.deleteChannel(client, room.teamVoice?.A?.id);
       await this.deleteChannel(client, room.teamVoice?.B?.id);
     }
+    for (const v of Object.values(fresh.teamRooms ?? {})) {
+      await this.deleteChannel(client, v.id);
+    }
     for (const cat of fresh.categories) {
       const channel = await client.channels.fetch(cat.id).catch(() => null);
       // Only remove categories the bot filled and that are now empty.
       if (channel && "children" in channel && (channel as unknown as { children: { cache: { size: number } } }).children.cache.size === 0 && "delete" in channel) await channel.delete().catch(() => null);
     }
-    this.save(tour.tournamentId, { rooms: {}, categories: [] });
+    this.save(tour.tournamentId, { rooms: {}, teamRooms: {}, categories: [] });
+    this.overviews.delete(tour.tournamentId);
     return n;
   }
 }

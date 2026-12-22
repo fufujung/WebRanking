@@ -187,7 +187,20 @@ export function overviewEmbed(b: Bracket, siteUrl?: string): APIEmbed {
     list.push(line);
     groups.set(m.label, list);
   }
-  const fields = [...groups.entries()].map(([name, lines]) => ({ name, value: lines.join("\n") }));
+  // A round too long for one field (1024 characters) carries on in the next, so no match is cut off.
+  const fields: { name: string; value: string }[] = [];
+  for (const [name, lines] of groups) {
+    let chunk: string[] = [];
+    const flush = () => {
+      if (chunk.length) fields.push({ name: fields.some((f) => f.name === name) ? `${name} (ต่อ)` : name, value: chunk.join("\n") });
+      chunk = [];
+    };
+    for (const line of lines) {
+      if ([...chunk, line].join("\n").length > 1000) flush();
+      chunk.push(line);
+    }
+    flush();
+  }
   if (b.standings) {
     fields.unshift({ name: "ตารางคะแนน", value: b.standings.map((s) => `${s.position}. **${s.team?.name}** ${s.points} แต้ม (ชนะ ${s.wins} เสมอ ${s.draws} แพ้ ${s.losses})`).join("\n") });
   }
