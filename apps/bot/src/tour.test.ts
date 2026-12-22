@@ -739,6 +739,19 @@ describe("a whole tournament from Discord", () => {
     await bot.tour.sync(fakeClient, tid);
     await bot.tour.sync(fakeClient, tid);
     assert.equal(failed().length, 1, "not repeated every sync");
+    // Many asks at once (timer, website changes, buttons) never line up more than one extra sync.
+    const realGet = api.get;
+    let bracketReads = 0;
+    api.get = (async (url: string) => {
+      if (url.endsWith("/bracket")) bracketReads++;
+      return realGet(url);
+    }) as typeof api.get;
+    try {
+      await Promise.all(Array.from({ length: 12 }, () => bot.tour.sync(fakeClient, tid)));
+    } finally {
+      api.get = realGet;
+    }
+    assert.ok(bracketReads >= 1 && bracketReads <= 2, `12 asks read the bracket ${bracketReads} times`);
     textFailure = "Invalid Form Body";
     await bot.tour.sync(fakeClient, tid);
     assert.equal(failed().length, 2, "a different problem is reported");
