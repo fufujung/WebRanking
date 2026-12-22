@@ -1979,9 +1979,29 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     assert.ok(again.pinned, "pinned so it is easy to find");
     assert.doesNotMatch(JSON.stringify(again.embed), /2-1/);
 
-    // Cleaning up removes the team rooms too.
+    // A reset on the website (to redo the draw): the match rooms go, the team rooms and roles stay.
     await api.delete(`/tournaments/${tid}/bracket?force=true`);
     await bot.tour.sync(fakeClient, tid);
+    assert.equal(channels.has(room.channelId), false, "the match room goes");
+    assert.ok(channels.has(redRoom.id), "the team room stays");
+    assert.ok(guildRoles.has(redRole.id), "the team role stays");
+    assert.equal(tour().teamRooms![red.id].id, redRoom.id);
+    assert.equal(tour().categories.reduce((n, c) => n + c.count, 0), 2, "only the team rooms count in the categories");
+    // Drawn again the other way round and started: new match rooms, the same team rooms.
+    await api.post(`/tournaments/${tid}/bracket/seed`, { method: "manual", order: [blue.id, red.id] });
+    await bot.tour.sync(fakeClient, tid);
+    await api.post(`/tournaments/${tid}/bracket/start`, {});
+    await bot.tour.sync(fakeClient, tid);
+    const room2 = Object.values(tour().rooms)[0];
+    assert.ok(room2 && room2.channelId !== room.channelId, "a new match room");
+    assert.ok(channels.get(room2.channelId)!.overwrites.has(redRole.id), "the kept role opens the new match room");
+    assert.equal(tour().teamRooms![red.id].id, redRoom.id);
+
+    // /tour cleanup (once the tournament is not running) removes the team rooms and roles too.
+    await api.delete(`/tournaments/${tid}/bracket?force=true`);
+    await bot.tour.sync(fakeClient, tid);
+    const clean = command("tour", "cleanup", {}, OWNER);
+    await bot.onCommand(clean);
     assert.equal(channels.has(redRoom.id), false);
     assert.deepEqual(tour().teamRooms, {});
     assert.equal(guildRoles.has(redRole.id), false, "team roles are deleted with the rooms");
