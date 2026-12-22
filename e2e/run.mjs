@@ -1522,20 +1522,10 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await pAdmin.waitForURL(base + "/admin");
   await pAdmin.click('.side-nav a[href="/admin/predict"]');
   await pAdmin.waitForURL(base + "/admin/predict");
-  await pAdmin.fill('form:has-text("เพิ่มโค้ดเข้าคลัง") input[name="label"]', `ลด 50 ${uniq}`);
-  await pAdmin.fill('form:has-text("เพิ่มโค้ดเข้าคลัง") textarea[name="text"]', `OT${uniq}AAA\nOT${uniq}BBB\nOT${uniq}AAA`);
-  await pAdmin.click("button:has-text('+ เพิ่มโค้ด')");
-  await pAdmin.locator(".success:has-text('เพิ่ม 2 โค้ด · ซ้ำ 1 โค้ด')").waitFor();
-  await pAdmin.reload();
-  const give = pAdmin.locator('form:has-text("แจกรางวัล")');
-  await give.locator('input[name="title"]').fill(`อันดับ 1 Predict ${uniq}`);
-  await give.locator('select[name="codeLabel"]').selectOption(`ลด 50 ${uniq}`);
-  await give.locator('select[name="scope"]').selectOption(`t:${pt.id}`);
-  await give.locator("button:has-text('แจกรางวัล')").click();
-  await give.locator(".success:has-text('แจกรางวัลแล้ว 1 คน')").waitFor();
-  await pAdmin.reload();
-  await pAdmin.locator(`tr:has-text('อันดับ 1 Predict ${uniq}'):has-text('E2E Discord')`).waitFor();
-  if ((await pAdmin.locator("main").textContent()).includes(`OT${uniq}`)) throw new Error("the admin page shows prize codes");
+  // The prize codes were taken out (2026-12-22): the page keeps only the stream overlay link.
+  await pAdmin.locator("h3:has-text('Overlay ทายผลบนไลฟ์')").waitFor();
+  if (await pAdmin.locator('textarea[name="text"], form:has-text("แจกรางวัล")').count()) throw new Error("the prize code tools are still on /admin/predict");
+  if (await pAdmin.locator('.side-nav a[href="/admin/draws"]').count()) throw new Error("Lucky Draw is still in the admin menu");
   await pAdmin.screenshot({ path: OUT + "/predict-admin.png", fullPage: true });
 
   // An event without a bracket: the organizer sets up a pair to predict, a member picks, the organizer
@@ -1593,71 +1583,8 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await pAdmin.screenshot({ path: OUT + "/predict-controls.png" });
   step("organizer set up a hand-made pair on an event without a bracket, a member picked it, the organizer closed it and picked the winner; the controls fit a phone");
 
-  // Lucky draw: set up a round, open it, names come in (typed list + a Discord join), the stream overlay
-  // follows, two winners are drawn with the spin, a no-show is struck out and replaced.
-  await pAdmin.click('.side-nav a[href="/admin/draws"]');
-  await pAdmin.waitForURL(base + "/admin/draws");
-  await pAdmin.fill('form:has-text("สร้างรอบสุ่มใหม่") input[name="title"]', `แจกเมาส์ ${uniq}`);
-  await pAdmin.fill('form:has-text("สร้างรอบสุ่มใหม่") input[name="prize"]', "เมาส์เกมมิ่ง");
-  await pAdmin.fill('form:has-text("สร้างรอบสุ่มใหม่") input[name="keyword"]', `#OT${uniq}`);
-  await pAdmin.fill('form:has-text("สร้างรอบสุ่มใหม่") input[name="winners"]', "2");
-  await pAdmin.fill('form:has-text("สร้างรอบสุ่มใหม่") input[name="linkedWeight"]', "3");
-  await pAdmin.fill('form:has-text("สร้างรอบสุ่มใหม่") input[name="youtubeUrl"]', "https://example.com/not-youtube");
-  await pAdmin.click("button:has-text('สร้างรอบ')");
-  await pAdmin.locator(".error:has-text('ลิงก์ YouTube ไม่ถูกต้อง')").waitFor();
-  await pAdmin.fill('form:has-text("สร้างรอบสุ่มใหม่") input[name="youtubeUrl"]', "");
-  await pAdmin.click("button:has-text('สร้างรอบ')");
-  await pAdmin.waitForURL(/\/admin\/draws\/[^/]+$/);
-  const drawId = pAdmin.url().split("/").pop();
-  await pAdmin.click("button:has-text('▶ เปิดรับ')");
-  await pAdmin.locator(".badge:has-text('กำลังเปิดรับ')").waitFor();
-  await pAdmin.locator("[data-countdown]").waitFor();
-  await pAdmin.locator("[data-weights]:has-text('ผูก Discord กับเว็บ x3')").waitFor();
-  await pAdmin.fill('form:has-text("เพิ่มชื่อเอง") textarea[name="lines"]', "Alice\nBob\nalice\nCarol");
-  await pAdmin.click("button:has-text('เพิ่มรายชื่อ')");
-  await pAdmin.locator(".success:has-text('เพิ่ม 3 ชื่อ (ซ้ำ 1)')").waitFor();
-  await apiCall("POST", `/draws/${drawId}/entries`, { source: "DISCORD", externalId: rival, name: "E2E Discord" });
-  // The page refreshes itself while open: the Discord join shows up without a reload.
-  await pAdmin.locator("[data-entry-count]:text-is('4')").waitFor({ timeout: 10000 });
-  await pAdmin.locator(".draw-entry:has-text('E2E Discord'):has-text('Discord')").waitFor();
-  await pAdmin.screenshot({ path: OUT + "/lucky-draw-admin.png", fullPage: true });
-
-  const overlay = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-  await overlay.goto(base + `/overlay/draw?d=${drawId}`);
-  await overlay.locator(`#kw:text-is('#OT${uniq}')`).waitFor();
-  await overlay.locator("#count:text-is('4')").waitFor();
-  await overlay.screenshot({ path: OUT + "/lucky-draw-overlay-open.png" });
-  const pub = await (await overlay.request.get(base + `/overlay/draw/data?d=${drawId}`)).text();
-  if (pub.includes(rival)) throw new Error("the overlay data shows a Discord id");
-
-  await pAdmin.click("button:has-text('🎲 สุ่มผู้โชคดี 2 คน')");
-  await pAdmin.locator('[data-winner="2"]').waitFor();
-  await pAdmin.locator(".badge:has-text('ปิดรับแล้ว')").waitFor();
-  await overlay.locator(".spin.landed").waitFor({ timeout: 15000 });
-  await overlay.locator(".winners .w").nth(1).waitFor({ timeout: 15000 });
-  await overlay.screenshot({ path: OUT + "/lucky-draw-overlay-winner.png" });
-  const late2 = await apiCall("POST", `/draws/${drawId}/entries`, { source: "DISCORD", externalId: String(BigInt(rival) + 1n), name: "Late" }).then(() => "taken", (e) => String(e.message));
-  if (!/→ 409/.test(late2)) throw new Error(`a drawn round still takes entries: ${late2}`);
-  await pAdmin.locator('[data-winner="1"] button:has-text("ตัดสิทธิ์")').click();
-  await pAdmin.locator('[data-winner="1"].draw-voided').waitFor();
-  await pAdmin.click("button:has-text('🎲 สุ่มเพิ่ม 1 คน')");
-  await pAdmin.locator('[data-winner="3"]').waitFor();
-  await overlay.locator(".winners .w").nth(2).waitFor({ timeout: 20000 });
-  await overlay.locator(".winners .w.void").waitFor();
-  await overlay.close();
-  await pAdmin.setViewportSize({ width: 390, height: 844 });
-  await pAdmin.reload();
-  if (await pAdmin.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error("the lucky draw page is wider than a phone screen");
-  await pAdmin.screenshot({ path: OUT + "/lucky-draw-admin-mobile.png", fullPage: true });
-  await pAdmin.setViewportSize({ width: 1280, height: 900 });
-  await pAdmin.goto(base + "/admin/draws");
-  await pAdmin.locator(`tr:has-text('แจกเมาส์ ${uniq}'):has-text('ปิดรับแล้ว')`).waitFor();
-  step("lucky draw: organizer opened a round, names came from a pasted list and Discord, the overlay counted them and spun two winners, a no-show was struck out and replaced; fits a phone");
   await pAdminCtx.close();
-  await page.goto(base + "/predict#rewards");
-  await page.locator(`#rewards li:has-text('อันดับ 1 Predict ${uniq}') .reward-code`).waitFor();
-  if (!/^OT\d+(AAA|BBB)$/.test((await page.locator("#rewards .reward-code").first().textContent()).trim())) throw new Error("the winner does not see their code");
-  step("organizer pasted shop codes (duplicates skipped) and gave one to the top predictor; only the winner sees the code, on /predict#rewards");
+  step("the prize codes and Lucky Draw are gone from the admin pages");
 
   await page.goto(base + "/me");
   await page.locator(".me-player:has-text('Ace')").getByRole("link", { name: "ยกเลิกการผูก" }).click();
