@@ -9,7 +9,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
-import { inQuietHours, isProtected, readZip, safeRel, sha256, writeZip } from "./lib.mjs";
+import { inQuietHours, isProtected, settings, readZip, safeRel, sha256, writeZip } from "./lib.mjs";
 
 test("zip round trip keeps names and bytes", () => {
   const entries = [
@@ -62,6 +62,15 @@ test("stream hours are 18:00-24:00 Thai time", () => {
   assert.equal(inQuietHours(cfg, new Date("2026-10-24T11:00:00Z")), true); // 18:00
   assert.equal(inQuietHours(cfg, new Date("2026-10-24T16:59:00Z")), true); // 23:59
   assert.equal(inQuietHours(cfg, new Date("2026-10-24T17:00:00Z")), false); // 00:00
+  // Default: no window, updates go live at any hour.
+  const saved = process.env.THERANKING_DEPLOY_DIR;
+  process.env.THERANKING_DEPLOY_DIR = path.join(os.tmpdir(), `no-config-${process.pid}`);
+  try {
+    assert.equal(inQuietHours(settings(), new Date("2026-10-24T13:00:00Z")), false); // 20:00
+  } finally {
+    if (saved === undefined) delete process.env.THERANKING_DEPLOY_DIR;
+    else process.env.THERANKING_DEPLOY_DIR = saved;
+  }
 });
 
 // ---- the whole deploy against a fake site ----
