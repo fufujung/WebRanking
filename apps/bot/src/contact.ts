@@ -16,6 +16,7 @@ import {
 } from "discord.js";
 import { thaiError, type Api } from "./api.js";
 import { siteLink } from "./format.js";
+import { FACEBOOK_LOGO_PNG } from "./facebookLogo.js";
 
 export const facebookCommand: ApplicationCommandData = {
   name: "facebook",
@@ -50,16 +51,45 @@ interface TeamView {
   members: { name: string; discordId: string | null; isMe: boolean; facebook: string | null; facebookUrl: string | null }[];
 }
 
+/** The bot's own Facebook emoji, once uploaded (see ensureFacebookEmoji). */
+let appEmoji: { name: string; id: string } | null = null;
+
 /**
- * The Facebook icon on buttons. Discord has no built-in Facebook emoji: put the bot's own emoji in
- * FACEBOOK_EMOJI ("<:facebook:123…>" or just its id, uploaded under the app's Emojis in the Discord
- * Developer Portal) to show the real logo; without it the blue book 📘 stands in.
+ * The Facebook icon on buttons. Discord has no built-in Facebook emoji, so the bot uploads the logo as
+ * its own application emoji when it starts (ensureFacebookEmoji). FACEBOOK_EMOJI ("<:facebook:123…>" or
+ * just an id) picks another one; if neither is there the blue book 📘 stands in.
  */
 export function facebookEmoji(value = process.env.FACEBOOK_EMOJI?.trim()) {
   const custom = value?.match(/^<a?:(\w{2,32}):(\d{15,25})>$/);
   if (custom) return { name: custom[1], id: custom[2] };
   if (value && /^\d{15,25}$/.test(value)) return { name: "facebook", id: value };
-  return { name: "📘" };
+  return appEmoji ? { ...appEmoji } : { name: "📘" };
+}
+
+/** Uses this emoji for the Facebook buttons from now on (null goes back to 📘). */
+export function useFacebookEmoji(emoji: { name: string; id: string } | null) {
+  appEmoji = emoji;
+}
+
+interface EmojiStore {
+  fetch(): Promise<{ values(): Iterable<{ id: string; name: string | null }> }>;
+  create(options: { attachment: Buffer; name: string }): Promise<{ id: string; name: string | null }>;
+}
+
+/**
+ * Finds the bot's "facebook" application emoji, uploading the logo the first time. Application emojis
+ * belong to the bot and work in every server it is in. A failure only leaves 📘 on the buttons.
+ */
+export async function ensureFacebookEmoji(emojis: EmojiStore | undefined, log: (...a: unknown[]) => void = console.error) {
+  if (!emojis || process.env.FACEBOOK_EMOJI?.trim()) return;
+  try {
+    const all = await emojis.fetch();
+    let found = [...all.values()].find((e) => e.name === "facebook");
+    if (!found) found = await emojis.create({ attachment: FACEBOOK_LOGO_PNG, name: "facebook" });
+    useFacebookEmoji({ name: found.name ?? "facebook", id: found.id });
+  } catch (e) {
+    log("[bot] Facebook emoji upload failed, using 📘:", e instanceof Error ? e.message : e);
+  }
 }
 
 /** The Facebook button posted in a team's private room. */

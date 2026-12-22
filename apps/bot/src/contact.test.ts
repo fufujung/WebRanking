@@ -26,7 +26,7 @@ const { prisma } = await import("../../api/src/lib/db.js");
 const { createApi } = await import("./api.js");
 const { TournamentBot } = await import("./bot.js");
 const { commandData } = await import("./commands.js");
-const { teamText, facebookEmoji, teammatesButton } = await import("./contact.js");
+const { teamText, facebookEmoji, teammatesButton, ensureFacebookEmoji, useFacebookEmoji } = await import("./contact.js");
 
 const RED = ["600000000000000001", "600000000000000002", "600000000000000003"];
 const BLUE = ["600000000000000011", "600000000000000012", "600000000000000013"];
@@ -155,6 +155,40 @@ describe("Facebook button in a team room", () => {
     assert.deepEqual(facebookEmoji("<:facebook:123456789012345678>"), { name: "facebook", id: "123456789012345678" });
     assert.deepEqual(facebookEmoji("123456789012345678"), { name: "facebook", id: "123456789012345678" });
     assert.deepEqual(facebookEmoji("not an emoji"), { name: "📘" });
+  });
+
+  test("the bot uploads its Facebook logo emoji once, reuses it after, and keeps 📘 when Discord refuses", async () => {
+    const made: any[] = [];
+    const store = (existing: { id: string; name: string }[], fail = false) => ({
+      async fetch() {
+        if (fail) throw new Error("Missing Access");
+        return new Map(existing.map((e) => [e.id, e]));
+      },
+      async create(o: any) {
+        made.push(o);
+        return { id: "222222222222222222", name: o.name };
+      },
+    });
+    try {
+      await ensureFacebookEmoji(store([]));
+      assert.equal(made.length, 1);
+      assert.equal(made[0].name, "facebook");
+      assert.ok(made[0].attachment.subarray(1, 4).toString() === "PNG", "a PNG logo is uploaded");
+      assert.deepEqual(facebookEmoji(""), { name: "facebook", id: "222222222222222222" });
+      assert.deepEqual(teammatesButton("t1").toJSON().components[0].emoji, { name: "facebook", id: "222222222222222222" });
+
+      await ensureFacebookEmoji(store([{ id: "333333333333333333", name: "facebook" }]));
+      assert.equal(made.length, 1, "an emoji already there is reused, not uploaded again");
+      assert.deepEqual(facebookEmoji(""), { name: "facebook", id: "333333333333333333" });
+
+      useFacebookEmoji(null);
+      const logged: unknown[] = [];
+      await ensureFacebookEmoji(store([], true), (...a) => logged.push(a));
+      assert.deepEqual(facebookEmoji(""), { name: "📘" });
+      assert.equal(logged.length, 1);
+    } finally {
+      useFacebookEmoji(null);
+    }
   });
 
   test("names cannot inject links or pings", () => {
