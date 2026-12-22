@@ -1,6 +1,6 @@
 /** Messages and embeds for running a tournament in Discord. */
 import type { APIEmbed } from "discord.js";
-import { fitEmbed, GREEN, GREY, isPublicUrl, RED, siteLink } from "./format.js";
+import { fitEmbed, GREEN, GREY, isPublicUrl, RED, shortTeamNames, siteLink } from "./format.js";
 import type { Bracket, BracketMatch, Entry, Format } from "./types.js";
 
 export const FORMAT_NAMES: Record<Format, string> = {
@@ -101,7 +101,8 @@ export function registrationPanel(b: Bracket, siteUrl?: string): APIEmbed {
 /** The first round (or seed list) of a bracket that is not started yet. */
 export function draftEmbed(b: Bracket, siteUrl?: string): APIEmbed {
   const link = siteLink(siteUrl, `/tournaments/${b.tournamentId}`);
-  const seed = (t: Entry | null) => (t ? `${t.seed ? `\`#${t.seed}\` ` : ""}**${t.name}**` : "บาย");
+  const short = shortTeamNames(b.teams.map((t) => t.name));
+  const seed = (t: Entry | null) => (t ? `${t.seed ? `\`#${t.seed}\` ` : ""}**${short.get(t.name) ?? t.name}**` : "บาย");
   let body: string;
   if (b.format === "ROUND_ROBIN") {
     const rounds = new Set(b.matches.map((m) => m.round)).size;
@@ -176,10 +177,12 @@ export function resultLine(m: BracketMatch) {
 export function overviewEmbed(b: Bracket, siteUrl?: string): APIEmbed {
   const link = siteLink(siteUrl, `/tournaments/${b.tournamentId}`);
   const groups = new Map<string, string[]>();
+  const short = shortTeamNames(b.teams.map((t) => t.name));
+  const name = (t: Entry | null, source: string | null, bye: boolean) => (t ? (short.get(t.name) ?? t.name) : teamName(t, source, bye));
   for (const m of b.matches) {
     if (m.status === "SKIPPED" || m.outcome === "BYE") continue;
-    const a = teamName(m.teamA, m.sourceA, m.byeA);
-    const bb = teamName(m.teamB, m.sourceB, m.byeB);
+    const a = name(m.teamA, m.sourceA, m.byeA);
+    const bb = name(m.teamB, m.sourceB, m.byeB);
     let line: string;
     if (m.status === "DONE") line = `M${m.number} ${a} **${m.scoreA}-${m.scoreB}** ${bb}${m.outcome === "WALKOVER" ? " (บาย)" : ""}`;
     else line = `M${m.number} ${a} vs ${bb}${m.status === "READY" ? (m.scheduledAt ? ` · ${when(m.scheduledAt, "f")}` : " · พร้อมแข่ง") : ""}${m.disputed ? " ⚠️" : ""}`;
@@ -187,7 +190,20 @@ export function overviewEmbed(b: Bracket, siteUrl?: string): APIEmbed {
     list.push(line);
     groups.set(m.label, list);
   }
-  const fields = [...groups.entries()].map(([name, lines]) => ({ name, value: lines.join("\n") }));
+  // A round too long for one field (1024 characters) carries on in the next, so no match is cut off.
+  const fields: { name: string; value: string }[] = [];
+  for (const [name, lines] of groups) {
+    let chunk: string[] = [];
+    const flush = () => {
+      if (chunk.length) fields.push({ name: fields.some((f) => f.name === name) ? `${name} (ต่อ)` : name, value: chunk.join("\n") });
+      chunk = [];
+    };
+    for (const line of lines) {
+      if ([...chunk, line].join("\n").length > 1000) flush();
+      chunk.push(line);
+    }
+    flush();
+  }
   if (b.standings) {
     fields.unshift({ name: "ตารางคะแนน", value: b.standings.map((s) => `${s.position}. **${s.team?.name}** ${s.points} แต้ม (ชนะ ${s.wins} เสมอ ${s.draws} แพ้ ${s.losses})`).join("\n") });
   }

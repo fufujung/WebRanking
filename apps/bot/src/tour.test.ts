@@ -759,7 +759,9 @@ describe("a whole tournament from Discord", () => {
     assert.ok(![...channels.values()].some((c) => /blue vs green/i.test(c.name) && !c.deleted), "no leftover voice room");
     const cats = bot.tour.tours.get(tid)!.categories;
     assert.equal(cats.length, 1);
-    assert.equal(cats[0].count, 4, "failed tries give their category slots back (one match takes 4)");
+    const teamRooms = Object.keys(bot.tour.tours.get(tid)!.teamRooms ?? {}).length;
+    assert.equal(teamRooms, b.teams.length, "each team has its own text room");
+    assert.equal(cats[0].count, 4 + teamRooms, "failed tries give their category slots back (one match takes 4, a team room 1)");
     textFails = /^$/;
     // The website alert for the room fails: the room is still made and saved, and only logged.
     const realPost = api.post;
@@ -1900,6 +1902,79 @@ describe("changes made on the website show up in Discord", () => {
     assert.equal(channels.has(room.channelId), false, "the room is deleted");
     assert.deepEqual(tour().rooms, {});
     assert.ok(announce().texts.some((x) => /ผู้จัดรีเซ็ตสายแข่ง \*\*Web Sync Cup\*\*/.test(x)));
+  });
+});
+
+describe("late joiners, the live bracket post and team text rooms", () => {
+  test("a player who joins the server later is let into the rooms; the bracket post follows the website; each team has its own text room", async () => {
+    const create = command("tour", "create", { name: "Late Join Cup", format: "SINGLE_ELIMINATION", start: bkk(24 * 60), roster_min: 1, roster_max: 3, organizer_role: ORG_ROLE });
+    await bot.onCommand(create);
+    const tid = bot.tour.toursIn(GUILD).find((x) => x.name === "Late Join Cup")!.tournamentId;
+    const tour = () => bot.tour.tours.get(tid)!;
+    const msg = (ref: { channelId: string; messageId: string } | null) => (ref ? channels.get(ref.channelId)?.messages.get(ref.messageId) : undefined);
+    await bot.tour.sync(fakeClient, tid);
+    const late = person(77);
+    members.delete(late);
+    const red = await api.post<any>(`/tournaments/${tid}/registrations`, { teamName: "Late Red", captainDiscordId: captain(0), players: [{ name: "LR One", discordId: captain(0) }, { name: "LR Two", discordId: late }] });
+    const blue = await api.post<any>(`/tournaments/${tid}/registrations`, { teamName: "Late Blue", captainDiscordId: captain(1), players: [{ name: "LB One", discordId: captain(1) }] });
+    await api.post(`/tournaments/${tid}/bracket/seed`, { method: "manual", order: [red.id, blue.id] });
+    await bot.tour.sync(fakeClient, tid);
+    await api.post(`/tournaments/${tid}/bracket/start`, {});
+    await bot.tour.sync(fakeClient, tid);
+    const room = Object.values(tour().rooms)[0];
+    const text = channels.get(room.channelId)!;
+    const redRoom = channels.get(tour().teamRooms![red.id].id)!;
+    const blueRoom = channels.get(tour().teamRooms![blue.id].id)!;
+    assert.equal(text.canSee(late), false, "not in the server yet");
+    assert.ok(redRoom.canSee(captain(0)) && !redRoom.canSee(captain(1)), "a team room is only for that team");
+    assert.ok(blueRoom.canSee(captain(1)) && !blueRoom.canSee(captain(0)));
+    assert.ok(redRoom.overwrites.has(ORG_ROLE), "organizers see team rooms");
+
+    // The player joins the server: within a minute the match room and the team room let them in.
+    members.set(late, { roles: [], manage: false, name: "Late" });
+    clockOffset = 61_000;
+    await bot.tour.sync(fakeClient, tid);
+    assert.ok(text.canSee(late), "match room after joining");
+    assert.ok(redRoom.canSee(late), "team room after joining");
+    assert.ok(text.texts.some((x) => x.includes(`<@${late}>`)));
+
+    // A result on the website: the bracket post shows it, and is posted again if someone deleted it.
+    await api.post(`/tournaments/${tid}/bracket/matches/M1/result`, { scoreA: 2, scoreB: 1 });
+    await bot.tour.sync(fakeClient, tid);
+    assert.match(JSON.stringify(msg(tour().draft)!.embed), /\*\*2-1\*\*/);
+    await msg(tour().draft)!.delete();
+    await api.post(`/tournaments/${tid}/bracket/matches/M1/reopen`, { force: true });
+    await bot.tour.sync(fakeClient, tid);
+    const again = msg(tour().draft)!;
+    assert.ok(again, "posted again");
+    assert.ok(again.pinned, "pinned so it is easy to find");
+    assert.doesNotMatch(JSON.stringify(again.embed), /2-1/);
+
+    // Cleaning up removes the team rooms too.
+    await api.delete(`/tournaments/${tid}/bracket?force=true`);
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(channels.has(redRoom.id), false);
+    assert.deepEqual(tour().teamRooms, {});
+    clockOffset = 0;
+  });
+});
+
+describe("bracket post with many matches", () => {
+  test("a long round carries on in another field instead of being cut off", async () => {
+    const { overviewEmbed } = await import("./tourFormat.js");
+    const team = (n: number) => ({ id: `t${n}`, name: `Street Rivals Showdown ทีม ${n}`, roster: [] }) as any;
+    const matches = Array.from({ length: 18 }, (_, k) => ({ id: `m${k}`, number: k + 1, label: "รอบแรก", status: "READY", teamA: team(k * 2 + 1), teamB: team(k * 2 + 2), scheduledAt: null, disputed: false }));
+    const e = overviewEmbed({ tournamentId: "x", name: "Street Rivals Showdown", format: "SINGLE_ELIMINATION", status: "LIVE", matches, teams: Array.from({ length: 36 }, (_, k) => team(k + 1)), placements: [], standings: null, bestOf: 3 } as any);
+    const all = e.fields!.map((f) => f.value).join("\n");
+    assert.match(all, /^M1 ทีม 1 vs ทีม 2/m, "the shared start of the names is left out");
+    for (let k = 1; k <= 18; k++) assert.match(all, new RegExp(`M${k} `), `M${k} is shown`);
+    assert.ok(e.fields!.every((f) => f.value.length <= 1024 && !f.value.endsWith("…")));
+    // Long names that don't share a start still split instead of being cut.
+    const long = (n: number) => ({ id: `l${n}`, name: `${"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[n % 26]} very long team name number ${n}`, roster: [] }) as any;
+    const lm = Array.from({ length: 18 }, (_, k) => ({ ...matches[k], teamA: long(k * 2 + 1), teamB: long(k * 2 + 2) }));
+    const e2 = overviewEmbed({ tournamentId: "x", name: "X", format: "SINGLE_ELIMINATION", status: "LIVE", matches: lm, teams: Array.from({ length: 36 }, (_, k) => long(k + 1)), placements: [], standings: null, bestOf: 3 } as any);
+    for (let k = 1; k <= 18; k++) assert.match(e2.fields!.map((f) => f.value).join("\n"), new RegExp(`M${k} `));
+    assert.ok(e2.fields!.length >= 2 && e2.fields!.every((f) => f.value.length <= 1024));
   });
 });
 

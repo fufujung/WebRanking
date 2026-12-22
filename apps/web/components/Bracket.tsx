@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "@/components/LoadingLink";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { createContext, Fragment, useContext, useEffect, useMemo, useState } from "react";
 import type { Bracket, BracketSlot, Entry } from "@/lib/types";
-import { fmtThaiTime } from "@/lib/format";
+import { fmtThaiTime, shortTeamNames } from "@/lib/format";
 import { Avatar } from "./ui";
 import { LogoMark } from "./public/LogoMark";
 
@@ -25,6 +25,9 @@ const CHAMP_W = 200;
 
 type Hover = { teamId: string | null; set: (id: string | null) => void };
 
+/** Team names cut to the part that tells them apart (see shortTeamNames), for the narrow match boxes. */
+const ShortNames = createContext<Map<string, string>>(new Map());
+
 /** The time now, set after the page loads so the server and browser render the same thing first. */
 function useNow() {
   const [now, setNow] = useState<number | null>(null);
@@ -38,6 +41,7 @@ function useNow() {
 
 function TeamLine({ slot, side, hover }: { slot: BracketSlot; side: "A" | "B"; hover?: Hover }) {
   const team = side === "A" ? slot.teamA : slot.teamB;
+  const short = useContext(ShortNames);
   const bye = side === "A" ? slot.byeA : slot.byeB;
   const source = side === "A" ? slot.sourceA : slot.sourceB;
   const score = side === "A" ? slot.scoreA : slot.scoreB;
@@ -52,8 +56,8 @@ function TeamLine({ slot, side, hover }: { slot: BracketSlot; side: "A" | "B"; h
         {team ? (
           <>
             <Avatar src={team.logoUrl} name={team.tag || team.name} />
-            {team.seed !== null && <span className="bm-seed">{team.seed}</span>}
-            <span className="bm-label">{team.name}</span>
+            {team.seed !== null && <span className="bm-seed" title={`ซีด ${team.seed}`}>#{team.seed}</span>}
+            <span className="bm-label" title={team.name}>{short.get(team.name) ?? team.name}</span>
           </>
         ) : (
           <span className="muted bm-label">{bye ? "บาย" : (source ?? "รอทีม")}</span>
@@ -228,7 +232,16 @@ function Stage({ slots, byes, champion, onSelect, selectedId, hover, now }: { sl
   );
 }
 
-export function BracketView({ bracket, onSelect, selectedId }: { bracket: Bracket; onSelect?: (slot: BracketSlot) => void; selectedId?: string }) {
+export function BracketView(props: { bracket: Bracket; onSelect?: (slot: BracketSlot) => void; selectedId?: string }) {
+  const names = useMemo(() => shortTeamNames([...props.bracket.teams.map((t) => t.name), ...props.bracket.matches.flatMap((m) => [m.teamA?.name, m.teamB?.name]).filter((x): x is string => Boolean(x))]), [props.bracket]);
+  return (
+    <ShortNames.Provider value={names}>
+      <BracketInner {...props} />
+    </ShortNames.Provider>
+  );
+}
+
+function BracketInner({ bracket, onSelect, selectedId }: { bracket: Bracket; onSelect?: (slot: BracketSlot) => void; selectedId?: string }) {
   const [teamId, set] = useState<string | null>(null);
   const hover: Hover = { teamId, set };
   const now = useNow();

@@ -221,3 +221,25 @@ export function matchesEmbed(matches: Match[], siteUrl?: string): APIEmbed {
     color: RED,
   });
 }
+
+/**
+ * Team names that all start the same way ("Street Rivals Showdown ทีม 1", "… ทีม 2") are cut to the part
+ * that tells them apart ("ทีม 1"), keeping bracket lines short. The website's bracket does the same.
+ */
+export function shortTeamNames(names: string[]): Map<string, string> {
+  const unique = [...new Set(names)];
+  const out = new Map(unique.map((n) => [n, n]));
+  if (unique.length < 2) return out;
+  let prefix = unique[0];
+  for (const n of unique) while (!n.startsWith(prefix)) prefix = prefix.slice(0, -1);
+  const cut = prefix.search(/\s\S*$/) + 1;
+  prefix = cut > 0 ? prefix.slice(0, cut) : "";
+  // The last shared word stays ("ทีม 1", not a bare "1" that reads like a seed).
+  const keep = prefix.trimEnd().search(/\S+$/);
+  prefix = keep > 0 ? prefix.slice(0, keep) : "";
+  if (prefix.trim().length < 3) return out;
+  const short = unique.map((n) => n.slice(prefix.length).trim());
+  if (short.some((s) => !s) || new Set(short).size !== short.length) return out;
+  unique.forEach((n, i) => out.set(n, short[i]));
+  return out;
+}
