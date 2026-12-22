@@ -2021,6 +2021,34 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     assert.ok(again.pinned, "pinned so it is easy to find");
     assert.doesNotMatch(JSON.stringify(again.embed), /2-1/);
 
+    // The post carries a picture of the bracket, drawn like the website's, redrawn only when something changed.
+    assert.equal(again.embed.image?.url, "attachment://bracket.png");
+    assert.equal([...again.attachments.values()][0]?.name, "bracket.png");
+    assert.ok([...again.attachments.values()][0].size > 10_000, "a real PNG");
+    const realDraw = bot.tour.drawBracket;
+    let draws = 0;
+    bot.tour.drawBracket = async (b) => {
+      draws++;
+      return realDraw(b);
+    };
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(draws, 0, "nothing changed, nothing drawn");
+    // A picture that fails never holds back the text post.
+    bot.tour.drawBracket = async () => {
+      draws++;
+      throw new Error("no font");
+    };
+    await api.post(`/tournaments/${tid}/bracket/matches/M1/result`, { scoreA: 2, scoreB: 0 });
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(draws, 1);
+    assert.match(JSON.stringify(msg(tour().draft)!.embed), /\*\*2-0\*\*/, "the text still follows the website");
+    assert.equal(msg(tour().draft)!.embed.image, undefined, "no broken picture");
+    assert.equal(msg(tour().draft)!.attachments.size, 0);
+    bot.tour.drawBracket = realDraw;
+    await api.post(`/tournaments/${tid}/bracket/matches/M1/reopen`, { force: true });
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(msg(tour().draft)!.embed.image?.url, "attachment://bracket.png", "back once drawing works");
+
     // A reset on the website (to redo the draw): the match rooms go, the team rooms and roles stay.
     await api.delete(`/tournaments/${tid}/bracket?force=true`);
     await bot.tour.sync(fakeClient, tid);
