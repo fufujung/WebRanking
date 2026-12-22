@@ -2049,6 +2049,9 @@ export class TourManager {
    */
   private async dropOrphanRooms(client: Client, tid: string, b: Bracket) {
     const tour = this.tours.get(tid)!;
+    // Only a whole bracket is trusted to say rooms are gone: an empty or cut-short answer deletes nothing
+    // (any elimination bracket has at least one match per team but one; a round robin has more).
+    if (b.teams.length < 2 || b.matches.length < b.teams.length - 1) return;
     const ids = new Set(b.matches.map((m) => m.id));
     const orphans = Object.entries(tour.rooms).filter(([slotId]) => !ids.has(slotId));
     if (!orphans.length) return;

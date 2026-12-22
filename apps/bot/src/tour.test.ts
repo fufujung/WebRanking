@@ -2039,6 +2039,26 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     assert.ok(channels.get(room2.channelId)!.overwrites.has(redRole.id), "the kept role opens the new match room");
     assert.equal(tour().teamRooms![red.id].id, redRoom.id);
 
+    // A bad answer from the API never deletes rooms: empty, cut short, or failing.
+    const realGet = api.get;
+    const whole = await api.get<any>(`/tournaments/${tid}/bracket`);
+    for (const fake of [{ ...whole, matches: [] }, { ...whole, matches: [], teams: [] }, { ...whole, teams: [...whole.teams, ...whole.teams], matches: whole.matches.slice(0, 1).map((m: any) => ({ ...m, id: "other" })) }, null]) {
+      api.get = (async (url: string) => {
+        if (url.endsWith(`/tournaments/${tid}/bracket`)) {
+          if (!fake) throw new Error("timeout");
+          return fake;
+        }
+        return realGet(url);
+      }) as typeof api.get;
+      try {
+        await bot.tour.sync(fakeClient, tid);
+      } finally {
+        api.get = realGet;
+      }
+      assert.ok(channels.has(room2.channelId), "the match room is still there");
+      assert.ok(tour().rooms[Object.keys(tour().rooms)[0]]?.channelId === room2.channelId, "and still remembered");
+    }
+
     // Redrawn on the website faster than the bot looks (reset, draw and start between two syncs): the bot
     // never sees the reset, yet the old match rooms still go and the team rooms stay.
     await api.delete(`/tournaments/${tid}/bracket?force=true`);
