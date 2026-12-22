@@ -163,7 +163,20 @@ async function applyOutcome(tx: Tx, marketId: string, outcome: Outcome) {
         ? { status: "CLOSED", winnerTeamId: null, settledAt: null }
         : null
       : { status: status!, winnerTeamId: outcome.kind === "winner" ? outcome.teamId : null, settledAt: m.settledAt ?? new Date() };
-  if (data) await tx.market.update({ where: { id: marketId }, data });
+  // Already in that state (the usual case for a finished match on every later sync): nothing is written.
+  const same = data && data.status === m.status && data.winnerTeamId === m.winnerTeamId && (data.settledAt === null) === (m.settledAt === null);
+  if (data && !same) await tx.market.update({ where: { id: marketId }, data });
+}
+
+/**
+ * True when a market already shows this outcome, so a sync has nothing to change and opens no
+ * transaction for it. Picks are only taken while a market is open, and every outcome change pays or
+ * takes back inside one transaction, so a market in the outcome's state has its picks paid to match.
+ */
+function showsOutcome(m: { status: string; winnerTeamId: string | null }, outcome: Outcome) {
+  if (outcome.kind === "none") return m.status !== "SETTLED" && m.status !== "REFUNDED";
+  if (outcome.kind === "refund") return m.status === "REFUNDED" && m.winnerTeamId === null;
+  return (m.status === "SETTLED" || m.status === "REFUNDED") && m.winnerTeamId === outcome.teamId;
 }
 
 /** Gives every stake back and forgets the picks: the teams of the match changed. */
@@ -209,6 +222,17 @@ async function syncTournament(tournamentId: string) {
     if ((m.locksAt?.getTime() ?? null) !== (locksAt?.getTime() ?? null)) m = await tx.market.update({ where: { id: m.id }, data: { locksAt, ...(locksAt ? { reopenedAt: null } : {}) } });
     return m;
   };
+  /**
+   * Nothing to change for this market (teams, start time and outcome already as they should be): no
+   * transaction. Reads sync every 30 s; writing every match and game of a 32-team bracket each time held
+   * the database so long that other requests timed out during the 2026-12-22 tournament.
+   */
+  const unchanged = (key: string, teams: string[], locksAt: Date | null, outcome: Outcome) => {
+    const m = markets.get(key);
+    if (!m || !sameTeams(parseIds(m.teamIds), teams) || (m.locksAt?.getTime() ?? null) !== (locksAt?.getTime() ?? null) || !showsOutcome(m, outcome)) return false;
+    live.add(key);
+    return true;
+  };
   for (const slot of t.bracketMatches) {
     if (!slot.teamAId || !slot.teamBId) continue;
     const teams = [slot.teamAId, slot.teamBId];
@@ -216,7 +240,7 @@ async function syncTournament(tournamentId: string) {
     const outcome: Outcome = slot.status !== "DONE" ? { kind: "none" } : played && slot.winnerId && teams.includes(slot.winnerId) ? { kind: "winner", teamId: slot.winnerId } : { kind: "refund" };
     // A match nobody opened for predictions is left alone.
     if (!markets.has(slot.code)) continue;
-    await step(async (tx) => applyOutcome(tx, (await ensure(tx, "MATCH", slot.code, teams, slot.scheduledAt))!.id, outcome));
+    if (!unchanged(slot.code, teams, slot.scheduledAt, outcome)) await step(async (tx) => applyOutcome(tx, (await ensure(tx, "MATCH", slot.code, teams, slot.scheduledAt))!.id, outcome));
 
     // Each game of a series (BO3 = 3 games, BO5 = 5) is predicted on its own. Games that were not
     // played (a 3-0 in a BO5) or a series recorded without game scores give the coins back.
@@ -227,7 +251,8 @@ async function syncTournament(tournamentId: string) {
       const game = match?.games.find((x) => x.number === n);
       const winner = game && game.scoreA !== game.scoreB ? (game.scoreA > game.scoreB ? match!.teamAId : match!.teamBId) : null;
       const result: Outcome = slot.status !== "DONE" ? { kind: "none" } : winner && teams.includes(winner) ? { kind: "winner", teamId: winner } : { kind: "refund" };
-      await step(async (tx) => applyOutcome(tx, (await ensure(tx, "GAME", `${slot.code}#${n}`, teams, slot.scheduledAt, true))!.id, result));
+      // The games of a match the organizer opened open with it.
+      if (!unchanged(`${slot.code}#${n}`, teams, slot.scheduledAt, result)) await step(async (tx) => applyOutcome(tx, (await ensure(tx, "GAME", `${slot.code}#${n}`, teams, slot.scheduledAt, true))!.id, result));
     }
   }
   // Matches and games gone from the bracket (reset, a team moved out, fewer games): everyone gets their coins back.

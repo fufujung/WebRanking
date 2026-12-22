@@ -293,6 +293,24 @@ describe("predictions", () => {
       const sum = await prisma.coinTx.aggregate({ where: { discordId: who }, _sum: { amount: true } });
       assert.equal(sum._sum.amount, (await wallet(who)).coins);
     }
+
+    // Syncing again with nothing new opens no transaction per match or game (only the champion's):
+    // the reads' sync every 30 s used to rewrite every finished market and held the database.
+    const { syncPredictions } = await import("./lib/predict.js");
+    const coinsBefore = await prisma.coinTx.count();
+    const real = prisma.$transaction.bind(prisma);
+    let opened = 0;
+    (prisma as any).$transaction = (...args: any[]) => {
+      opened++;
+      return (real as any)(...args);
+    };
+    try {
+      await syncPredictions(t.id);
+    } finally {
+      (prisma as any).$transaction = real;
+    }
+    assert.equal(opened, 1, "only the champion step runs");
+    assert.equal(await prisma.coinTx.count(), coinsBefore, "no coins moved");
   });
 
   test("deleting a tournament gives every stake back", async () => {

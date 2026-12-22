@@ -27,8 +27,9 @@ export function settings() {
     githubApi: "https://api.github.com",
     release: "live-build",
     uploader: "github-actions[bot]",
-    // Thai time (UTC+7) hours when nothing is deployed: Bank's live streams.
-    quietHours: [18, 24],
+    // Thai time (UTC+7) hours when nothing is deployed, e.g. [18, 24]. None: Bank asked on 2026-12-22 for
+    // updates to go live at any hour. Set "quietHours" in config.json to bring a window back.
+    quietHours: [],
     apiHealth: "http://127.0.0.1:4000/health",
     webHealth: "http://127.0.0.1:3000/",
     healthTimeoutMs: 180_000,

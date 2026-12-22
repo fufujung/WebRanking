@@ -1,6 +1,6 @@
 // Auto-deploy on the server. A scheduled task runs this every few minutes:
-//   node C:\theranking\deploy\auto-deploy.mjs          normal run (skips Bank's stream hours)
-//   node C:\theranking\deploy\auto-deploy.mjs --now    deploy now, even in stream hours or a build that failed before
+//   node C:\theranking\deploy\auto-deploy.mjs          normal run (skips the quietHours in config.json, none by default)
+//   node C:\theranking\deploy\auto-deploy.mjs --now    deploy now, even in quiet hours or a build that failed before
 //   node C:\theranking\deploy\auto-deploy.mjs --check  only say what it would do
 // It looks at the "live-build" release that GitHub Actions publishes after CI passes on main.
 // When that build is newer than what runs here it: downloads and checks it, holds the site, backs up
@@ -454,7 +454,7 @@ async function main() {
   if (fs.existsSync(path.join(cfg.stateDir, "PAUSE"))) return;
   // A deploy that was killed half way is undone straight away, even in stream hours: the site is down.
   const unfinished = !checkOnly && readProgress();
-  if (!unfinished && !now && !checkOnly && inQuietHours(cfg)) return; // stream hours: try again later, quietly
+  if (!unfinished && !now && !checkOnly && inQuietHours(cfg)) return; // quiet hours (config.json): try again later, quietly
   if (!takeLock()) return log("another deploy is running");
   try {
     if (unfinished) {

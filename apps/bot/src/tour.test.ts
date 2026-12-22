@@ -185,13 +185,31 @@ let voiceFails = /^$/;
 /** Text rooms whose name matches fail with `textFailure`. */
 let textFails = /^$/;
 let textFailure = "Missing Permissions";
+/** Roles the bot made in the server. */
+const guildRoles = new Map<string, { name: string }>();
 const fakeGuild: any = {
   id: GUILD,
   members: {
     fetch: async (id: string) => {
       const m = members.get(id);
       if (!m) throw new Error("Unknown Member");
-      return { id, displayName: m.name, roles: m.roles, permissions: { has: (f: bigint) => m.manage && f === PermissionFlagsBits.ManageGuild } };
+      const roles = Object.assign([...m.roles], {
+        add: async (r: string) => void (m.roles.includes(r) || m.roles.push(r)),
+        remove: async (r: string) => void (m.roles = m.roles.filter((x) => x !== r)),
+      });
+      return { id, displayName: m.name, roles, permissions: { has: (f: bigint) => m.manage && f === PermissionFlagsBits.ManageGuild } };
+    },
+  },
+  roles: {
+    fetch: async (id: string) => {
+      const r = guildRoles.get(id);
+      if (!r) throw new Error("Unknown Role");
+      return { id, name: r.name, edit: async (o: { name: string }) => void (r.name = o.name), delete: async () => void guildRoles.delete(id) };
+    },
+    create: async (o: { name: string }) => {
+      const id = `role-${nextId++}`;
+      guildRoles.set(id, { name: o.name });
+      return { id, name: o.name };
     },
   },
   channels: {
@@ -1952,6 +1970,13 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     assert.ok(redRoom.canSee(captain(0)) && !redRoom.canSee(captain(1)), "a team room is only for that team");
     assert.ok(blueRoom.canSee(captain(1)) && !blueRoom.canSee(captain(0)));
     assert.ok(redRoom.overwrites.has(ORG_ROLE), "organizers see team rooms");
+    // Each team has its own role, given to its players in the server, and it opens the team's rooms.
+    const redRole = tour().teamRoles![red.id];
+    assert.equal(guildRoles.get(redRole.id)?.name, "ทีม Late Red");
+    assert.ok(members.get(captain(0))!.roles.includes(redRole.id));
+    assert.ok(!members.get(captain(1))!.roles.includes(redRole.id));
+    assert.ok(redRoom.overwrites.has(redRole.id) && !blueRoom.overwrites.has(redRole.id), "the role opens only its own team room");
+    assert.ok(text.overwrites.has(redRole.id) && text.overwrites.has(tour().teamRoles![blue.id].id), "both teams' roles open the match room");
 
     // The player joins the server: within a minute the match room and the team room let them in.
     members.set(late, { roles: [], manage: false, name: "Late" });
@@ -1959,6 +1984,17 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     await bot.tour.sync(fakeClient, tid);
     assert.ok(text.canSee(late), "match room after joining");
     assert.ok(redRoom.canSee(late), "team room after joining");
+    assert.ok(members.get(late)!.roles.includes(redRole.id), "the late joiner gets the team role");
+
+    // Rooms made by the bot before team roles existed (the live upgrade): the new roles open them.
+    bot.tour.tours.set(tid, { ...tour(), teamRoles: {} });
+    clockOffset = 122_000;
+    await bot.tour.sync(fakeClient, tid);
+    const newRed = tour().teamRoles![red.id].id;
+    assert.notEqual(newRed, redRole.id);
+    assert.ok(text.overwrites.get(newRed)?.edits?.ViewChannel && redRoom.overwrites.get(newRed)?.edits?.ViewChannel, "existing rooms open to the new role");
+    assert.ok(!blueRoom.overwrites.has(newRed));
+    redRole.id = newRed;
     assert.ok(text.texts.some((x) => x.includes(`<@${late}>`)));
 
     // A result on the website: the bracket post shows it, and is posted again if someone deleted it.
@@ -1978,6 +2014,7 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     await bot.tour.sync(fakeClient, tid);
     assert.equal(channels.has(redRoom.id), false);
     assert.deepEqual(tour().teamRooms, {});
+    assert.equal(guildRoles.has(redRole.id), false, "team roles are deleted with the rooms");
     clockOffset = 0;
   });
 });
