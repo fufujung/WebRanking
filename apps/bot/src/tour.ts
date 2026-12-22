@@ -36,7 +36,8 @@ import {
 import { ApiError, thaiError, type Api } from "./api.js";
 import { isPublicUrl, shortTeamNames, siteLink } from "./format.js";
 import { JsonStore } from "./store.js";
-import { BRACKET_PNG, bracketPictureKey, bracketPng } from "./bracketImage.js";
+import { BRACKET_PNG, bracketPictureKey, bracketPng, bracketPostKey } from "./bracketImage.js";
+
 import {
   championEmbed,
   draftEmbed,
@@ -52,6 +53,8 @@ import {
 import type { Bracket, BracketMatch, Entry, Format } from "./types.js";
 import { walkoverBlacklistLine } from "./blacklist.js";
 import { drawnButtons, drawnPanel, drawView, positionLabel, soloButtons, soloModal, soloPanel, type Character, type SoloDraw, type SoloView } from "./solo.js";
+/** Results within this time of the last new bracket post are shown by editing it; then posted anew once. */
+const REPOST_GAP_MS = 60_000;
 
 /** What the bot remembers about a tournament it runs in a server. */
 export interface TourConfig {
@@ -64,6 +67,8 @@ export interface TourConfig {
   categories: { id: string; count: number }[];
   panel: { channelId: string; messageId: string } | null;
   draft: { channelId: string; messageId: string } | null;
+  /** The pairings and results of the bracket post last posted anew (see refreshOverview). */
+  postedKey?: string;
   rooms: Record<string, Room>;
   /** Each team's own text room for the whole tournament (that team, the organizers and the bot), by team id. */
   teamRooms?: Record<string, TeamVoice>;
@@ -415,6 +420,8 @@ export class TourManager {
   private roleChecks = new Map<string, { at: number; sig: string }>();
   /** The bracket overview last drawn in each tournament's announcement post, to redraw it when the website changes. */
   private overviews = new Map<string, string>();
+  /** When each tournament's bracket was last posted anew (results close together share one new post). */
+  private reposts = new Map<string, number>();
   /** Room numbers whose "couldn't make the room" notices were already looked for, per tournament. */
   private sweptNotices = new Map<string, Set<number>>();
 
@@ -916,7 +923,7 @@ export class TourManager {
   private async start(client: Client, tour: TourConfig) {
     const b = await this.api.post<Bracket>(`/tournaments/${tour.tournamentId}/bracket/start`, {});
     // Announced here, so the next sync does not announce the start again as a website change.
-    this.save(tour.tournamentId, { seen: { ...this.tours.get(tour.tournamentId)?.seen, status: "LIVE" } });
+    this.save(tour.tournamentId, { seen: { ...this.tours.get(tour.tournamentId)?.seen, status: "LIVE" }, postedKey: JSON.stringify(bracketPostKey(b)) });
     const draft = tour.draft ? await this.fetchMessage(client, tour.draft.channelId, tour.draft.messageId) : null;
     await draft?.edit({ embeds: [overviewEmbed(b, this.siteUrl)], components: [] }).catch(() => null);
     await this.refreshPanel(client, this.tours.get(tour.tournamentId)!);
@@ -1576,8 +1583,6 @@ export class TourManager {
       this.memberChecks.set(tid, now);
       await this.refreshTeamRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room refresh failed:", e?.message));
     }
-    await this.refreshOverview(client, this.tours.get(tid)!, b).catch((e) => this.log("overview refresh failed:", e?.message));
-    await this.sweepRoomNotices(client, this.tours.get(tid)!, b).catch((e) => this.log("notice cleanup failed:", e?.message));
 
     // Announcements: each finished match once, then the champion.
     const fresh = this.tours.get(tid)!;
@@ -1610,6 +1615,9 @@ export class TourManager {
     } else if (b.status === "LIVE" && fresh.finished) {
       this.save(tid, { finished: false });
     }
+    // Last, so a bracket posted anew sits below the result lines it shows.
+    await this.refreshOverview(client, this.tours.get(tid)!, b).catch((e) => this.log("overview refresh failed:", e?.message));
+    await this.sweepRoomNotices(client, this.tours.get(tid)!, b).catch((e) => this.log("notice cleanup failed:", e?.message));
   }
 
   /**
@@ -1637,6 +1645,8 @@ export class TourManager {
       // Started on the website: the same as the bot's start button.
       const draft = tour.draft ? await this.fetchMessage(client, tour.draft.channelId, tour.draft.messageId) : null;
       await draft?.edit({ embeds: [overviewEmbed(b, this.siteUrl)], components: [] }).catch(() => null);
+      // The start is announced with the bracket just below; the bracket post itself is reposted from the first result on.
+      this.save(tid, { postedKey: JSON.stringify(bracketPostKey(b)) });
       await announce(`🏁 **${b.name}** เริ่มแข่งแล้ว! ห้องแข่งของแต่ละคู่จะขึ้นในหมวดของทัวร์นี้ (เห็นเฉพาะผู้เล่นสองทีมและผู้จัด)`, [overviewEmbed(b, this.siteUrl)]);
     }
     if ((b.status === "NONE" || b.status === "DRAFT") && (seen.status === "LIVE" || seen.status === "DONE")) {
@@ -1916,9 +1926,18 @@ export class TourManager {
    */
   private async refreshOverview(client: Client, tour: TourConfig, b: Bracket) {
     if (b.status !== "LIVE" && b.status !== "DONE") return;
+    const tid = tour.tournamentId;
     const embed: APIEmbed = overviewEmbed(b, this.siteUrl);
     const sig = JSON.stringify(embed) + JSON.stringify(bracketPictureKey(b));
-    if (this.overviews.get(tour.tournamentId) === sig) return;
+    // A new pairing or result is posted again at the bottom of the room, so it is seen; smaller changes
+    // (a start time) edit the post in place. Results that come in close together share one new post.
+    const key = JSON.stringify(bracketPostKey(b));
+    const now = this.now().getTime();
+    // A finished tournament from before this was added keeps its post where it is.
+    if (tour.postedKey === undefined && b.status === "DONE") this.save(tid, { postedKey: key });
+    const posted = this.tours.get(tid)?.postedKey;
+    const repost = Boolean(tour.draft) && posted !== key && now - (this.reposts.get(tid) ?? 0) >= REPOST_GAP_MS;
+    if (!repost && this.overviews.get(tid) === sig) return;
     // The picture of the bracket, drawn like the website's. A picture that fails is left out: the text still goes up.
     const png = await this.drawBracket(b).catch((e) => {
       this.log("bracket picture failed:", e?.message);
@@ -1928,17 +1947,23 @@ export class TourManager {
     const payload = { embeds: [png ? { ...embed, image: { url: `attachment://${BRACKET_PNG}` } } : embed], files, attachments: [], components: [], allowedMentions: { parse: [] } };
     const old = tour.draft ? await this.fetchMessage(client, tour.draft.channelId, tour.draft.messageId) : null;
     let msg = old;
-    if (old) {
+    if (old && !repost) {
       await old.edit(payload);
     } else {
       const channel = await client.channels.fetch(tour.announceChannelId).catch(() => null);
       if (!channel?.isSendable()) return;
       msg = await channel.send(payload);
-      this.save(tour.tournamentId, { draft: { channelId: channel.id, messageId: msg.id } });
+      this.save(tid, { draft: { channelId: channel.id, messageId: msg.id }, postedKey: key });
+      this.reposts.set(tid, now);
+      // Only once the new post is up: the bot's own previous bracket post goes, so there is just one.
+      if (old && old.id !== msg.id) {
+        await old.unpin().catch(() => null);
+        await old.delete().catch((e: any) => this.log("old bracket post not deleted:", e?.message));
+      }
     }
     // Pinned, so it stays easy to find under the prediction cards and results.
-    if (!old || !this.overviews.has(tour.tournamentId)) await msg?.pin().catch(() => null);
-    this.overviews.set(tour.tournamentId, sig);
+    if (msg !== old || !this.overviews.has(tid)) await msg?.pin().catch(() => null);
+    this.overviews.set(tid, sig);
   }
 
   /** Draws the bracket picture (swapped out in tests). */
