@@ -194,6 +194,7 @@ if (process.argv[2] === "--fixture-api") {
     await profile.locator('select[name="inGameRank"]').selectOption("Gold");
     await profile.getByRole("button", { name: "บันทึกโปรไฟล์" }).click();
     await page.waitForURL(base + `/tournaments/${f.solo.id}`);
+    await page.locator('.tournament-join-action input[name="facebook"]').fill("https://www.facebook.com/e2e.player");
     await page.locator(".tournament-join-action").getByRole("button", { name: "Join Tournament", exact: true }).click();
     await page.locator(".tournament-join-action .success").waitFor();
     await page.reload(); await page.locator(".tournament-join-action .success").waitFor();
@@ -230,6 +231,7 @@ if (process.argv[2] === "--fixture-api") {
     await page.reload();
     await page.locator(".tournament-join-action .join-team-summary").waitFor();
     await page.screenshot({ path: path.join(out, "registration-team-desktop.png"), fullPage: true });
+    await page.locator('.tournament-join-action input[name="facebook"]').fill("https://www.facebook.com/e2e.player");
     await page.locator(".tournament-join-action").getByRole("button", { name: "Join Tournament", exact: true }).click();
     await page.locator(".tournament-join-action .success").waitFor(); await page.reload(); await page.locator(".tournament-join-action .success").waitFor();
     await page.getByRole("navigation", { name: "หัวข้อทัวร์นาเมนต์" }).getByRole("link", { name: "ทำนายผล", exact: true }).click();

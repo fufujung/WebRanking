@@ -105,12 +105,18 @@ export interface Room {
   disputed?: boolean;
 }
 
+/** The version of the Facebook buttons in team rooms; a room with an older one gets the new message once. */
+const CONTACT_VERSION = 2;
+
 export interface TeamVoice {
   id: string;
   /** Discord accounts let in, to add/remove on roster changes. */
   memberIds: string[];
   /** The teammates' Facebook button is posted in the room (rooms made before it get it once). */
   contactPosted?: boolean;
+  /** Which version of the Facebook buttons the room has (2: "ใส่ Facebook ของฉัน" first), and that message. */
+  contactVersion?: number;
+  contactMessageId?: string;
 }
 
 export interface MemberInfo {
@@ -428,6 +434,9 @@ export class TourManager {
   /** Room numbers whose "couldn't make the room" notices were already looked for, per tournament. */
   private sweptNotices = new Map<string, Set<number>>();
 
+  /** Set by the bot: asks for the athlete's own Facebook before a sign-up (false = the form was opened instead). */
+  facebookGate?: (i: ButtonInteraction | ChatInputCommandInteraction, next?: string) => Promise<boolean>;
+
   constructor(opts: TourOptions) {
     this.api = opts.api;
     this.siteUrl = opts.siteUrl;
@@ -739,6 +748,8 @@ export class TourManager {
     const organizer = this.isOrganizer(tour, i.user.id, info);
     if (captainUser && !organizer) return void (await i.reply({ ephemeral: true, content: "ตัวเลือก captain ใช้ได้เฉพาะผู้จัด (สมัครแทนทีมอื่น)" }));
     const players = this.rosterFrom(i);
+    // The captain's own Facebook first (an organizer signing up another team is not asked).
+    if (!captainUser && this.facebookGate && !(await this.facebookGate(i))) return;
     await i.deferReply({ ephemeral: true });
     const entry = await this.api.post<Entry>(`/tournaments/${tour.tournamentId}/registrations`, {
       teamName: i.options.getString("team", true),
@@ -1091,6 +1102,8 @@ export class TourManager {
       if (v.drawn) return void (await i.reply({ ephemeral: true, content: "ผู้จัดสุ่มทีมแล้ว ลงชื่อเพิ่มหรือแก้ไม่ได้ ติดต่อผู้จัด" }));
       if (!v.registrationOpen) return void (await i.reply({ ephemeral: true, content: "🔒 ปิดรับลงชื่อแล้ว" }));
       const current = v.signups.find((s) => s.discordId === i.user.id);
+      // A new sign-up gives the athlete's own Facebook first; editing an existing one does not ask again.
+      if (!current && this.facebookGate && !(await this.facebookGate(i, `tr:tso:${tid}`))) return;
       return void (await i.showModal(soloModal(tid, v, await this.charactersOf(i.user.id, tid), current)));
     }
     if (action === "tsx") {
@@ -1206,6 +1219,7 @@ export class TourManager {
         }));
       }
       if (b.maxTeams && b.teams.length >= b.maxTeams) return void (await i.reply({ ephemeral: true, content: `ทีมเต็มแล้ว (${b.maxTeams} ทีม)` }));
+      if (this.facebookGate && !(await this.facebookGate(i, `tr:treg:${tid}`))) return;
       return void (await i.showModal(teamModal(tid, b, this.builders.get(`${i.user.id}:${tid}:new`))));
     }
     if (action === "tmy") {
@@ -2160,12 +2174,12 @@ export class TourManager {
         if (channel.isSendable()) {
           const sent = await channel
             .send({
-              content: `🔒 ห้องแชทของทีม **${team.name}** ใน ${b.name} (เห็นเฉพาะทีมนี้และผู้จัด) ${memberIds.map((id) => `<@${id}>`).join(" ")}\nกดปุ่ม Facebook ด้านล่างเพื่อดูและทัก Facebook ของเพื่อนร่วมทีม (เห็นคนเดียว)`,
+              content: `🔒 ห้องแชทของทีม **${team.name}** ใน ${b.name} (เห็นเฉพาะทีมนี้และผู้จัด) ${memberIds.map((id) => `<@${id}>`).join(" ")}\nกด **ใส่ Facebook ของฉัน** ให้เพื่อนทักได้ แล้วกด **Facebook เพื่อนร่วมทีม** เพื่อดูของเพื่อน (เห็นคนเดียว)`,
               allowedMentions: { users: memberIds },
               components: [teammatesButton(tour.tournamentId)],
             })
             .catch(() => null);
-          if (sent) this.markContactPosted(tour.tournamentId, team.id);
+          if (sent) this.markContactPosted(tour.tournamentId, team.id); // the welcome message is never removed
         }
       } catch (e) {
         const reason = e instanceof Error ? e.message : String(e);
@@ -2176,22 +2190,23 @@ export class TourManager {
     }
   }
 
-  private markContactPosted(tid: string, teamId: string) {
+  private markContactPosted(tid: string, teamId: string, messageId?: string) {
     const rooms = this.tours.get(tid)?.teamRooms;
     const room = rooms?.[teamId];
-    if (room) this.save(tid, { teamRooms: { ...rooms, [teamId]: { ...room, contactPosted: true } } });
+    if (room) this.save(tid, { teamRooms: { ...rooms, [teamId]: { ...room, contactPosted: true, contactVersion: CONTACT_VERSION, contactMessageId: messageId } } });
   }
 
-  /** Team rooms made before the Facebook button existed get it once, as a short message. */
+  /** Team rooms made before the current Facebook buttons get them once, as a short message (an older one of ours is removed). */
   private async postContactButtons(client: Client, tour: TourConfig) {
     for (const [teamId, room] of Object.entries(this.tours.get(tour.tournamentId)?.teamRooms ?? {})) {
-      if (room.contactPosted) continue;
+      if ((room.contactVersion ?? (room.contactPosted ? 1 : 0)) >= CONTACT_VERSION) continue;
       const channel = await client.channels.fetch(room.id).catch(() => null);
       if (!channel?.isSendable()) continue;
+      if (room.contactMessageId && "messages" in channel) await channel.messages.delete(room.contactMessageId).catch(() => null);
       const sent = await channel
-        .send({ content: "กดปุ่ม Facebook ด้านล่างเพื่อดูและทัก Facebook ของเพื่อนร่วมทีม (เห็นคนเดียว) · ใส่ของตัวเองด้วย /facebook set", components: [teammatesButton(tour.tournamentId)], allowedMentions: { parse: [] } })
+        .send({ content: "📘 ทักกันทาง Facebook: กด **ใส่ Facebook ของฉัน** แล้ววางลิงก์โปรไฟล์ (ไม่ต้องเข้าเว็บ) จากนั้นกด **Facebook เพื่อนร่วมทีม** เพื่อดูของเพื่อน (เห็นคนเดียว)", components: [teammatesButton(tour.tournamentId)], allowedMentions: { parse: [] } })
         .catch(() => null);
-      if (sent) this.markContactPosted(tour.tournamentId, teamId);
+      if (sent) this.markContactPosted(tour.tournamentId, teamId, sent.id);
     }
   }
 

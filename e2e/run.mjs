@@ -1200,6 +1200,7 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await page.waitForURL(base + '/tournaments/' + soloId);
   const joinForm = page.locator('#join');
   if (await joinForm.locator('select[name="playerId"]').count()) await joinForm.locator('select[name="playerId"]').selectOption({ label: 'Disc-' + uniq });
+  await joinForm.locator('input[name="facebook"]').fill('https://www.facebook.com/e2e.' + uniq);
   await joinForm.getByRole('button', { name: 'Join Tournament', exact: true }).click();
   await joinForm.locator('.success').waitFor();
   await page.locator('tr.row-me:has-text("Forward")').waitFor();
