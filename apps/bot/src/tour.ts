@@ -1628,8 +1628,9 @@ export class TourManager {
       await announce(`🏁 **${b.name}** เริ่มแข่งแล้ว! ห้องแข่งของแต่ละคู่จะขึ้นในหมวดของทัวร์นี้ (เห็นเฉพาะผู้เล่นสองทีมและผู้จัด)`, [overviewEmbed(b, this.siteUrl)]);
     }
     if ((b.status === "NONE" || b.status === "DRAFT") && (seen.status === "LIVE" || seen.status === "DONE")) {
-      // The bracket was reset on the website: its match rooms mean nothing any more.
-      const rooms = await this.cleanup(client, this.tours.get(tid)!);
+      // The bracket was reset on the website: its match rooms mean nothing any more. The teams stay, so
+      // their own rooms, roles and what was said there are kept for the new draw.
+      const rooms = await this.cleanup(client, this.tours.get(tid)!, true);
       this.save(tid, { announced: [], finished: false });
       await announce(`↩️ ผู้จัดรีเซ็ตสายแข่ง **${b.name}**${rooms ? ` ลบห้องแข่งเดิม ${rooms} ห้อง` : ""} รอจัดสายใหม่`);
     }
@@ -2177,7 +2178,8 @@ export class TourManager {
     return `${text} ลบห้องแข่งแล้ว ${n} ห้อง`;
   }
 
-  private async cleanup(client: Client, tour: TourConfig) {
+  /** Deletes the match rooms, and (unless keepTeams) each team's own room and role too. */
+  private async cleanup(client: Client, tour: TourConfig, keepTeams = false) {
     let n = 0;
     const fresh = this.tours.get(tour.tournamentId)!;
     for (const room of Object.values(fresh.rooms)) {
@@ -2189,6 +2191,18 @@ export class TourManager {
       await this.deleteChannel(client, room.voiceChannelId);
       await this.deleteChannel(client, room.teamVoice?.A?.id);
       await this.deleteChannel(client, room.teamVoice?.B?.id);
+    }
+    if (keepTeams) {
+      // Only the team rooms are left: the categories hold just those now.
+      const counts = new Map<string, number>();
+      for (const v of Object.values(fresh.teamRooms ?? {})) {
+        const channel = await client.channels.fetch(v.id).catch(() => null);
+        const parent = channel && "parentId" in channel ? (channel as { parentId: string | null }).parentId : null;
+        if (parent) counts.set(parent, (counts.get(parent) ?? 0) + 1);
+      }
+      this.save(tour.tournamentId, { rooms: {}, categories: fresh.categories.map((c) => ({ ...c, count: counts.get(c.id) ?? 0 })) });
+      this.overviews.delete(tour.tournamentId);
+      return n;
     }
     for (const v of Object.values(fresh.teamRooms ?? {})) {
       await this.deleteChannel(client, v.id);
