@@ -36,6 +36,7 @@ import {
 import { ApiError, thaiError, type Api } from "./api.js";
 import { isPublicUrl, shortTeamNames, siteLink } from "./format.js";
 import { JsonStore } from "./store.js";
+import { BRACKET_PNG, bracketPictureKey, bracketPng } from "./bracketImage.js";
 import {
   championEmbed,
   draftEmbed,
@@ -1915,10 +1916,16 @@ export class TourManager {
    */
   private async refreshOverview(client: Client, tour: TourConfig, b: Bracket) {
     if (b.status !== "LIVE" && b.status !== "DONE") return;
-    const embed = overviewEmbed(b, this.siteUrl);
-    const sig = JSON.stringify(embed);
+    const embed: APIEmbed = overviewEmbed(b, this.siteUrl);
+    const sig = JSON.stringify(embed) + JSON.stringify(bracketPictureKey(b));
     if (this.overviews.get(tour.tournamentId) === sig) return;
-    const payload = { embeds: [embed], components: [], allowedMentions: { parse: [] } };
+    // The picture of the bracket, drawn like the website's. A picture that fails is left out: the text still goes up.
+    const png = await this.drawBracket(b).catch((e) => {
+      this.log("bracket picture failed:", e?.message);
+      return null;
+    });
+    const files = png ? [{ attachment: png, name: BRACKET_PNG }] : [];
+    const payload = { embeds: [png ? { ...embed, image: { url: `attachment://${BRACKET_PNG}` } } : embed], files, attachments: [], components: [], allowedMentions: { parse: [] } };
     const old = tour.draft ? await this.fetchMessage(client, tour.draft.channelId, tour.draft.messageId) : null;
     let msg = old;
     if (old) {
@@ -1933,6 +1940,9 @@ export class TourManager {
     if (!old || !this.overviews.has(tour.tournamentId)) await msg?.pin().catch(() => null);
     this.overviews.set(tour.tournamentId, sig);
   }
+
+  /** Draws the bracket picture (swapped out in tests). */
+  drawBracket: (b: Bracket) => Promise<Buffer | null> = bracketPng;
 
   private roleIdsOf(tid: string, teams: (Entry | null | undefined)[]) {
     const roles = this.tours.get(tid)?.teamRoles ?? {};
