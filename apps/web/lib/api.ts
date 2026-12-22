@@ -21,10 +21,26 @@ export const PUBLIC = { revalidate: 10 } as const;
 
 type ApiInit = RequestInit & { json?: unknown; revalidate?: number };
 
+/**
+ * A read waits at most this long. When the API is stuck or restarting, a page then shows its error
+ * quickly instead of hanging, and stuck page renders don't pile up on the server. Writes (uploads,
+ * draws) are not cut short.
+ */
+export const READ_TIMEOUT_MS = 15_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ApiError(504, "The API did not answer in time")), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 /** Calls the backend with the server-side API key. Never import this from client components. */
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   const { json, headers, revalidate, ...rest } = init;
-  const res = await fetch(`${API_URL}/api/v1${path}`, {
+  const read = !rest.method || rest.method.toUpperCase() === "GET";
+  const request = fetch(`${API_URL}/api/v1${path}`, {
     ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
     ...rest,
     headers: {
@@ -34,6 +50,9 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     },
     body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
+  // Raced rather than given an AbortSignal: a fetch with a signal is not shared between the parts of
+  // one page that ask for the same thing, which would double the reads.
+  const res = read ? await withTimeout(request, READ_TIMEOUT_MS) : await request;
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`, body.details);

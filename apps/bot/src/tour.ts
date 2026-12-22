@@ -388,6 +388,8 @@ export class TourManager {
   private roomFailures = new Map<string, string>();
   /** Tournaments being synced right now, so overlapping ticks don't create a room twice. */
   private syncing = new Map<string, Promise<void>>();
+  /** A sync waiting for the running one of its tournament; asks made meanwhile share it. */
+  private syncQueued = new Map<string, Promise<void>>();
   private syncRounds = 0;
   /** Rooms where the bot's own reopen button already said the result was cancelled. */
   private saidReopen = new Set<string>();
@@ -1418,9 +1420,19 @@ export class TourManager {
     const ids = only ? [only] : this.tours.entries().filter(([, t]) => everything || !t.finished || Object.values(t.rooms).some((r) => !r.closed)).map(([id]) => id);
     return Promise.all(
       ids.map((id) => {
-        const running = this.syncing.get(id);
-        // One sync per tournament at a time; a request during a sync runs right after it.
-        const next = (running ?? Promise.resolve()).then(() => this.syncOne(client, id)).catch((e) => this.log("sync failed:", e instanceof Error ? e.message : e));
+        // One sync per tournament at a time; asks during a sync run once, right after it. However many
+        // asks arrive (the 30 s timer, every website change, buttons), at most one waits: a slow sync used
+        // to grow an endless line of syncs, each reading the whole bracket from the API again.
+        const waiting = this.syncQueued.get(id);
+        if (waiting) return waiting;
+        const running = this.syncing.get(id) ?? Promise.resolve();
+        const next = running
+          .then(() => {
+            this.syncQueued.delete(id);
+            return this.syncOne(client, id);
+          })
+          .catch((e) => this.log("sync failed:", e instanceof Error ? e.message : e));
+        this.syncQueued.set(id, next);
         this.syncing.set(id, next);
         return next;
       }),

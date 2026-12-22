@@ -10,6 +10,10 @@ import { runStartup } from "./lib/lifecycle.js";
 import { backfillReserveSeasons } from "./lib/special.js";
 import { refreshTournamentStatuses, startTournamentStatusPoller } from "./lib/tournamentStatus.js";
 import { backfillSoloDrawAlerts, safely, startNotificationPoller } from "./lib/notifications.js";
+import { watchProcess } from "./lib/processWatch.js";
+
+// First, so a crash or a stall during start-up is in the log too.
+watchProcess();
 
 if (!process.env.DATABASE_URL?.trim()) {
   console.error("API configuration error: DATABASE_URL is missing. Set it in apps/api/.env or the process environment before starting the API. See apps/api/.env.example.");
