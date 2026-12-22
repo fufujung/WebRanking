@@ -2213,7 +2213,7 @@ components:
         lateMinutes: { type: integer, default: 15, description: "How late a team may check in before the other team can claim a walkover" }
         rosterMin: { type: integer, default: 3 }
         rosterMax: { type: integer, default: 5 }
-        maxTeams: { type: integer, nullable: true }
+        maxTeams: { type: integer, nullable: true, description: "Team registration limit in TEAM mode; maximum drawn teams in SOLO mode (sign-ups are unlimited)." }
         registrationOpen: { type: boolean, default: false }
         thirdPlaceMatch: { type: boolean, default: false, description: Single elimination only }
         grandFinalReset: { type: boolean, default: true, description: "Double elimination: a second final if the losers-bracket team wins the first" }

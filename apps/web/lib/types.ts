@@ -570,6 +570,7 @@ export interface SoloSignup {
 export interface SoloView {
   entryMode: "TEAM" | "SOLO";
   teamSize: number;
+  maxTeams: number | null;
   ranks: GameRank[];
   positions?: GamePosition[];
   registrationOpen: boolean;

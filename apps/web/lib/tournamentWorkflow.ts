@@ -10,7 +10,7 @@ export function registrationLabel(t: Tournament, teams: number) {
   // A confirmed draw takes precedence over the now-closed registration toggle.
   if (t.entryMode === "SOLO" && teams > 0) return "สุ่มทีมแล้ว / ปิดรับสมัคร";
   if (!t.registrationOpen) return "ปิดรับสมัคร";
-  if (t.maxTeams != null && teams >= t.maxTeams) return "ทีมครบแล้ว";
+  if (t.entryMode !== "SOLO" && t.maxTeams != null && teams >= t.maxTeams) return "ทีมครบแล้ว";
   return "เปิดรับสมัคร";
 }
 

@@ -41,13 +41,14 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
       setMsg(res ?? {});
       if (!res?.error || res.staleDraw) setDraw(null);
     });
-  const count = Math.floor(view.signups.length / view.teamSize);
+  const count = Math.min(Math.floor(view.signups.length / view.teamSize), view.maxTeams ?? Infinity);
+  const reserves = view.signups.length - count * view.teamSize;
   return (
     <div className="card stack solo-admin">
       <div className="row between">
         <div>
           <strong>ลงทะเบียนเดี่ยว {view.signups.length} คน</strong>
-          <span className="muted small"> · ได้ {count} ทีม ทีมละ {view.teamSize} คน{view.signups.length % view.teamSize ? ` · สำรอง ${view.signups.length % view.teamSize} คน (คนที่ลงหลังสุด)` : ""}</span>
+          <span className="muted small"> · สุ่มได้ {count} ทีม ทีมละ {view.teamSize} คน{reserves ? ` · สำรอง ${reserves} คน (คนที่ลงหลังสุด)` : ""}</span>
         </div>
         <span className="row">
           {view.drawn && <span className="pill pill-ok">สุ่มทีมแล้ว</span>}

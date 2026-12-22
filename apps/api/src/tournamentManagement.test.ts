@@ -75,6 +75,45 @@ test("solo signup locks mode and team size before a team exists", async () => {
   assert.equal((await call("PATCH", `/tournaments/${t.id}`, { teamSize: 5 })).status, 409);
 });
 
+test("108 solo signups can be reduced to a 32-team draw without losing registrations", async () => {
+  const game = await prisma.game.create({ data: { name: "Large solo draw", ranks: JSON.stringify([{ name: "Gold" }]) } });
+  const t = await event({ gameId: game.id, entryMode: "SOLO", teamSize: 3, maxTeams: 36, registrationOpen: true });
+  const players = [];
+  for (let i = 0; i < 108; i++) {
+    const player = await prisma.player.create({ data: { name: `Large draw ${i}`, gameId: game.id } });
+    players.push(player.id);
+    await prisma.soloSignup.create({ data: { tournamentId: t.id, playerId: player.id, position: ["GUARD", "FORWARD", "CENTER"][i % 3], rank: "Gold", createdAt: new Date(1700000000000 + i * 1000) } });
+  }
+  const patch = await call("PATCH", `/tournaments/${t.id}`, { maxTeams: 32 });
+  assert.equal(patch.status, 200, JSON.stringify(patch.body));
+  assert.equal(patch.body.maxTeams, 32);
+  assert.equal(patch.body.registrationOpen, true);
+  const view = await call("GET", `/tournaments/${t.id}/solo`);
+  assert.equal(view.body.maxTeams, 32);
+  assert.equal(view.body.signups.length, 108);
+  assert.equal(view.body.registrationOpen, true);
+  const draw = await call("POST", `/tournaments/${t.id}/solo/draw`);
+  assert.equal(draw.status, 200, JSON.stringify(draw.body));
+  assert.equal(draw.body.teams.length, 32);
+  const teams: string[][] = draw.body.teams.map((team: { players: { playerId: string }[] }) => team.players.map(p => p.playerId));
+  assert.ok(teams.every(team => team.length === 3));
+  assert.equal(new Set(teams.flat()).size, 96);
+  assert.deepEqual(draw.body.reserves.map((r: { playerId: string }) => r.playerId), players.slice(96));
+  assert.equal((await call("PATCH", `/tournaments/${t.id}`, { maxTeams: null })).status, 200);
+  const stale = await call("POST", `/tournaments/${t.id}/solo/teams`, { teams, revision: draw.body.revision });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.details.staleDraw, true);
+  assert.equal((await call("PATCH", `/tournaments/${t.id}`, { maxTeams: 32 })).status, 200);
+  const confirmed = await call("POST", `/tournaments/${t.id}/solo/teams`, { teams, revision: draw.body.revision });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+  assert.equal(await prisma.tournamentEntry.count({ where: { tournamentId: t.id } }), 32);
+  assert.equal(await prisma.soloSignup.count({ where: { tournamentId: t.id } }), 108);
+  assert.equal(confirmed.body.registrationOpen, false);
+  // Editing the next draw's limit does not mutate the confirmed roster.
+  assert.equal((await call("PATCH", `/tournaments/${t.id}`, { maxTeams: 30 })).status, 200);
+  assert.equal(await prisma.tournamentEntry.count({ where: { tournamentId: t.id } }), 32);
+});
+
 test("bracket lifecycle controls status; live and done rules stay locked while details stay editable", async () => {
   const t = await event({ format: "SINGLE_ELIMINATION" });
   assert.equal((await call("PATCH", `/tournaments/${t.id}`, { status: "ONGOING" })).status, 409);

@@ -118,6 +118,7 @@ interface TournamentFull {
   rosterMin: number;
   rosterMax: number;
   maxTeams: number | null;
+  entryMode?: "TEAM" | "SOLO";
   registrationOpen: boolean;
   bracketStatus: "NONE" | "DRAFT" | "LIVE" | "DONE";
   special: boolean;
@@ -401,7 +402,7 @@ export class ManageCommands {
         `${STATUS[t.status]} · สาย: ${BRACKET[t.bracketStatus]} · รับสมัคร: ${t.registrationOpen ? "เปิด" : "ปิด"}`,
         `เริ่ม ${thaiTime(t.startDate)}${t.endDate ? ` · จบ ${thaiDay(t.endDate)}` : ""}`,
         `${t.format ? FORMAT_NAMES[t.format] : "ไม่มีสาย (บันทึกผลอิสระ)"} · Bo${t.bestOf}${t.finalBestOf ? ` (รอบชิง Bo${t.finalBestOf})` : ""}`,
-        `ทีมละ ${t.rosterMin}-${t.rosterMax} คน · รับ ${t.maxTeams ?? "ไม่จำกัด"} ทีม · สายได้ ${t.lateMinutes} นาที`,
+        `ทีมละ ${t.rosterMin}-${t.rosterMax} คน · ${t.entryMode === "SOLO" ? "สุ่มสูงสุด" : "รับ"} ${t.maxTeams ?? "ไม่จำกัด"} ทีม · สายได้ ${t.lateMinutes} นาที`,
         `${t.teams.length} ทีม · ${t.matches.length} แมตช์${t.game ? ` · ${t.game}` : ""}${t.location ? ` · ${t.location}` : ""}`,
         t.special ? `⭐ เล่นเก่งปากเก่ง${t.season ? ` · ${t.season.name}` : ""}` : "",
         t.description ? `\n${t.description.slice(0, 500)}` : "",
@@ -675,7 +676,7 @@ export class ManageCommands {
     return modal(`mg:t3m:${id}`, `ทีม/เวลา ${t.name}`, [
       label("ผู้เล่นขั้นต่ำต่อทีม", box("rosterMin", { value: String(t.rosterMin), required: true, max: 2 })),
       label("ผู้เล่นสูงสุดต่อทีม", box("rosterMax", { value: String(t.rosterMax), required: true, max: 2 })),
-      label("รับกี่ทีม (ไม่ใส่ = ไม่จำกัด)", box("maxTeams", { value: t.maxTeams ? String(t.maxTeams) : null, max: 3 })),
+      label("ทีมสูงสุด (Solo: เฉพาะสุ่มทีม)", box("maxTeams", { value: t.maxTeams ? String(t.maxTeams) : null, max: 3 })),
       label("มาสายได้กี่นาที", box("lateMinutes", { value: String(t.lateMinutes), required: true, max: 3 })),
       label("เกม (ไม่ใส่ = ไม่ระบุ)", box("game", { value: t.game, max: 100 }), "ชื่อใหม่จะเพิ่มเกมให้"),
     ]);

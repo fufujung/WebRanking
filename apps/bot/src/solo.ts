@@ -27,6 +27,7 @@ export interface SoloSignup {
 export interface SoloView {
   entryMode: "TEAM" | "SOLO";
   teamSize: number;
+  maxTeams?: number | null;
   ranks: { name: string; iconUrl: string | null }[];
   registrationOpen: boolean;
   drawn: boolean;
@@ -53,7 +54,8 @@ const signupLine = (s: SoloSignup, n: number) => `${n}. ${s.discordId ? `<@${s.d
 export function soloPanel(b: Bracket, v: SoloView, siteUrl?: string): APIEmbed {
   const link = siteLink(siteUrl, `/tournaments/${b.tournamentId}`);
   const open = v.registrationOpen && !v.drawn && b.status !== "LIVE" && b.status !== "DONE";
-  const teams = Math.floor(v.signups.length / v.teamSize);
+  const teams = Math.min(Math.floor(v.signups.length / v.teamSize), v.maxTeams === undefined ? (b.maxTeams ?? Infinity) : (v.maxTeams ?? Infinity));
+  const reserves = v.signups.length - teams * v.teamSize;
   return fitEmbed({
     title: `Solo Tournament · ${open ? "🙋 เปิดรับลงชื่อเดี่ยว" : "🔒 ปิดรับลงชื่อ"}: ${b.name}`,
     url: isPublicUrl(link) ? link : undefined,
@@ -69,7 +71,7 @@ export function soloPanel(b: Bracket, v: SoloView, siteUrl?: string): APIEmbed {
     ].join("\n"),
     fields: [
       {
-        name: `ลงชื่อแล้ว (${v.signups.length} คน${teams >= 2 ? ` · ได้ ${teams} ทีม` : ""})`,
+        name: `ลงชื่อแล้ว (${v.signups.length} คน${teams >= 2 ? ` · ได้ ${teams} ทีม` : ""}${reserves ? ` · สำรอง ${reserves} คน` : ""})`,
         value: v.signups.map((s, i) => signupLine(s, i + 1)).join("\n") || "ยังไม่มี",
       },
     ],
