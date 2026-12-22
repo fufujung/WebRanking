@@ -36,8 +36,7 @@ const GROUPS: { heading: string; items: Item[] }[] = [
   {
     heading: "กิจกรรมคนดู",
     items: [
-      { href: "/admin/predict", label: "ทายผล · รางวัล", icon: "gift" },
-      { href: "/admin/draws", label: "Lucky Draw สุ่มแจกของ", icon: "dice" },
+      { href: "/admin/predict", label: "ทายผล · overlay", icon: "gift" },
       { href: "/admin/ads", label: "โฆษณาร้าน", icon: "megaphone" },
     ],
   },

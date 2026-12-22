@@ -936,9 +936,6 @@ h4 { font-size: 15px; font-weight: 700; }
 .pick-amount .grow { flex: 1 1 120px; }
 .predict-rules ul { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 6px; }
 .predict-rules h2 { margin-top: 0; }
-.reward-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-.reward-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
-.reward-code { font-size: 15px; font-weight: 700; letter-spacing: 1px; padding: 4px 10px; border-radius: 8px; background: var(--bg-soft); border: 1px dashed var(--accent); user-select: all; word-break: break-all; }
 .watch-toast { position: fixed; right: 16px; bottom: 16px; z-index: 50; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--accent); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); font-weight: 600; max-width: calc(100vw - 32px); }
 @media (max-width: 480px) { .pick-teams { grid-template-columns: minmax(0, 1fr); } .market-card { padding: 18px; } }
 /* Organizers pick players from the substitutes or season list */
@@ -1004,20 +1001,6 @@ label.pick-row { display: flex; flex-direction: row; align-items: center; text-a
 .predict-lock { flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border); }
 .predict-lock-all { flex-wrap: wrap; gap: 10px; margin-bottom: 12px; border-color: var(--accent); }
 .predict-lock-all .row { flex-wrap: wrap; }
-
-/* Lucky draw admin */
-.draw-keyword { font-size: 20px; }
-.draw-keyword b { color: var(--accent); font-size: 26px; }
-.draw-count { text-align: right; color: var(--muted); }
-.draw-count b { display: block; font-size: 36px; color: var(--text); line-height: 1.1; }
-.draw-winner, .draw-entry { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-soft); flex-wrap: wrap; }
-.draw-winner { border-color: var(--accent); }
-.draw-voided { opacity: .55; border-color: var(--border); }
-.draw-voided strong { text-decoration: line-through; }
-.draw-winner .grow, .draw-entry .grow { flex: 1; min-width: 0; }
-.draw-place { font-weight: 700; color: var(--accent); min-width: 32px; }
-.draw-list { display: flex; flex-direction: column; gap: 6px; max-height: 480px; overflow-y: auto; }
-.draw-entry { padding: 6px 10px; }
 
 /* Random draw from the เล่นเก่งปากเก่ง substitutes (admin) */
 .reserve-draw { margin-bottom: 16px; }

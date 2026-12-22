@@ -84,15 +84,3 @@ export async function watchPing(): Promise<{ amount: number; coins: number } | n
     return null;
   }
 }
-
-export async function confirmReward(id: string): Promise<PredictState> {
-  const m = await getMember();
-  if (!m) return { error: "เข้าสู่ระบบด้วย Discord ก่อน" };
-  try {
-    await api(`/predict/members/${m.id}/rewards/${encodeURIComponent(id)}/received`, { method: "POST" });
-    revalidatePath("/predict");
-    return { ok: "ขอบคุณที่ยืนยัน" };
-  } catch (e) {
-    return { error: explain(e) };
-  }
-}

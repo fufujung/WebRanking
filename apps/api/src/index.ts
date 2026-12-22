@@ -4,7 +4,6 @@ import { recomputeRatings } from "./lib/elo.js";
 import { backfillPlayerUids, backfillPositions } from "./lib/players.js";
 import { backfillGames } from "./lib/games.js";
 import { backfillPlayerRanks } from "./lib/playerRegistration.js";
-import { startDrawPoller } from "./lib/draws.js";
 import { tuneDatabase } from "./lib/db.js";
 import { runStartup } from "./lib/lifecycle.js";
 import { backfillReserveSeasons } from "./lib/special.js";
@@ -45,5 +44,3 @@ void runStartup(async () => {
   startNotificationPoller();
 });
 
-// Lucky draws: close the ones whose time is up and read the YouTube chat of the open ones.
-startDrawPoller();

@@ -129,7 +129,7 @@ Deleted tournaments can be restored from the trash within 30 days, including ava
 - Create, edit, filter, and search tournaments, matches, players, teams, games, and guilds.
 - Enter individual game scoreboards manually or prepare result drafts with local OCR or optional AI-assisted extraction.
 - Upload images by selecting a file, dragging and dropping, or pasting from the clipboard.
-- Manage seasons, ranks, predictions, rewards, advertisements, API keys, and recoverable deleted tournaments.
+- Manage seasons, ranks, predictions, advertisements, API keys, and recoverable deleted tournaments.
 
 ### Player accounts, teams, and guilds
 
@@ -160,7 +160,7 @@ The special competition system maintains a separate MMR ladder and statistics fr
 - Season and tournament story pages support ordered Facebook post links.
 - Private reserve contact information is visible only to authorized organizers.
 
-### Predictions and rewards
+### Predictions
 
 The prediction system uses free virtual coins that cannot be purchased, sold, or exchanged for money.
 
@@ -168,17 +168,12 @@ The prediction system uses free virtual coins that cannot be purchased, sold, or
 - Predictions for match winners, individual games, tournament champions, and custom pairs. Organizers open each one (website ทายผล tab or `/predict match` / `/predict pair` in Discord); nothing opens by itself, so Discord only gets the cards organizers asked for.
 - Automatic settlement, refunds, and corrections when match results change.
 - Tournament, season, and overall leaderboards.
-- Organizer-managed prize distribution, coupon codes, delivery status, and member confirmation.
-- Members can view their rewards at `/predict#rewards`.
 - Live-stream prediction overlay: `/overlay/predict`, designed for OBS and vMix.
 
-Coin rules are defined in `apps/api/src/lib/predict.ts`. Individual predictions and prize codes are private.
+Coin rules are defined in `apps/api/src/lib/predict.ts`. Individual predictions are private.
 
-### Lucky Draw and community tools
+### Community tools
 
-- Lucky Draw rounds with configurable prizes, entry keywords, eligibility settings, and winner counts.
-- Entries via YouTube live chat, Discord, or manually supplied names.
-- Live-stream overlay at `/overlay/draw`, with configurable placement and scale.
 - Blacklist records for missed matches, including the default 20 MMR penalty, reversal when the result changes, and organizer overrides.
 - Scheduled advertisements in the header, homepage, and dismissible popup, with click tracking.
 - Live updates for supported public pages without a manual refresh.
@@ -196,7 +191,7 @@ Follow applicable promotional and giveaway requirements when organizing prize ca
 | `/tournaments`               | Tournament listings and registration               |
 | `/teams`, `/guilds`          | Team and guild directories                         |
 | `/special`, `/special/story` | Special competition rankings, seasons, and stories |
-| `/predict`                   | Predictions, coin wallet, and rewards              |
+| `/predict`                   | Predictions, coin wallet, and leaderboards         |
 | `/blacklist`                 | Active blacklist entries                           |
 | `/me`                        | Member profiles, teams, and guilds                 |
 | `/notifications`             | Match alerts and daily coin claim                  |
@@ -272,8 +267,7 @@ The bot reads result posts and scoreboard screenshots, prepares a draft, and req
 | `/season story`, `/tour addteam`                        | Season stories and team selection                                                |
 | `/blacklist`, `/trash`                                  | Manage penalties and restore tournaments                                         |
 | `/coins`, `/predict`                                    | Daily coins, predictions, and leaderboards                                       |
-| `/luckydraw`                                            | Create, open, close, and draw prize rounds                                       |
-| `/manage`                                               | Organizer actions for matches, tournaments, seasons, players, teams, and rewards |
+| `/manage`                                               | Organizer actions for matches, tournaments, seasons, players, and teams          |
 
 Tournament rooms support check-in, result submission, organizer disputes, and automatic bracket progression. Web and bot operations use the same data, so registrations and match results remain synchronized.
 
@@ -291,7 +285,6 @@ The setup command generates local configuration from the included example files.
 | `CORS_ORIGINS`                         | Comma-separated allowed browser origins               |
 | `UPLOAD_DIR`                           | Uploaded image storage directory                      |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Optional AI-assisted scoreboard extraction            |
-| `YOUTUBE_API_KEY`                      | Optional YouTube live-chat integration for Lucky Draw |
 
 ### Web — `apps/web/.env.local`
 

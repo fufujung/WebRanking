@@ -1,10 +1,9 @@
 /**
  * /manage in Discord: what organizers do in the website's admin, for any match, tournament, season, team
- * or player on the site (not only tournaments the bot runs), plus the prediction prize codes and prizes.
+ * or player on the site (not only tournaments the bot runs).
  * Every view is ephemeral; edits open a form (modal) filled with the current values, and deleting asks
  * for a second press. Every command, button, menu and form checks that the person is an organizer.
  */
-import { randomBytes } from "node:crypto";
 import {
   ActionRowBuilder,
   ApplicationCommandOptionType as O,
@@ -21,7 +20,6 @@ import {
   type ButtonInteraction,
   type ChatInputCommandInteraction,
   type ModalSubmitInteraction,
-  type StringSelectMenuInteraction,
 } from "discord.js";
 import { thaiError, type Api } from "./api.js";
 import { fitEmbed, isPublicUrl, RED, siteLink } from "./format.js";
@@ -41,19 +39,6 @@ export const manageCommand: ApplicationCommandData = {
     { type: O.Subcommand, name: "season", description: "แก้ซีซั่น ต้นเรื่อง หรือลบซีซั่น", options: [ac("season", "ซีซั่น")] },
     { type: O.Subcommand, name: "team", description: "แก้ชื่อทีม หรือลบทีม", options: [ac("team", "ทีม")] },
     { type: O.Subcommand, name: "player", description: "แก้ชื่อ/UID ผู้เล่น หรือลบผู้เล่น", options: [ac("player", "ผู้เล่น")] },
-    { type: O.Subcommand, name: "codes", description: "โค้ดรางวัลทายผล: ดูจำนวน เพิ่มโค้ด ลบโค้ดที่ยังไม่ใช้" },
-    {
-      type: O.Subcommand,
-      name: "reward",
-      description: "ให้รางวัลทายผลกับคนหนึ่งคน (บอท DM ไปบอกเอง)",
-      options: [
-        { type: O.User, name: "user", description: "ผู้ได้รางวัล", required: true },
-        { type: O.String, name: "title", description: "ชื่อรางวัล เช่น ส่วนลด 50 บาท", required: true, maxLength: 100 },
-        { type: O.String, name: "codes", description: "แจกโค้ดจากกลุ่มนี้ (ไม่ใส่ = ของรางวัล ผู้จัดส่งเอง)", autocomplete: true },
-        { type: O.String, name: "note", description: "หมายเหตุถึงผู้ได้รางวัล", maxLength: 300 },
-      ],
-    },
-    { type: O.Subcommand, name: "rewards", description: "รางวัลทายผลที่ให้ไปแล้ว: ทำเครื่องหมายว่าส่งแล้ว หรือลบ" },
   ],
 };
 
@@ -140,28 +125,11 @@ interface Story {
   title: string | null;
   url: string;
 }
-interface CodeGroup {
-  label: string;
-  total: number;
-  left: number;
-}
-interface RewardRow {
-  id: string;
-  discordId: string;
-  title: string;
-  kind: "CODE" | "ITEM";
-  status: "PENDING" | "SENT" | "RECEIVED";
-  place: number | null;
-  createdAt: string;
-  predictor: { name: string } | null;
-  codeLabel: string | null;
-}
 
 // ---------- Helpers ----------
 
 const STATUS = { UPCOMING: "กำลังจะมาถึง", ONGOING: "กำลังแข่ง", COMPLETED: "จบแล้ว" } as const;
 const BRACKET = { NONE: "ยังไม่จัดสาย", DRAFT: "ร่างสาย", LIVE: "กำลังแข่ง", DONE: "จบแล้ว" } as const;
-const REWARD = { PENDING: "รอส่ง", SENT: "ส่งแล้ว", RECEIVED: "ได้รับแล้ว" } as const;
 const BEST_OF = [1, 3, 5, 7, 9];
 const BKK = 7 * 3600_000;
 
@@ -302,9 +270,6 @@ export function editedMatchBody(m: FullMatch, change: { scoreA: number; scoreB: 
 type Reply = { content?: string; embeds?: APIEmbed[]; components?: ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder>[] };
 
 export class ManageCommands {
-  /** Code labels waiting for a second press to delete (labels are too long for a button id). */
-  private labels = new Map<string, { label: string; at: number }>();
-
   constructor(
     private api: Api,
     private siteUrl?: string,
@@ -324,24 +289,6 @@ export class ManageCommands {
       if (sub === "season") return void (await i.editReply(await this.seasonView(i.options.getString("season", true))));
       if (sub === "team") return void (await i.editReply(await this.teamView(i.options.getString("team", true))));
       if (sub === "player") return void (await i.editReply(await this.playerView(i.options.getString("player", true))));
-      if (sub === "codes") return void (await i.editReply(await this.codesView()));
-      if (sub === "rewards") return void (await i.editReply(await this.rewardsView()));
-      if (sub === "reward") {
-        const user = i.options.getUser("user", true);
-        const codes = i.options.getString("codes");
-        const note = i.options.getString("note");
-        const r = await this.api.post<{ given: number }>("/predict/rewards", {
-          discordId: user.id,
-          title: i.options.getString("title", true),
-          kind: codes ? "CODE" : "ITEM",
-          ...(codes ? { codeLabel: codes } : {}),
-          ...(note ? { note } : {}),
-        });
-        return void (await i.editReply({
-          content: `🎁 ให้รางวัล <@${user.id}> แล้ว (${r.given} รางวัล)${codes ? ` ใช้โค้ดกลุ่ม ${codes}` : " ผู้จัดส่งของเอง"}\nบอทจะ DM ไปบอกภายในไม่กี่นาที`,
-          allowedMentions: { parse: [] },
-        } as Reply));
-      }
     } catch (e) {
       await i.editReply(`❌ ${thaiError(e)}`).catch(() => null);
     }
@@ -369,10 +316,6 @@ export class ManageCommands {
       if (focused.name === "team" || focused.name === "player") {
         const { data } = await this.api.get<Page<{ id: string; name: string; uid?: string | null; team?: { name: string } | null }>>(`/${focused.name}s?search=${enc(q)}&limit=25`);
         return void (await i.respond(data.map((x) => choice(`${x.name}${x.uid ? ` · UID ${x.uid}` : ""}${x.team ? ` (${x.team.name})` : ""}`, x.id))));
-      }
-      if (focused.name === "codes") {
-        const { data } = await this.api.get<{ data: CodeGroup[] }>("/predict/codes");
-        return void (await i.respond(data.filter((c) => c.left > 0 && c.label.toLowerCase().includes(q)).slice(0, 25).map((c) => choice(`${c.label} (เหลือ ${c.left})`, c.label))));
       }
       await i.respond([]);
     } catch {
@@ -470,50 +413,6 @@ export class ManageCommands {
     };
   }
 
-  private async codesView(notice = ""): Promise<Reply> {
-    const { data } = await this.api.get<{ data: CodeGroup[] }>("/predict/codes");
-    const components: Reply["components"] = [row(button("mg:ca", "➕ เพิ่มโค้ด", ButtonStyle.Primary))];
-    const deletable = data.filter((c) => c.left > 0);
-    if (deletable.length) {
-      components.push(
-        new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-          new StringSelectMenuBuilder()
-            .setCustomId("mg:cx")
-            .setPlaceholder("🗑️ ลบโค้ดที่ยังไม่ใช้ของกลุ่ม…")
-            .addOptions(deletable.slice(0, 25).map((c, n) => ({ label: c.label.slice(0, 100), description: `เหลือ ${c.left} โค้ด`, value: String(n) }))),
-        ),
-      );
-    }
-    const lines = data.map((c) => `• **${c.label}** เหลือ ${c.left} / ${c.total} โค้ด`);
-    return {
-      content: `${notice ? `${notice}\n\n` : ""}🎟️ กองโค้ดรางวัลทายผล (ไม่แสดงตัวโค้ด)\n${lines.length ? lines.join("\n") : "ยังไม่มีโค้ด กด ➕ เพิ่มโค้ด"}`.slice(0, 1990),
-      embeds: [],
-      components,
-    };
-  }
-
-  private async rewardsView(notice = ""): Promise<Reply> {
-    const { data } = await this.api.get<{ data: RewardRow[] }>("/predict/rewards");
-    const shown = data.slice(0, 25);
-    const name = (r: RewardRow) => r.predictor?.name ?? r.discordId;
-    const lines = shown.slice(0, 15).map((r) => `• <@${r.discordId}> ${name(r)} · ${r.title}${r.place ? ` (อันดับ ${r.place})` : ""} · ${r.kind === "CODE" ? `โค้ด ${r.codeLabel ?? ""}` : "ของรางวัล"} · ${REWARD[r.status]} · ${thaiDay(r.createdAt)}`);
-    const components: Reply["components"] = [];
-    const pending = shown.filter((r) => r.kind === "ITEM" && r.status === "PENDING");
-    const option = (r: RewardRow) => ({ label: `${name(r)} · ${r.title}`.slice(0, 100), description: `${REWARD[r.status]} · ${thaiDay(r.createdAt)}`, value: r.id });
-    if (pending.length) {
-      components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId("mg:rs").setPlaceholder("📦 ทำเครื่องหมายว่าส่งของแล้ว…").addOptions(pending.map(option))));
-    }
-    if (shown.length) {
-      components.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId("mg:rx").setPlaceholder("🗑️ ลบรางวัล…").addOptions(shown.map(option))));
-    }
-    const more = data.length > lines.length ? `\n…และอีก ${data.length - lines.length} รายการ ดูที่หลังบ้านเว็บ` : "";
-    return {
-      content: `${notice ? `${notice}\n\n` : ""}🎁 รางวัลทายผลล่าสุด\n${lines.length ? lines.join("\n") : "ยังไม่มีรางวัล ให้รางวัลด้วย `/manage reward`"}${more}`.slice(0, 1990),
-      embeds: [],
-      components,
-    };
-  }
-
   // ---------- Buttons ----------
 
   async onButton(i: ButtonInteraction, organizer: boolean) {
@@ -550,13 +449,6 @@ export class ManageCommands {
             ]),
           ));
         }
-        case "ca":
-          return void (await i.showModal(
-            modal("mg:cam", "เพิ่มโค้ดรางวัล", [
-              label("กลุ่มโค้ด", box("label", { required: true, max: 60, placeholder: "เช่น ส่วนลด 50 บาท" }), "โค้ดกลุ่มเดียวกันมีมูลค่าเท่ากัน"),
-              label("โค้ด", box("text", { required: true, max: 4000, paragraph: true, placeholder: "วางโค้ด บรรทัดละ 1 โค้ด" }), "ใช้ครั้งเดียว ห้ามซ้ำ"),
-            ]),
-          ));
         // Destructive: ask first.
         case "md":
           return void (await i.reply({ ephemeral: true, content: "ลบแมตช์นี้ถาวร? สถิติและ MMR จะคำนวณใหม่ (กู้คืนไม่ได้)", components: confirmRow(`mg:mdy:${id}`, "ลบแมตช์") }));
@@ -591,54 +483,12 @@ export class ManageCommands {
         case "pdy":
           await this.api.delete(`/players/${enc(id)}`);
           return void (await i.update({ content: "🗑️ ลบผู้เล่นแล้ว", embeds: [], components: [] }));
-        case "cxy": {
-          const held = this.labels.get(id);
-          this.labels.delete(id);
-          if (!held) return void (await i.update({ content: "ปุ่มนี้หมดอายุแล้ว เปิด `/manage codes` ใหม่", components: [] }));
-          await this.api.delete(`/predict/codes?label=${enc(held.label)}`);
-          return void (await i.update({ content: `🗑️ ลบโค้ดที่ยังไม่ใช้ของกลุ่ม **${held.label}** แล้ว (โค้ดที่แจกไปแล้วยังอยู่กับผู้ได้รางวัล)`, components: [] }));
-        }
-        case "rxy":
-          await this.api.delete(`/predict/rewards/${enc(id)}`);
-          return void (await i.update({ content: "🗑️ ลบรางวัลแล้ว", components: [] }));
       }
     } catch (e) {
       const text = `❌ ${thaiError(e)}`;
       if (i.deferred || i.replied) await i.editReply({ content: text }).catch(() => null);
       else await i.reply({ ephemeral: true, content: text }).catch(() => null);
     }
-  }
-
-  async onSelect(i: StringSelectMenuInteraction, organizer: boolean) {
-    const [, action] = i.customId.split(":");
-    if (!organizer) return void (await i.reply({ ephemeral: true, content: NOT_ORGANIZER_BUTTON }));
-    const value = i.values[0];
-    try {
-      if (action === "cx") {
-        // The menu holds positions in the pool list; read the label again so a changed pool can't mix them up.
-        const { data } = await this.api.get<{ data: CodeGroup[] }>("/predict/codes");
-        const group = data.filter((c) => c.left > 0)[Number(value)];
-        if (!group) return void (await i.reply({ ephemeral: true, content: "ไม่พบกลุ่มโค้ดนี้แล้ว เปิด `/manage codes` ใหม่" }));
-        this.prune();
-        const token = randomBytes(6).toString("hex");
-        this.labels.set(token, { label: group.label, at: Date.now() });
-        return void (await i.reply({ ephemeral: true, content: `ลบโค้ดที่ยังไม่ใช้ของกลุ่ม **${group.label}** ทั้ง ${group.left} โค้ด?`, components: confirmRow(`mg:cxy:${token}`, "ลบโค้ด") }));
-      }
-      if (action === "rx") return void (await i.reply({ ephemeral: true, content: "ลบรางวัลนี้? ถ้าเป็นโค้ด โค้ดจะถูกลบด้วย (ไม่คืนเข้ากอง เพราะผู้ได้รางวัลเห็นแล้ว)", components: confirmRow(`mg:rxy:${value}`, "ลบรางวัล") }));
-      if (action === "rs") {
-        await i.deferUpdate();
-        await this.api.patch(`/predict/rewards/${enc(value)}`, { status: "SENT" });
-        return void (await i.editReply(await this.rewardsView("📦 ทำเครื่องหมายว่าส่งแล้ว")));
-      }
-    } catch (e) {
-      const text = `❌ ${thaiError(e)}`;
-      if (i.deferred || i.replied) await i.editReply({ content: text }).catch(() => null);
-      else await i.reply({ ephemeral: true, content: text }).catch(() => null);
-    }
-  }
-
-  private prune() {
-    for (const [k, v] of this.labels) if (Date.now() - v.at > 30 * 60_000) this.labels.delete(k);
   }
 
   // ---------- Forms ----------
@@ -786,13 +636,6 @@ export class ManageCommands {
         await i.deferReply({ ephemeral: true });
         await this.api.patch(`/players/${enc(parts[2])}`, { name: text("name"), nickname: text("nickname") || null, uid: text("uid") || null });
         return void (await done(await this.playerView(parts[2], "✅ บันทึกแล้ว")));
-      }
-      if (action === "cam") {
-        await i.deferReply({ ephemeral: true });
-        const r = await this.api.post<{ added: number; duplicates: number; invalid: string[] }>("/predict/codes", { label: text("label"), text: i.fields.getTextInputValue("text") });
-        // Never echo the codes themselves, not even the bad ones.
-        const notice = `✅ เพิ่ม ${r.added} โค้ด${r.duplicates ? ` · ซ้ำ ${r.duplicates}` : ""}${r.invalid.length ? ` · รูปแบบไม่ถูก ${r.invalid.length} (ใช้ A-Z 0-9 _ - ยาว 4-64)` : ""}`;
-        return void (await done(await this.codesView(notice)));
       }
     } catch (e) {
       const t = `❌ ${thaiError(e)}`;

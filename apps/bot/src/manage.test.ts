@@ -1,6 +1,5 @@
 /**
- * The organizer tools in Discord (/manage, /blacklist delete, /luckydraw open, the prize DM's "received"
- * button), against the real API (in-process, temporary database) with stand-ins for Discord.
+ * The organizer tools in Discord (/manage, /blacklist delete), against the real API (in-process, temporary database) with stand-ins for Discord.
  * Organizers here are people with Manage Server; everyone else must be refused by every command,
  * button, menu and form.
  */
@@ -32,7 +31,6 @@ const { parseStories } = await import("./manage.js");
 
 const ORG = "600000000000000001";
 const FAN = "600000000000000002";
-const WINNER = "600000000000000003";
 const SITE = "https://ranking.example";
 
 let server: Server;
@@ -103,7 +101,6 @@ function command(name: string, sub: string | null, options: Record<string, unkno
   } as any;
 }
 const press = (customId: string, userId = ORG) => ({ ...base(userId), customId }) as any;
-const choose = (customId: string, values: string[], userId = ORG) => ({ ...base(userId), customId, values }) as any;
 function submit(customId: string, values: Record<string, string>, selects: Record<string, string> = {}, userId = ORG) {
   return {
     ...base(userId),
@@ -183,15 +180,12 @@ describe("non-organizers are refused everywhere", () => {
     await bot.onAutocomplete(ac);
     assert.deepEqual(last(ac), []);
 
-    for (const id of [`mg:mdy:${ids.match}`, `mg:tdy:${ids.cup}`, `mg:me:${ids.match}`, `mg:kdy:${ids.alpha}`, `mg:pdy:${ids.ace}`, "mg:cxy:abc", "mg:rxy:x"]) {
+    for (const id of [`mg:mdy:${ids.match}`, `mg:tdy:${ids.cup}`, `mg:me:${ids.match}`, `mg:kdy:${ids.alpha}`, `mg:pdy:${ids.ace}`]) {
       const b = press(id, FAN);
       await bot.onButton(b);
       assert.match(said(last(b)), refused, id);
       assert.equal(b.modal, null);
     }
-    const menu = choose("mg:rx", ["x"], FAN);
-    await bot.onSelect(menu);
-    assert.match(said(last(menu)), refused);
     const form = submit(`mg:mem:${ids.match}`, { scoreA: "0", scoreB: "2" }, {}, FAN);
     await bot.onModal(form);
     assert.match(said(last(form)), refused);
@@ -392,78 +386,6 @@ describe("seasons, teams and players", () => {
   });
 });
 
-describe("prediction prizes", () => {
-  test("codes are added by pasting, counted by label (never shown), and unused ones deleted after a confirm", async () => {
-    const view = command("manage", "codes", {});
-    await bot.onCommand(view);
-    assert.match(said(last(view)), /ยังไม่มีโค้ด/);
-
-    const add = press("mg:ca");
-    await bot.onButton(add);
-    assert.equal(add.modal.custom_id, "mg:cam");
-    const paste = submit("mg:cam", { label: "ส่วนลด 50 บาท", text: "CODE-AAAA\nCODE-BBBB\nCODE-AAAA\nbad!" });
-    await bot.onModal(paste);
-    const out = said(last(paste));
-    assert.match(out, /✅ เพิ่ม 2 โค้ด · ซ้ำ 1 · รูปแบบไม่ถูก 1/);
-    assert.match(out, /ส่วนลด 50 บาท\*\* เหลือ 2 \/ 2 โค้ด/);
-    assert.doesNotMatch(out, /CODE-AAAA|bad!/, "codes are never echoed");
-
-    const pick = choose("mg:cx", ["0"]);
-    await bot.onSelect(pick);
-    assert.match(said(last(pick)), /ทั้ง 2 โค้ด/);
-    const [yes] = customIds(last(pick));
-    assert.match(yes, /^mg:cxy:[0-9a-f]{12}$/);
-    await bot.onButton(press(yes));
-    assert.equal(await prisma.rewardCode.count(), 0);
-    const again = press(yes);
-    await bot.onButton(again);
-    assert.match(said(last(again)), /หมดอายุ/, "a token works once");
-  });
-
-  test("a prize for one predictor: given, DMed with a ✅ button only the winner can use, marked sent, deleted", async () => {
-    await api.post(`/predict/members/${WINNER}/daily`, { name: "Winner" });
-    const nobody = command("manage", "reward", { user: FAN, title: "เสื้อทีม" });
-    await bot.onCommand(nobody);
-    assert.match(said(last(nobody)), /❌ ยังไม่มีผู้เล่นทายผล/);
-
-    const give = command("manage", "reward", { user: WINNER, title: "เสื้อทีม", note: "ส่งไซซ์มาใน DM" });
-    await bot.onCommand(give);
-    assert.match(said(last(give)), /ให้รางวัล <@600000000000000003> แล้ว \(1 รางวัล\) ผู้จัดส่งของเอง/);
-    const reward = await prisma.reward.findFirstOrThrow({ where: { discordId: WINNER } });
-
-    await bot.predict.sync(client);
-    const dm = dms.find((d) => d.to === WINNER)!;
-    assert.match(dm.payload.content, /ได้รางวัล \*\*เสื้อทีม\*\*/);
-    assert.deepEqual(customIds(dm.payload), [`pk:got:${reward.id}`]);
-
-    const list = command("manage", "rewards", {});
-    await bot.onCommand(list);
-    assert.match(said(last(list)), /Winner · เสื้อทีม · ของรางวัล · รอส่ง/);
-    assert.deepEqual(customIds(last(list)), ["mg:rs", "mg:rx"]);
-    const sent = choose("mg:rs", [reward.id]);
-    await bot.onSelect(sent);
-    assert.match(said(last(sent)), /ส่งแล้ว/);
-    assert.equal((await prisma.reward.findUniqueOrThrow({ where: { id: reward.id } })).status, "SENT");
-
-    // Someone else pressing the winner's button (a forwarded DM) is refused by the API.
-    const other = press(`pk:got:${reward.id}`, FAN);
-    await bot.onButton(other);
-    assert.doesNotMatch(said(last(other)), /✅/);
-    assert.equal((await prisma.reward.findUniqueOrThrow({ where: { id: reward.id } })).status, "SENT");
-    const got = press(`pk:got:${reward.id}`, WINNER);
-    await bot.onButton(got);
-    assert.match(said(last(got)), /✅ บันทึกแล้วว่าได้รับรางวัล/);
-    assert.deepEqual(got.message.edits.at(-1), { components: [] }, "the button goes away");
-    assert.equal((await prisma.reward.findUniqueOrThrow({ where: { id: reward.id } })).status, "RECEIVED");
-
-    const del = choose("mg:rx", [reward.id]);
-    await bot.onSelect(del);
-    assert.deepEqual(customIds(last(del)), [`mg:rxy:${reward.id}`, "mg:no"]);
-    await bot.onButton(press(`mg:rxy:${reward.id}`));
-    assert.equal(await prisma.reward.count(), 0);
-  });
-});
-
 describe("predicting round by round (BO5)", () => {
   test("/predict pair bestof:5 opens the match and round 1; organizers settle rounds from the rounds button, the match closes at 3", async () => {
     const t = (await api.post<{ id: string }>("/tournaments", { name: "Round Cup", startDate: "2026-11-01T12:00:00Z" })).id;
@@ -518,31 +440,7 @@ describe("predicting round by round (BO5)", () => {
   });
 });
 
-describe("lucky draw drafts and blacklist delete", () => {
-  test("/luckydraw open lists drafts made on the website and opens one", async () => {
-    const draft = await api.post<{ id: string }>("/draws", { title: "แจกคีย์บอร์ด", keyword: "#OT1" });
-    const nope = command("luckydraw", "open", {}, FAN);
-    await bot.onCommand(nope);
-    assert.match(said(last(nope)), refused);
-
-    const ac = command("luckydraw", "open", { focused: "draw", value: "" });
-    await bot.onAutocomplete(ac);
-    assert.deepEqual(last(ac).map((c: any) => c.value), [draft.id]);
-
-    const list = command("luckydraw", "open", {});
-    await bot.onCommand(list);
-    assert.match(said(last(list)), /แจกคีย์บอร์ด · พิมพ์ `#OT1`/);
-    assert.deepEqual(customIds(last(list)), [`ld:open:${draft.id}`]);
-    const sneaky = press(`ld:open:${draft.id}`, FAN);
-    await bot.onButton(sneaky);
-    assert.match(said(last(sneaky)), refused);
-    assert.equal((await prisma.luckyDraw.findUniqueOrThrow({ where: { id: draft.id } })).status, "DRAFT");
-    const open = press(`ld:open:${draft.id}`);
-    await bot.onButton(open);
-    assert.match(said(last(open)), /เปิดรับ \*\*แจกคีย์บอร์ด\*\* แล้ว/);
-    assert.equal((await prisma.luckyDraw.findUniqueOrThrow({ where: { id: draft.id } })).status, "OPEN");
-  });
-
+describe("blacklist delete", () => {
   test("/blacklist delete asks first and is for organizers only", async () => {
     const e = await api.post<{ id: string }>("/blacklist", { playerId: ids.ace, reason: "ใส่ผิดคน", penalty: 20 });
     const nope = command("blacklist", "delete", { entry: e.id }, FAN);

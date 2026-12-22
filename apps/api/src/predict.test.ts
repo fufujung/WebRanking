@@ -368,56 +368,11 @@ describe("predictions", () => {
     }
   });
 
-  test("organizers paste shop codes and give them to the top of a leaderboard; codes stay private", async () => {
-    const pasted = await ok("POST", "/predict/codes", { label: "ส่วนลด 50", text: "AAAA1111\nBBBB2222, CCCC3333\nAAAA1111\nbad code!" });
-    assert.equal(pasted.added, 3);
-    assert.equal(pasted.duplicates, 1);
-    assert.deepEqual(pasted.invalid, ["bad", "code!"]);
-    assert.equal((await call("POST", "/predict/codes", { label: "x", text: "ZZZZ9999" }, reader)).status, 403);
-    assert.deepEqual((await ok("GET", "/predict/codes")).data, [{ label: "ส่วนลด 50", total: 3, left: 3 }]);
-    assert.equal(JSON.stringify(await ok("GET", "/predict/codes")).includes("AAAA1111"), false, "the pool never lists codes");
-
-    // A finished tournament: Carol called it, Bob did not.
-    const t = await newTournament();
-    const a = await registerTeam(t.id, "Eagles");
-    const b = await registerTeam(t.id, "Foxes");
-    await ok("POST", `/tournaments/${t.id}/bracket/seed`, { method: "manual", order: [a.id, b.id] });
-    await ok("POST", `/tournaments/${t.id}/bracket/start`);
-    await ok("POST", `/tournaments/${t.id}/bracket/schedule`, { match: "M1", scheduledAt: soon() });
-    await openAll(t.id);
-    const m = (await markets(t.id)).markets.find((x: any) => x.kind === "MATCH");
-    assert.equal((await bet(carol, m.id, a.id, 10)).status, 200);
-    assert.equal((await bet(bob, m.id, b.id, 10)).status, 200);
-    const early = await call("POST", "/predict/rewards", { title: "อันดับ 1", codeLabel: "ส่วนลด 50", tournamentId: t.id });
-    assert.equal(early.status, 409, "nobody has won anything yet");
-    await ok("POST", `/tournaments/${t.id}/bracket/matches/M1/result`, { scoreA: 2, scoreB: 1 });
-    const top = await ok("POST", "/predict/rewards", { title: "อันดับ 1", codeLabel: "ส่วนลด 50", tournamentId: t.id, from: 1, to: 3 });
-    assert.equal(top.given, 1, "only people who came out ahead win prizes");
-    assert.equal(top.data[0].discordId, carol);
-    assert.equal(top.data[0].place, 1);
-    const one = await ok("POST", "/predict/rewards", { title: "ของขวัญ", codeLabel: "ส่วนลด 50", discordId: alice });
-    assert.equal(one.given, 1);
-    const tooMany = await call("POST", "/predict/rewards", { title: "x", codeLabel: "ไม่มี", discordId: alice });
-    assert.equal(tooMany.status, 409);
-    assert.match(tooMany.body.details.th, /เหลือ 0/);
-
-    const w = await wallet(alice);
-    const code = w.rewards[0].code;
-    assert.ok(["AAAA1111", "BBBB2222", "CCCC3333"].includes(code), "the winner sees the code");
-    const list = await ok("GET", "/predict/rewards");
-    assert.equal(JSON.stringify(list).includes(code), false, "the admin list never shows codes");
-
-    const pending = await ok("GET", "/predict/rewards/unnotified");
-    assert.ok(pending.data.some((r: any) => r.code === code));
-    await ok("POST", `/predict/rewards/${one.data[0].id}/notified`);
-    assert.equal((await ok("GET", "/predict/rewards/unnotified")).data.some((r: any) => r.id === one.data[0].id), false);
-
-    const item = await ok("POST", "/predict/rewards", { title: "เมาส์เกมมิ่ง", kind: "ITEM", discordId: bob });
-    assert.equal(item.data[0].status, "PENDING");
-    await ok("PATCH", `/predict/rewards/${item.data[0].id}`, { status: "SENT" });
-    const got = await ok("POST", `/predict/members/${bob}/rewards/${item.data[0].id}/received`);
-    assert.equal(got.status, "RECEIVED");
-    assert.equal((await call("POST", `/predict/members/${alice}/rewards/${item.data[0].id}/received`)).status, 404, "only the winner confirms");
+  test("the prize codes and Lucky Draw were taken out (Bank, 2026-12-22): their routes are gone", async () => {
+    for (const [method, path] of [["GET", "/predict/codes"], ["POST", "/predict/rewards"], ["GET", "/predict/rewards/unnotified"], ["GET", "/draws/active"], ["GET", "/draws"]] as const) {
+      assert.equal((await call(method, path, method === "POST" ? {} : undefined)).status, 404, `${method} ${path}`);
+    }
+    assert.equal("rewards" in (await wallet(discord())), false, "the wallet no longer lists prizes");
   });
 });
 
