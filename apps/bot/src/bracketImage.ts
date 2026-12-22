@@ -271,3 +271,8 @@ export function bracketPictureKey(b: Bracket) {
 }
 
 export const BRACKET_PNG = "bracket.png";
+
+/** The pairings and results: when these change, the bracket is posted again at the bottom of the room. */
+export function bracketPostKey(b: Bracket) {
+  return [b.status, b.matches.map((m) => [m.id, m.teamA?.id ?? null, m.teamB?.id ?? null, m.status === "DONE", m.outcome, m.winnerId, m.scoreA, m.scoreB, m.disputed])];
+}

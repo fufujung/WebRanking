@@ -122,6 +122,9 @@ class FakeMessage {
   async pin() {
     this.pinned = true;
   }
+  async unpin() {
+    this.pinned = false;
+  }
 }
 
 class FakeChannel {
@@ -2048,6 +2051,41 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     await api.post(`/tournaments/${tid}/bracket/matches/M1/reopen`, { force: true });
     await bot.tour.sync(fakeClient, tid);
     assert.equal(msg(tour().draft)!.embed.image?.url, "attachment://bracket.png", "back once drawing works");
+
+    // A new result is posted again at the bottom of the room (pinned), and the bot's previous post goes.
+    const ann = channels.get(tour().announceChannelId)!;
+    const mine = new FakeMessage(ann.id, "/tour bracket ของผู้จัด", 0, undefined, "bot-user");
+    clockOffset += 5 * 60_000;
+    const before = tour().draft!.messageId;
+    await api.post(`/tournaments/${tid}/bracket/matches/M1/result`, { scoreA: 2, scoreB: 1 });
+    await bot.tour.sync(fakeClient, tid);
+    const fresh = msg(tour().draft)!;
+    assert.notEqual(fresh.id, before, "posted anew");
+    assert.equal([...ann.messages.values()].at(-1)?.id, fresh.id, "at the bottom of the room");
+    assert.ok(fresh.pinned && fresh.embed.image?.url === "attachment://bracket.png");
+    assert.equal(ann.messages.has(before), false, "the old bracket post is gone");
+    assert.ok(ann.messages.has(mine.id), "other posts are left alone");
+    // Another result within a minute edits that post; once the minute is up the bracket is posted anew once.
+    await api.post(`/tournaments/${tid}/bracket/matches/M1/reopen`, { force: true });
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(tour().draft!.messageId, fresh.id, "edited, not a burst of posts");
+    assert.doesNotMatch(JSON.stringify(fresh.embed), /2-1/);
+    clockOffset += 61_000;
+    await bot.tour.sync(fakeClient, tid);
+    const later = msg(tour().draft)!;
+    assert.notEqual(later.id, fresh.id);
+    assert.equal(ann.messages.has(fresh.id), false);
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(tour().draft!.messageId, later.id, "nothing new, no new post");
+    // After a restart (nothing in memory) the post is not posted again by itself.
+    (bot.tour as any).overviews.clear();
+    (bot.tour as any).reposts.clear();
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(tour().draft!.messageId, later.id, "a restart does not repost");
+    // A bracket posted before this was added (no remembered key) is posted once at the bottom.
+    bot.tour["save"](tid, { postedKey: undefined });
+    await bot.tour.sync(fakeClient, tid);
+    assert.notEqual(tour().draft!.messageId, later.id, "posted once to show the picture");
 
     // A reset on the website (to redo the draw): the match rooms go, the team rooms and roles stay.
     await api.delete(`/tournaments/${tid}/bracket?force=true`);
