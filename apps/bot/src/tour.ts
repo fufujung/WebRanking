@@ -414,6 +414,8 @@ export class TourManager {
   private roleChecks = new Map<string, { at: number; sig: string }>();
   /** The bracket overview last drawn in each tournament's announcement post, to redraw it when the website changes. */
   private overviews = new Map<string, string>();
+  /** Room numbers whose "couldn't make the room" notices were already looked for, per tournament. */
+  private sweptNotices = new Map<string, Set<number>>();
 
   constructor(opts: TourOptions) {
     this.api = opts.api;
@@ -1573,6 +1575,7 @@ export class TourManager {
       await this.refreshTeamRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room refresh failed:", e?.message));
     }
     await this.refreshOverview(client, this.tours.get(tid)!, b).catch((e) => this.log("overview refresh failed:", e?.message));
+    await this.sweepRoomNotices(client, this.tours.get(tid)!, b).catch((e) => this.log("notice cleanup failed:", e?.message));
 
     // Announcements: each finished match once, then the champion.
     const fresh = this.tours.get(tid)!;
@@ -2015,6 +2018,27 @@ export class TourManager {
       await open(room.voiceChannelId, VOICE_EDIT);
       await open(room.teamVoice?.[side]?.id, VOICE_EDIT);
     }
+  }
+
+  /**
+   * Once a match room exists, the bot's own "⚠️ สร้างห้องแข่ง M… ไม่ได้" notices about it are deleted from the
+   * announcement channel (also those posted before this was added). No other message is touched.
+   */
+  private async sweepRoomNotices(client: Client, tour: TourConfig, b: Bracket) {
+    const done = this.sweptNotices.get(tour.tournamentId) ?? new Set<number>();
+    this.sweptNotices.set(tour.tournamentId, done);
+    const made = b.matches.filter((m) => tour.rooms[m.id] && !done.has(m.number)).map((m) => m.number);
+    if (!made.length) return;
+    const channel = await client.channels.fetch(tour.announceChannelId).catch(() => null);
+    if (!channel?.isTextBased()) return;
+    const recent = await channel.messages.fetch({ limit: 100 }).catch(() => null);
+    if (!recent) return;
+    for (const msg of recent.values()) {
+      if (msg.author?.id !== client.user!.id) continue;
+      const n = /^⚠️ สร้างห้องแข่ง M(\d+) ไม่ได้/.exec(msg.content ?? "");
+      if (n && made.includes(Number(n[1]))) await msg.delete().catch(() => null);
+    }
+    for (const n of made) done.add(n);
   }
 
   /** Every team in a running tournament gets its own private text room, once. */
