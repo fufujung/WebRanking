@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { requireAdmin } from "../lib/apiKeys.js";
 import { discordId } from "../lib/members.js";
-import { cancelBet, claimDaily, COINS, createCustomMarket, deleteCustomMarket, leaderboard, predictionTournaments, placeBet, setMarketStatus, setTournamentMarketsStatus, settleCustomMarket, setPairRounds, tournamentMarkets, wallet, watchCoins } from "../lib/predict.js";
+import { cancelBet, claimDaily, COINS, createCustomMarket, deleteCustomMarket, openBracketMarket, leaderboard, predictionTournaments, placeBet, setMarketStatus, setTournamentMarketsStatus, settleCustomMarket, setPairRounds, tournamentMarkets, wallet, watchCoins } from "../lib/predict.js";
 
 /**
  * The prediction game (free coins, no money) and its prizes. Anyone with a key sees the markets and the
@@ -65,6 +65,10 @@ predict.patch("/markets/:id", requireAdmin, async (req, res) => {
 /** Close (or open again) every market of a tournament without a result. */
 predict.post("/tournaments/:id/status", requireAdmin, async (req, res) => {
   res.json(await setTournamentMarketsStatus(String(req.params.id), req.body));
+});
+/** Open predictions on a bracket match ({ code: "W1-1" }) or on the champion ({ code: "CHAMPION" }). */
+predict.post("/tournaments/:id/markets/bracket", requireAdmin, async (req, res) => {
+  res.status(201).json(await openBracketMarket(String(req.params.id), req.body));
 });
 /** A pair set up by hand ("ทีม A vs ทีม B"), for events without a bracket. */
 predict.post("/tournaments/:id/markets", requireAdmin, async (req, res) => {

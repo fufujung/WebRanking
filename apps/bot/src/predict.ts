@@ -84,6 +84,27 @@ export const predictCommand: ApplicationCommandData = {
     },
     {
       type: O.Subcommand,
+      name: "match",
+      description: "ผู้จัด: เปิดทายคู่ในสายแข่ง หรือทายแชมป์ (ระบบไม่เปิดให้เอง)",
+      options: [
+        {
+          type: O.String,
+          name: "tournament",
+          description: "รายการ",
+          required: true,
+          autocomplete: true,
+        },
+        {
+          type: O.String,
+          name: "match",
+          description: "คู่ที่จะเปิดทาย",
+          required: true,
+          autocomplete: true,
+        },
+      ],
+    },
+    {
+      type: O.Subcommand,
       name: "pair",
       description: "ผู้จัด: สร้างคู่ให้ทายเอง (ทีม A vs ทีม B) เปิดให้ทายทันที",
       options: [
@@ -544,6 +565,7 @@ export class PredictManager {
       const { markets } = await this.api.get<{ markets: MarketView[] }>(
         `/predict/tournaments/${encodeURIComponent(t.id)}`,
       );
+      await this.removeGone(client, t.id, markets);
       // Per-game picks live behind the match card's "per game" button, not as cards of their own.
       for (const m of markets.filter((x) => x.kind !== "GAME")) {
         const score = m.kind === "CUSTOM" && m.bestOf ? roundScore(m, markets.filter((r) => r.kind === "GAME" && r.match === m.key)) : "";
@@ -557,6 +579,23 @@ export class PredictManager {
             score,
           );
       }
+    }
+  }
+
+  /**
+   * An organizer deleted a prediction (or it ended with nobody on it): its card leaves the channel too,
+   * so the room keeps only the predictions organizers opened.
+   */
+  private async removeGone(client: Client, tournamentId: string, markets: MarketView[]) {
+    const ids = new Set(markets.map((m) => m.id));
+    for (const [key, card] of [...this.cards.entries()]) {
+      if (card.tournamentId !== tournamentId || card.done || ids.has(card.marketId)) continue;
+      const channel = await client.channels.fetch(card.channelId).catch(() => null);
+      const msg = channel?.isTextBased()
+        ? await channel.messages.fetch(card.messageId).catch(() => null)
+        : null;
+      await msg?.delete().catch((e) => this.opts.log("prediction card delete failed:", e?.message));
+      this.cards.set(key, { ...card, done: true });
     }
   }
 
@@ -883,7 +922,7 @@ export class PredictManager {
           ],
         }));
       }
-      if (sub === "close" || sub === "reopen" || sub === "pair") {
+      if (sub === "close" || sub === "reopen" || sub === "pair" || sub === "match") {
         const tid = i.options.getString("tournament", true);
         if (!this.canManage(tid, i.user.id, info))
           return void (await i.reply({
@@ -891,6 +930,19 @@ export class PredictManager {
             content: "คำสั่งนี้สำหรับผู้จัดเท่านั้น",
           }));
         await i.deferReply({ ephemeral: true });
+        if (sub === "match") {
+          const code = i.options.getString("match", true);
+          await this.api.post(
+            `/predict/tournaments/${encodeURIComponent(tid)}/markets/bracket`,
+            { code },
+          );
+          await this.sync(i.client);
+          return void (await i.editReply(
+            code === "CHAMPION"
+              ? "✅ เปิดทายแชมป์แล้ว การ์ดขึ้นในห้องประกาศ ปิดรับเองเมื่อเริ่มแข่ง"
+              : "✅ เปิดทายคู่นี้แล้ว การ์ดขึ้นในห้องประกาศ ปิดรับเองตอนถึงเวลาแข่ง และแจกเหรียญเองเมื่อบันทึกผล",
+          ));
+        }
         if (sub === "pair") {
           await this.api.post(
             `/predict/tournaments/${encodeURIComponent(tid)}/markets`,
@@ -982,7 +1034,24 @@ export class PredictManager {
             .map((x) => ({ name: x.name.slice(0, 100), value: x.id })),
         ));
       }
-      if (sub === "pair" || sub === "close" || sub === "reopen") {
+      if (sub === "match" && focused.name === "match") {
+        // What the organizer can still open in the chosen tournament.
+        const tid = i.options.getString("tournament");
+        const view = tid
+          ? await this.api
+              .get<{ openable?: { code: string; title: string }[] }>(
+                `/predict/tournaments/${encodeURIComponent(tid)}`,
+              )
+              .catch(() => null)
+          : null;
+        return void (await i.respond(
+          (view?.openable ?? [])
+            .filter((o) => o.title.toLowerCase().includes(q))
+            .slice(0, 25)
+            .map((o) => ({ name: o.title.slice(0, 100), value: o.code })),
+        ));
+      }
+      if (sub === "pair" || sub === "close" || sub === "reopen" || sub === "match") {
         // Organizers pick from every running tournament, bracket or not.
         const { data } = await this.api.get<{
           data: { id: string; name: string; status: string }[];

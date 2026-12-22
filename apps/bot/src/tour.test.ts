@@ -1702,8 +1702,21 @@ describe("predictions in Discord", () => {
 
     const announce = channels.get(ANNOUNCE)!;
     await bot.predict.sync(fakeClient);
+    assert.equal(announce.sent.filter((m) => /Predict Cup/.test(m.embed?.title ?? "")).length, 0, "nothing is posted until an organizer opens it");
+
+    // The organizer opens this one match: /predict match, picked from a list.
+    const pickList = command("predict", "match", { focused: "match", value: "", tournament: t.id });
+    await bot.onAutocomplete(pickList);
+    const offered = last<any>(pickList.replies);
+    assert.deepEqual(offered.map((c: any) => c.name), ["คู่ที่ 1: Hawks vs Wolves"]);
+    const notOrganizer = command("predict", "match", { tournament: t.id, match: offered[0].value }, fan);
+    await bot.onCommand(notOrganizer);
+    assert.match(text(last(notOrganizer.replies)), /ผู้จัดเท่านั้น/);
+    const open = command("predict", "match", { tournament: t.id, match: offered[0].value });
+    await bot.onCommand(open);
+    assert.match(text(last(open.replies)), /เปิดทายคู่นี้แล้ว/);
     const card = announce.sent.find((m) => /ทายผลคู่ที่ 1 · Predict Cup/.test(m.embed?.title ?? ""))!;
-    assert.ok(card, "a card for the open match");
+    assert.ok(card, "a card for the match the organizer opened");
     assert.deepEqual(card.buttons.map((x: any) => x.label).slice(0, 2), ["Hawks", "Wolves"]);
     await bot.predict.sync(fakeClient);
     assert.equal(announce.sent.filter((m) => /ทายผลคู่ที่ 1 · Predict Cup/.test(m.embed?.title ?? "")).length, 1, "posted once");
@@ -1775,6 +1788,16 @@ describe("predictions in Discord", () => {
     // Prize codes were taken out (2026-12-22): a sync sends nobody a DM.
     await bot.predict.sync(fakeClient);
     assert.equal(dms.filter(([id]) => id === fan).length, 0, "no prize DMs");
+
+    // An organizer deletes a prediction on the website: its card leaves the channel too.
+    const pair = await api.post<any>(`/predict/tournaments/${t.id}/markets`, { teamAId: a.id, teamBId: b.id, label: "โชว์แมตช์" });
+    await bot.predict.sync(fakeClient);
+    const pairCard = announce.sent.find((m) => /โชว์แมตช์/.test(m.embed?.title ?? ""))!;
+    assert.ok(pairCard);
+    await api.delete(`/predict/markets/${pair.id}`);
+    await bot.predict.sync(fakeClient);
+    assert.equal(announce.messages.has(pairCard.id), false, "the deleted prediction's card is removed");
+    assert.equal(announce.messages.has(card.id), true, "other cards stay");
   });
 });
 

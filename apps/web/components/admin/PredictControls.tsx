@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { createPair, deletePair, setAllMarketsOpen, setMarketOpen, setPairRounds, settlePair, type FormState } from "@/app/admin/actions";
+import { createPair, deletePair, openBracketMarket, setAllMarketsOpen, setMarketOpen, setPairRounds, settlePair, type FormState } from "@/app/admin/actions";
 import { fmtDateTime } from "@/lib/format";
-import type { Market } from "@/lib/types";
+import type { Market, OpenableMarket } from "@/lib/types";
 import { useFormAction } from "./useFormAction";
 import { LogoMark } from "@/components/public/LogoMark";
 import { TeamPicker } from "@/components/TeamPicker";
@@ -24,8 +24,9 @@ function stateBadge(m: Market) {
  * The organizer's prediction controls on a tournament, kept simple: pick two teams and BO, press one button.
  * A pair played over rounds opens one round at a time; pressing who won a round pays it and opens the next,
  * and the match closes and pays by itself once a team has won enough rounds. Discord's cards follow within seconds.
+ * Nothing opens by itself: a bracket's matches and the champion pick are opened here one at a time.
  */
-export function PredictControls({ tournamentId, markets, teams, specialPair = false }: { tournamentId: string; markets: Market[]; teams: { id: string; name: string }[]; specialPair?: boolean }) {
+export function PredictControls({ tournamentId, markets, teams, openable = [], specialPair = false }: { tournamentId: string; markets: Market[]; teams: { id: string; name: string }[]; openable?: OpenableMarket[]; specialPair?: boolean }) {
   const [state, setState] = useState<FormState>();
   const [pending, start] = useTransition();
   const act = (fn: () => Promise<FormState>) =>
@@ -100,12 +101,30 @@ export function PredictControls({ tournamentId, markets, teams, specialPair = fa
         </form>
       )}
 
+      {openable.length > 0 && (
+        <div className="card stack" data-openable>
+          <strong>เปิดทายจากสายแข่ง</strong>
+          <p className="muted small" style={{ margin: 0 }}>ระบบไม่เปิดทายให้เอง กดเปิดเฉพาะคู่ที่อยากให้ทาย การ์ดจะขึ้นใน Discord เฉพาะคู่ที่เปิด และแจกเหรียญเองเมื่อบันทึกผลแมตช์</p>
+          {openable.map((o) => (
+            <div key={o.code} className="predict-admin-row" data-open-code={o.code}>
+              <div>
+                <strong>{o.code === "CHAMPION" && <><LogoMark /> </>}{o.title}</strong>
+                {o.scheduledAt && <div className="muted small">แข่ง {fmtDateTime(o.scheduledAt)} (ปิดรับเองตอนเริ่ม)</div>}
+              </div>
+              <button type="button" className="btn btn-sm btn-primary" disabled={pending} onClick={() => act(() => openBracketMarket(tournamentId, o.code))}>
+                🎯 เปิดทาย
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {state?.ok && <div className="success">{state.ok}</div>}
       {state?.error && <div className="error">{state.error}</div>}
 
-      {!markets.length && (
+      {!markets.length && !openable.length && (
         <p className="muted small" style={{ margin: 0 }}>
-          {specialPair ? "ยังไม่มีคู่ให้ทาย จัดผู้เล่นให้ครบทั้ง 2 ทีมแล้วระบบจะเปิดให้เอง หรือเปิดทายเองด้านบน" : "ยังไม่มีคู่ให้ทาย สร้างสายแข่ง หรือเปิดทายเองด้านบน"}
+          {specialPair ? "ยังไม่มีคู่ให้ทาย เลือก 2 ทีมแล้วกดเปิดทายด้านบน" : "ยังไม่มีคู่ให้ทาย เปิดทายเองด้านบน หรือรอให้สายแข่งมีคู่ที่รู้ทีมแล้ว"}
         </p>
       )}
 
@@ -225,6 +244,9 @@ export function PredictControls({ tournamentId, markets, teams, specialPair = fa
                 <div className="row">
                   <span className={`badge${badge.accent ? " badge-accent" : ""}`}>{badge.text}</span>
                   {!done(m) && openClose(m)}
+                  <button type="button" className="btn btn-sm btn-danger" disabled={pending} onClick={() => confirm(`ลบ "${m.title}" ออกจากทายผล? เหรียญที่ลงไว้จะคืนทุกคน และการ์ดใน Discord จะหายไป`) && act(() => deletePair(tournamentId, m.id))}>
+                    ลบ
+                  </button>
                 </div>
               </div>
             );

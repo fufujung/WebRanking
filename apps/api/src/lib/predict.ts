@@ -6,8 +6,10 @@
  * Coins are never sold, bought or exchanged for money: they only rank predictors. Organizers hand out
  * any prizes for the top of a leaderboard themselves, outside the site.
  *
- * Markets follow the bracket: syncPredictions() opens one per match that has both teams and settles,
- * refunds or reopens it whenever the bracket changes, so an overturned result moves the coins back.
+ * Organizers open every market themselves (a bracket match, the champion or a pair of two teams): nothing is
+ * opened automatically, so Discord only gets the cards they asked for. Once opened, syncPredictions() keeps a
+ * market in step with the bracket: it settles, refunds or reopens it whenever the bracket changes, so an
+ * overturned result moves the coins back.
  */
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -202,16 +204,22 @@ async function syncTournament(tournamentId: string) {
   if (!t) return;
   const markets = new Map(t.markets.map((m) => [m.key, m]));
   const live = new Set<string>();
-  /** The market of a match (or of one game in it), made or brought up to date with its teams and start time. */
-  const ensure = async (tx: Tx, kind: "MATCH" | "GAME" | "CUSTOM", key: string, teams: string[], locksAt: Date | null) => {
+  /**
+   * The market of a match (or of one game in it), brought up to date with its teams and start time.
+   * Only markets an organizer opened are kept up to date: a missing one is made only with create (the games
+   * of a match the organizer opened).
+   */
+  const ensure = async (tx: Tx, kind: "MATCH" | "GAME" | "CUSTOM", key: string, teams: string[], locksAt: Date | null, create = false) => {
     live.add(key);
     let m = markets.get(key);
-    if (!m) return tx.market.create({ data: { tournamentId, kind, key, teamIds: JSON.stringify(teams), locksAt } });
+    // A game of a match the organizer opened opens with it.
+    if (!m) return create ? tx.market.create({ data: { tournamentId, kind, key, teamIds: JSON.stringify(teams), locksAt, reopenedAt: locksAt ? null : new Date() } }) : null;
     if (!sameTeams(parseIds(m.teamIds), teams)) {
       await clearBets(tx, m.id);
       m = await tx.market.update({ where: { id: m.id }, data: { teamIds: JSON.stringify(teams), status: "OPEN", winnerTeamId: null, settledAt: null } });
     }
-    if ((m.locksAt?.getTime() ?? null) !== (locksAt?.getTime() ?? null)) m = await tx.market.update({ where: { id: m.id }, data: { locksAt } });
+    // A new start time is when predicting closes, even if the organizer had opened the market by hand before.
+    if ((m.locksAt?.getTime() ?? null) !== (locksAt?.getTime() ?? null)) m = await tx.market.update({ where: { id: m.id }, data: { locksAt, ...(locksAt ? { reopenedAt: null } : {}) } });
     return m;
   };
   /**
@@ -230,7 +238,9 @@ async function syncTournament(tournamentId: string) {
     const teams = [slot.teamAId, slot.teamBId];
     const played = slot.status === "DONE" && slot.outcome === "PLAYED";
     const outcome: Outcome = slot.status !== "DONE" ? { kind: "none" } : played && slot.winnerId && teams.includes(slot.winnerId) ? { kind: "winner", teamId: slot.winnerId } : { kind: "refund" };
-    if (!unchanged(slot.code, teams, slot.scheduledAt, outcome)) await step(async (tx) => applyOutcome(tx, (await ensure(tx, "MATCH", slot.code, teams, slot.scheduledAt)).id, outcome));
+    // A match nobody opened for predictions is left alone.
+    if (!markets.has(slot.code)) continue;
+    if (!unchanged(slot.code, teams, slot.scheduledAt, outcome)) await step(async (tx) => applyOutcome(tx, (await ensure(tx, "MATCH", slot.code, teams, slot.scheduledAt))!.id, outcome));
 
     // Each game of a series (BO3 = 3 games, BO5 = 5) is predicted on its own. Games that were not
     // played (a 3-0 in a BO5) or a series recorded without game scores give the coins back.
@@ -241,7 +251,8 @@ async function syncTournament(tournamentId: string) {
       const game = match?.games.find((x) => x.number === n);
       const winner = game && game.scoreA !== game.scoreB ? (game.scoreA > game.scoreB ? match!.teamAId : match!.teamBId) : null;
       const result: Outcome = slot.status !== "DONE" ? { kind: "none" } : winner && teams.includes(winner) ? { kind: "winner", teamId: winner } : { kind: "refund" };
-      if (!unchanged(`${slot.code}#${n}`, teams, slot.scheduledAt, result)) await step(async (tx) => applyOutcome(tx, (await ensure(tx, "GAME", `${slot.code}#${n}`, teams, slot.scheduledAt)).id, result));
+      // The games of a match the organizer opened open with it.
+      if (!unchanged(`${slot.code}#${n}`, teams, slot.scheduledAt, result)) await step(async (tx) => applyOutcome(tx, (await ensure(tx, "GAME", `${slot.code}#${n}`, teams, slot.scheduledAt, true))!.id, result));
     }
   }
   // Matches and games gone from the bracket (reset, a team moved out, fewer games): everyone gets their coins back.
@@ -249,16 +260,13 @@ async function syncTournament(tournamentId: string) {
 
   // The champion: open while teams sign up and the bracket is drafted, closed once play starts.
   const teams = t.entries.map((e) => e.teamId);
-  // A two-side special event needs no bracket setup to accept predictions.
-  // Its organizer closes the pair and settles it explicitly using the existing custom-pair controls.
+  // The pair of a two-side special event, from before organizers opened every pair themselves: it is no longer
+  // made, but one that exists still follows the event's two teams until its organizer settles it.
   const specialPair = markets.get("SPECIAL_PAIR");
-  if (t.special && !t.format && teams.length === 2 && t.entries.every((e) => e._count.roster >= t.rosterMin)) {
-    const manualPair = t.markets.some((m) => m.kind === "CUSTOM" && m.key !== "SPECIAL_PAIR");
-    if (specialPair || !manualPair) await step(async (tx) => {
-      const pair = await ensure(tx, "CUSTOM", "SPECIAL_PAIR", teams, null);
-      // A new pair gets the event's rounds (BO3 = 3 rounds to predict); the organizer can change them.
-      if (!specialPair && t.bestOf > 1) await setRounds(tx, pair, Math.min(t.bestOf, MAX_ROUNDS));
-      else if (specialPair && !sameTeams(parseIds(specialPair.teamIds), teams)) {
+  if (specialPair && t.special && !t.format && teams.length === 2 && t.entries.every((e) => e._count.roster >= t.rosterMin)) {
+    await step(async (tx) => {
+      const pair = (await ensure(tx, "CUSTOM", "SPECIAL_PAIR", teams, null))!;
+      if (!sameTeams(parseIds(specialPair.teamIds), teams)) {
         // New teams: the rounds start over with them.
         for (const r of t.markets.filter((x) => x.key.startsWith("SPECIAL_PAIR#"))) {
           await clearBets(tx, r.id);
@@ -296,27 +304,24 @@ async function syncTournament(tournamentId: string) {
       await finishSeries(tx, pair.id);
     });
   }
+  // The champion pick exists only once an organizer opened it.
   const champMarket = markets.get("CHAMPION");
-  await step(async (tx) => {
+  if (champMarket) await step(async (tx) => {
     let champ = champMarket;
     if (t.format && teams.length >= 2) {
       const first = t.bracketMatches.map((s) => s.scheduledAt?.getTime()).filter((x): x is number => x !== undefined).sort((a, b) => a - b)[0];
       const locksAt = first !== undefined ? new Date(first) : null;
-      if (!champ) champ = await tx.market.create({ data: { tournamentId, kind: "CHAMPION", key: "CHAMPION", teamIds: JSON.stringify(teams), locksAt } });
-      else {
-        const was = parseIds(champ.teamIds);
-        if (!sameTeams(was, teams)) {
-          // Picks of a team that left get their coins back; the rest stay.
-          const gone = await tx.bet.findMany({ where: { marketId: champ.id, teamId: { notIn: teams } } });
-          for (const b of gone) await addCoins(tx, b.discordId, b.amount - (b.payout ?? 0), "REFUND", { marketId: champ.id, note: "ทีมที่ทายถอนตัว" });
-          await tx.bet.deleteMany({ where: { id: { in: gone.map((b) => b.id) } } });
-          champ = await tx.market.update({ where: { id: champ.id }, data: { teamIds: JSON.stringify(teams) } });
-        }
-        if ((champ.locksAt?.getTime() ?? null) !== (locksAt?.getTime() ?? null)) champ = await tx.market.update({ where: { id: champ.id }, data: { locksAt } });
+      if (!sameTeams(parseIds(champ.teamIds), teams)) {
+        // Picks of a team that left get their coins back; the rest stay.
+        const gone = await tx.bet.findMany({ where: { marketId: champ.id, teamId: { notIn: teams } } });
+        for (const b of gone) await addCoins(tx, b.discordId, b.amount - (b.payout ?? 0), "REFUND", { marketId: champ.id, note: "ทีมที่ทายถอนตัว" });
+        await tx.bet.deleteMany({ where: { id: { in: gone.map((b) => b.id) } } });
+        champ = await tx.market.update({ where: { id: champ.id }, data: { teamIds: JSON.stringify(teams) } });
       }
+      if ((champ.locksAt?.getTime() ?? null) !== (locksAt?.getTime() ?? null)) champ = await tx.market.update({ where: { id: champ.id }, data: { locksAt } });
       const winner = t.bracketStatus === "DONE" ? t.entries.find((e) => e.placement === 1)?.teamId : undefined;
       await applyOutcome(tx, champ.id, t.bracketStatus !== "DONE" ? { kind: "none" } : winner ? { kind: "winner", teamId: winner } : { kind: "refund" });
-    } else if (champ && champ.status !== "REFUNDED") await applyOutcome(tx, champ.id, { kind: "refund" });
+    } else if (champ.status !== "REFUNDED") await applyOutcome(tx, champ.id, { kind: "refund" });
   });
 }
 
@@ -430,9 +435,9 @@ export function marketOpen(m: { kind: string; key?: string; status: string; lock
   if (m.kind === "CHAMPION") return t.bracketStatus === "NONE" || t.bracketStatus === "DRAFT";
   // A pair the organizer set up (and each of its rounds) opens straight away, until they close it (or its closing time).
   if (m.kind === "CUSTOM" || (m.key !== undefined && isRoundKey(m.key))) return true;
-  // A bracket match opens once it has a start time or the bracket is under way; organizers close a
-  // match with no start time themselves before it is played.
-  return m.locksAt !== null || t.bracketStatus === "LIVE";
+  // A bracket match an organizer opened is open until they close it (or its start time). Older markets,
+  // made before organizers opened each one, wait for a start time or for the bracket to be under way.
+  return m.locksAt !== null || t.bracketStatus === "LIVE" || Boolean(m.reopenedAt);
 }
 
 /** Opening by hand also lifts a closing time that has passed; closing clears that. */
@@ -542,6 +547,45 @@ const customInput = z.object({
   bestOf: z.coerce.number().int().min(1).max(MAX_ROUNDS).optional(),
 });
 
+const openInput = z.object({ code: z.string().trim().min(1).max(40) });
+
+/**
+ * Organizers open predictions themselves, one at a time: a match of the bracket ({ code: "W1-1" }, its games
+ * too when it is a BO3/BO5) or the champion ({ code: "CHAMPION" }). Nothing opens by itself, so Discord only
+ * posts the cards an organizer asked for. Once open, the market follows the bracket and pays out by itself.
+ */
+export async function openBracketMarket(tournamentId: string, body: unknown) {
+  const parsed = openInput.safeParse(body);
+  if (!parsed.success) throw fail(400, "Validation failed", "เลือกคู่ที่จะเปิดทาย", { field: "code" });
+  const { code } = parsed.data;
+  const market = await serial(async () => {
+    const t = await prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      select: { format: true, bracketStatus: true, entries: { select: { teamId: true } }, bracketMatches: { select: { code: true, teamAId: true, teamBId: true, status: true, scheduledAt: true } }, markets: { select: { key: true } } },
+    });
+    if (!t) throw notFound("Tournament");
+    if (t.markets.some((m) => m.key === code)) throw fail(409, "Already open", "คู่นี้เปิดทายไว้แล้ว");
+    const now = new Date();
+    if (code === "CHAMPION") {
+      if (!t.format || t.entries.length < 2) throw fail(409, "No bracket", "ทายแชมป์ได้เมื่อรายการมีสายแข่งและมีอย่างน้อย 2 ทีม");
+      if (t.bracketStatus !== "NONE" && t.bracketStatus !== "DRAFT") throw fail(409, "Play has started", "เริ่มแข่งแล้ว เปิดทายแชมป์ไม่ได้");
+      const first = t.bracketMatches.map((s) => s.scheduledAt?.getTime()).filter((x): x is number => x !== undefined).sort((a, b) => a - b)[0];
+      const locksAt = first !== undefined && first > now.getTime() ? new Date(first) : null;
+      return prisma.market.create({ data: { tournamentId, kind: "CHAMPION", key: "CHAMPION", teamIds: JSON.stringify(t.entries.map((e) => e.teamId)), locksAt } });
+    }
+    const slot = t.bracketMatches.find((s) => s.code === code);
+    if (!slot) throw fail(404, "No such match", "ไม่พบคู่นี้ในสายแข่ง", { field: "code" });
+    if (!slot.teamAId || !slot.teamBId) throw fail(409, "Teams not known yet", "คู่นี้ยังไม่รู้ว่าทีมไหนเจอกัน");
+    if (slot.status === "DONE") throw fail(409, "Already played", "คู่นี้แข่งจบแล้ว");
+    if (slot.scheduledAt && slot.scheduledAt <= now) throw fail(409, "Already started", "คู่นี้ถึงเวลาแข่งแล้ว เปิดทายไม่ได้");
+    // Without a start time, being opened by hand is what keeps it open (see marketOpen).
+    return prisma.market.create({ data: { tournamentId, kind: "MATCH", key: code, teamIds: JSON.stringify([slot.teamAId, slot.teamBId]), locksAt: slot.scheduledAt, reopenedAt: slot.scheduledAt ? null : now } });
+  });
+  // Makes the match's games (BO3/BO5) and brings everything in step with the bracket.
+  await syncPredictions(tournamentId);
+  return market;
+}
+
 /**
  * A pair the organizer sets up by hand: "ทีม A vs ทีม B" to predict, for an event without a bracket or a
  * show match. It opens right away; the organizer closes it and then picks the winner (or calls it off).
@@ -613,7 +657,8 @@ export async function deleteCustomMarket(marketId: string) {
     prisma.$transaction(async (tx) => {
       const m = await tx.market.findUnique({ where: { id: marketId } });
       if (!m) throw notFound("Market");
-      if (m.kind !== "CUSTOM") throw fail(409, "Only hand-made pairs can be deleted", "ลบได้เฉพาะคู่ที่สร้างเอง");
+      // A game is taken away with its match; everything else an organizer opened can be taken away.
+      if (m.kind === "GAME") throw fail(409, "Delete the match instead", "ลบที่คู่หลักแทน (เกมย่อยจะถูกลบไปด้วย)");
       await applyOutcome(tx, m.id, { kind: "refund" });
       await tx.bet.deleteMany({ where: { marketId } });
       for (const r of await tx.market.findMany({ where: { tournamentId: m.tournamentId, key: { startsWith: `${m.key}#` } } })) {
@@ -621,8 +666,8 @@ export async function deleteCustomMarket(marketId: string) {
         await tx.bet.deleteMany({ where: { marketId: r.id } });
         await tx.market.delete({ where: { id: r.id } });
       }
-      // Keep a tombstone so a deleted automatic pair is not recreated on the next read.
-      if (m.key !== "SPECIAL_PAIR") await tx.market.delete({ where: { id: marketId } });
+      // Nothing is made again by itself, so the market goes for good.
+      await tx.market.delete({ where: { id: marketId } });
     }),
   );
 }
@@ -633,14 +678,20 @@ export async function deleteCustomMarket(marketId: string) {
  * With discordId, each market also carries that account's own pick.
  */
 export async function tournamentMarkets(tournamentId: string, discordId?: string | null, now = new Date()) {
-  const t = await prisma.tournament.findUnique({ where: { id: tournamentId }, select: { id: true, name: true, bracketStatus: true } });
-  if (!t) throw notFound("Tournament");
+  const found = await prisma.tournament.findUnique({ where: { id: tournamentId }, select: { id: true, name: true, bracketStatus: true, format: true, _count: { select: { entries: true } } } });
+  if (!found) throw notFound("Tournament");
+  const { format, _count, ...t } = found;
   await syncForRead(tournamentId);
   const [markets, slots] = await Promise.all([
     prisma.market.findMany({ where: { tournamentId }, include: { bets: { include: { predictor: { select: { name: true, avatarUrl: true } } } } } }),
-    prisma.bracketMatch.findMany({ where: { tournamentId }, select: { code: true, number: true, stage: true, round: true, scheduledAt: true, status: true, scoreA: true, scoreB: true } }),
+    prisma.bracketMatch.findMany({ where: { tournamentId }, select: { code: true, number: true, stage: true, round: true, scheduledAt: true, status: true, scoreA: true, scoreB: true, teamAId: true, teamBId: true } }),
   ]);
-  const teamIds = [...new Set(markets.flatMap((m) => parseIds(m.teamIds)))];
+  const keys = new Set(markets.map((m) => m.key));
+  // Bracket matches an organizer can open for predictions: both teams known, not started, not opened yet.
+  const ready = slots
+    .filter((s) => s.teamAId && s.teamBId && s.status !== "DONE" && !keys.has(s.code) && !(s.scheduledAt && s.scheduledAt <= now))
+    .sort((a, b) => a.number - b.number);
+  const teamIds = [...new Set([...markets.flatMap((m) => parseIds(m.teamIds)), ...ready.flatMap((s) => [s.teamAId!, s.teamBId!])])];
   const teams = new Map((await prisma.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, name: true, tag: true, logoUrl: true } })).map((x) => [x.id, x]));
   const slotByCode = new Map(slots.map((s) => [s.code, s]));
   const rows = markets
@@ -693,7 +744,21 @@ export async function tournamentMarkets(tournamentId: string, discordId?: string
       };
     })
     .sort((a, b) => Number(b.kind === "CHAMPION") - Number(a.kind === "CHAMPION") || (a.number ?? 0) - (b.number ?? 0) || (a.game ?? 0) - (b.game ?? 0));
-  return { tournament: t, markets: rows };
+  const teamOf = (id: string) => teams.get(id) ?? { id, name: "ทีม", tag: null, logoUrl: null };
+  /** What an organizer can still open (the website's and the bot's "เปิดทาย" lists). */
+  const openable = [
+    ...(format && _count.entries >= 2 && !keys.has("CHAMPION") && (t.bracketStatus === "NONE" || t.bracketStatus === "DRAFT")
+      ? [{ code: "CHAMPION", title: "ใครจะเป็นแชมป์", number: null, scheduledAt: null, teams: [] }]
+      : []),
+    ...ready.map((s) => ({
+      code: s.code,
+      title: `คู่ที่ ${s.number}: ${teamOf(s.teamAId!).name} vs ${teamOf(s.teamBId!).name}`,
+      number: s.number,
+      scheduledAt: s.scheduledAt,
+      teams: [teamOf(s.teamAId!), teamOf(s.teamBId!)],
+    })),
+  ];
+  return { tournament: t, markets: rows, openable };
 }
 
 /**

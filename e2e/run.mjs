@@ -1433,6 +1433,9 @@ if (!(await page.locator(".tr-auth a.btn-discord").count())) {
   await apiCall("POST", `/tournaments/${pt.id}/bracket/seed`, { method: "manual", order: [pA.id, pB.id] });
   await apiCall("POST", `/tournaments/${pt.id}/bracket/start`, {});
   await apiCall("POST", `/tournaments/${pt.id}/bracket/schedule`, { match: "M1", scheduledAt: new Date(Date.now() + 3600_000).toISOString() });
+  // Nothing opens by itself: the organizer opens the match (the admin button is checked further down).
+  if ((await apiCall("GET", `/predict/tournaments/${pt.id}`)).markets.length) throw new Error("a prediction opened by itself");
+  await apiCall("POST", `/predict/tournaments/${pt.id}/markets/bracket`, { code: (await apiCall("GET", `/predict/tournaments/${pt.id}`)).openable[0].code });
   await page.goto(base + `/tournaments/${pt.id}`);
   await page.locator('a.tr-notification-bell[href="/notifications"]').click();
   await page.waitForURL(base + "/notifications");

@@ -721,6 +721,16 @@ export interface Market {
   topWinners: { discordId: string; name: string; avatarUrl: string | null; won: number }[];
 }
 
+/** A bracket match (or the champion pick) an organizer can still open for predictions. */
+export interface OpenableMarket {
+  /** The bracket match's code, or "CHAMPION". */
+  code: string;
+  title: string;
+  number: number | null;
+  scheduledAt: string | null;
+  teams: { id: string; name: string; tag: string | null; logoUrl: string | null }[];
+}
+
 export interface PredictLeader {
   rank: number;
   discordId: string;
