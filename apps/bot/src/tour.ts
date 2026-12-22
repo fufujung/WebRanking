@@ -29,6 +29,7 @@ import {
   type AnySelectMenuInteraction,
   type StringSelectMenuInteraction,
   type UserSelectMenuInteraction,
+  OverwriteType,
   type OverwriteResolvable,
   type User,
 } from "discord.js";
@@ -112,6 +113,12 @@ const ROOM_ALLOW = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMes
 const VOICE_ALLOW = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak, PermissionFlagsBits.Stream, PermissionFlagsBits.UseVAD];
 const VOICE_EDIT = { ViewChannel: true, Connect: true, Speak: true, Stream: true, UseVAD: true };
 const CATEGORY_LIMIT = 48;
+/**
+ * Overwrites always say whether they are for a member or a role: without it discord.js looks the id up in its
+ * cache and refuses ("Supplied parameter is not a cached User or Role") when the bot hasn't seen that account
+ * since it started (2026-12-22: the organizer after a restart, so no match room could be made).
+ */
+const MEMBER = { type: OverwriteType.Member } as const;
 /** How often open match rooms are checked for players who joined the server after the room was made. */
 const MEMBER_CHECK_MS = 60_000;
 /** Discord allows 250 roles in a server; a tournament bigger than this gets no team roles. */
@@ -1734,13 +1741,13 @@ export class TourManager {
     try {
       const members = (await this.roomMembers(guild, tour, m)).filter((id) => id !== client.user!.id && id !== guild.id);
       const overwrites: OverwriteResolvable[] = [
-        { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+        { id: guild.id, deny: [PermissionFlagsBits.ViewChannel], type: OverwriteType.Role },
         // Discord refuses Manage Roles in an overwrite unless the bot is an administrator; its server role already lets it manage the room.
-        { id: client.user!.id, allow: ROOM_ALLOW },
-        { id: tour.ownerId, allow: ROOM_ALLOW },
-        ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: ROOM_ALLOW }] : []),
-        ...members.map((id) => ({ id, allow: ROOM_ALLOW })),
-        ...this.roleIdsOf(tour.tournamentId, [m.teamA, m.teamB]).map((id) => ({ id, allow: ROOM_ALLOW })),
+        { id: client.user!.id, allow: ROOM_ALLOW, type: OverwriteType.Member },
+        { id: tour.ownerId, allow: ROOM_ALLOW, type: OverwriteType.Member },
+        ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: ROOM_ALLOW, type: OverwriteType.Role }] : []),
+        ...members.map((id) => ({ id, allow: ROOM_ALLOW, type: OverwriteType.Member })),
+        ...this.roleIdsOf(tour.tournamentId, [m.teamA, m.teamB]).map((id) => ({ id, allow: ROOM_ALLOW, type: OverwriteType.Role })),
       ];
       parent = await this.categoryFor(guild, tour, b, ROOM_SLOTS);
       const channel = await guild.channels.create({
@@ -1758,12 +1765,12 @@ export class TourManager {
           type: ChannelType.GuildVoice,
           parent,
           permissionOverwrites: [
-            { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-            { id: client.user!.id, allow: VOICE_ALLOW },
-            { id: tour.ownerId, allow: VOICE_ALLOW },
-            ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: VOICE_ALLOW }] : []),
-            ...members.map((id) => ({ id, allow: VOICE_ALLOW })),
-            ...this.roleIdsOf(tour.tournamentId, [m.teamA, m.teamB]).map((id) => ({ id, allow: VOICE_ALLOW })),
+            { id: guild.id, deny: [PermissionFlagsBits.ViewChannel], type: OverwriteType.Role },
+            { id: client.user!.id, allow: VOICE_ALLOW, type: OverwriteType.Member },
+            { id: tour.ownerId, allow: VOICE_ALLOW, type: OverwriteType.Member },
+            ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: VOICE_ALLOW, type: OverwriteType.Role }] : []),
+            ...members.map((id) => ({ id, allow: VOICE_ALLOW, type: OverwriteType.Member })),
+            ...this.roleIdsOf(tour.tournamentId, [m.teamA, m.teamB]).map((id) => ({ id, allow: VOICE_ALLOW, type: OverwriteType.Role })),
           ],
         })
         .catch((e) => {
@@ -1835,12 +1842,12 @@ export class TourManager {
         type: ChannelType.GuildVoice,
         parent,
         permissionOverwrites: [
-          { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-          { id: client.user!.id, allow: VOICE_ALLOW },
-          { id: tour.ownerId, allow: VOICE_ALLOW },
-          ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: VOICE_ALLOW }] : []),
-          ...memberIds.map((id) => ({ id, allow: VOICE_ALLOW })),
-          ...this.roleIdsOf(tour.tournamentId, [team]).map((id) => ({ id, allow: VOICE_ALLOW })),
+          { id: guild.id, deny: [PermissionFlagsBits.ViewChannel], type: OverwriteType.Role },
+          { id: client.user!.id, allow: VOICE_ALLOW, type: OverwriteType.Member },
+          { id: tour.ownerId, allow: VOICE_ALLOW, type: OverwriteType.Member },
+          ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: VOICE_ALLOW, type: OverwriteType.Role }] : []),
+          ...memberIds.map((id) => ({ id, allow: VOICE_ALLOW, type: OverwriteType.Member })),
+          ...this.roleIdsOf(tour.tournamentId, [team]).map((id) => ({ id, allow: VOICE_ALLOW, type: OverwriteType.Role })),
         ],
       })
       .catch((e) => {
@@ -1948,9 +1955,12 @@ export class TourManager {
     const roles = { ...(this.tours.get(tid)!.teamRoles ?? {}) };
     for (const team of b.teams) {
       const name = `ทีม ${short.get(team.name) ?? team.name}`.replace(/^ทีม ทีม /, "ทีม ").slice(0, 100);
-      let role = roles[team.id];
+      let role: { id: string; name: string; memberIds: string[] } | undefined = roles[team.id];
       const key = `${tid}:role:${team.id}`;
       try {
+        // A role deleted by hand in Discord is made again (its old id would break every room it opens).
+        const existing = role ? await guild.roles.fetch(role.id).catch(() => null) : null;
+        if (role && !existing) role = undefined;
         if (!role) {
           const made = await guild.roles.create({ name, mentionable: false, reason: `${b.name}: ยศทีม (บอทแจกให้อัตโนมัติ)` });
           role = { id: made.id, name, memberIds: [] };
@@ -1958,8 +1968,7 @@ export class TourManager {
           this.save(tid, { teamRoles: { ...roles } });
           await this.openRoomsToRole(client, tid, team.id, role.id);
         } else if (role.name !== name) {
-          const r = await guild.roles.fetch(role.id).catch(() => null);
-          if (r) await r.edit({ name }).catch(() => null);
+          await existing?.edit({ name }).catch(() => null);
           role = { ...role, name };
           roles[team.id] = role;
         }
@@ -1996,7 +2005,7 @@ export class TourManager {
     const text = { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true };
     const open = async (id: string | null | undefined, perms: Record<string, boolean>) => {
       const channel = id ? await client.channels.fetch(id).catch(() => null) : null;
-      if (channel && "permissionOverwrites" in channel) await channel.permissionOverwrites.edit(roleId, perms).catch(() => null);
+      if (channel && "permissionOverwrites" in channel) await channel.permissionOverwrites.edit(roleId, perms, { type: OverwriteType.Role }).catch(() => null);
     };
     await open(tour.teamRooms?.[teamId]?.id, text);
     for (const room of Object.values(tour.rooms)) {
@@ -2026,12 +2035,12 @@ export class TourManager {
           parent,
           topic: `${b.name} · ห้องส่วนตัวของทีม ${team.name} (เห็นเฉพาะทีมนี้และผู้จัด)`.slice(0, 1024),
           permissionOverwrites: [
-            { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
-            { id: client.user!.id, allow: ROOM_ALLOW },
-            { id: tour.ownerId, allow: ROOM_ALLOW },
-            ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: ROOM_ALLOW }] : []),
-            ...memberIds.map((id) => ({ id, allow: ROOM_ALLOW })),
-            ...this.roleIdsOf(tour.tournamentId, [team]).map((id) => ({ id, allow: ROOM_ALLOW })),
+            { id: guild.id, deny: [PermissionFlagsBits.ViewChannel], type: OverwriteType.Role },
+            { id: client.user!.id, allow: ROOM_ALLOW, type: OverwriteType.Member },
+            { id: tour.ownerId, allow: ROOM_ALLOW, type: OverwriteType.Member },
+            ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: ROOM_ALLOW, type: OverwriteType.Role }] : []),
+            ...memberIds.map((id) => ({ id, allow: ROOM_ALLOW, type: OverwriteType.Member })),
+            ...this.roleIdsOf(tour.tournamentId, [team]).map((id) => ({ id, allow: ROOM_ALLOW, type: OverwriteType.Role })),
           ],
         });
         const cur = this.tours.get(tour.tournamentId)!;
@@ -2065,7 +2074,7 @@ export class TourManager {
       const wanted = await this.presentMembers(client, guild, tour, team);
       if (wanted.join() === v.memberIds.join()) continue;
       const add = wanted.filter((x) => !v.memberIds.includes(x));
-      for (const id of add) await channel.permissionOverwrites.edit(id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true }).catch(() => null);
+      for (const id of add) await channel.permissionOverwrites.edit(id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true }, MEMBER).catch(() => null);
       for (const id of v.memberIds.filter((x) => !wanted.includes(x))) await channel.permissionOverwrites.delete(id).catch(() => null);
       next[teamId] = { ...v, memberIds: wanted };
       if (add.length && channel.isSendable()) await channel.send({ content: `👋 ยินดีต้อนรับ ${add.map((id) => `<@${id}>`).join(" ")}`, allowedMentions: { users: add } }).catch(() => null);
@@ -2090,11 +2099,11 @@ export class TourManager {
       if (!channel || !("permissionOverwrites" in channel)) continue;
       const add = wanted.filter((id) => !room.memberIds.includes(id));
       const remove = room.memberIds.filter((id) => !wanted.includes(id));
-      for (const id of add) await channel.permissionOverwrites.edit(id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true }).catch(() => null);
+      for (const id of add) await channel.permissionOverwrites.edit(id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true }, MEMBER).catch(() => null);
       for (const id of remove) await channel.permissionOverwrites.delete(id).catch(() => null);
       const voice = room.voiceChannelId ? await client.channels.fetch(room.voiceChannelId).catch(() => null) : null;
       if (voice && "permissionOverwrites" in voice) {
-        for (const id of add) await voice.permissionOverwrites.edit(id, VOICE_EDIT).catch(() => null);
+        for (const id of add) await voice.permissionOverwrites.edit(id, VOICE_EDIT, MEMBER).catch(() => null);
         for (const id of remove) await voice.permissionOverwrites.delete(id).catch(() => null);
       }
       this.saveRoom(tour.tournamentId, slotId, { memberIds: wanted });
@@ -2116,7 +2125,7 @@ export class TourManager {
       if (wanted.join() === v.memberIds.join()) continue;
       const channel = await client.channels.fetch(v.id).catch(() => null);
       if (!channel || !("permissionOverwrites" in channel)) continue;
-      for (const id of wanted.filter((x) => !v.memberIds.includes(x))) await channel.permissionOverwrites.edit(id, VOICE_EDIT).catch(() => null);
+      for (const id of wanted.filter((x) => !v.memberIds.includes(x))) await channel.permissionOverwrites.edit(id, VOICE_EDIT, MEMBER).catch(() => null);
       for (const id of v.memberIds.filter((x) => !wanted.includes(x))) await channel.permissionOverwrites.delete(id).catch(() => null);
       next[side] = { ...v, memberIds: wanted };
     }
@@ -2125,7 +2134,7 @@ export class TourManager {
 
   private async lockRoom(client: Client, room: Room) {
     const channel = await client.channels.fetch(room.channelId).catch(() => null);
-    if (channel && "permissionOverwrites" in channel) for (const id of room.memberIds) await channel.permissionOverwrites.edit(id, { SendMessages: false }).catch(() => null);
+    if (channel && "permissionOverwrites" in channel) for (const id of room.memberIds) await channel.permissionOverwrites.edit(id, { SendMessages: false }, MEMBER).catch(() => null);
     const voice = room.voiceChannelId ? await client.channels.fetch(room.voiceChannelId).catch(() => null) : null;
     // A voice room keeps nothing worth reading, so a cancelled match's ones go.
     if (voice && "delete" in voice) await voice.delete().catch(() => null);

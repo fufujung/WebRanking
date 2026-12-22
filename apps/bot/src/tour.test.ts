@@ -136,7 +136,8 @@ class FakeChannel {
     },
   });
   permissionOverwrites = {
-    edit: async (id: string, perms: any) => {
+    edit: async (id: string, perms: any, opts?: { type?: number }) => {
+      if (opts?.type === undefined) throw new Error("Supplied parameter is not a cached User or Role");
       const cur = this.overwrites.get(id) ?? { allow: [], deny: [] };
       this.overwrites.set(id, { ...cur, edits: { ...cur.edits, ...perms } });
     },
@@ -218,6 +219,9 @@ const fakeGuild: any = {
       if (textFails.test(opts.name)) throw new Error(textFailure);
       // As Discord: only administrators may put Manage Roles in an overwrite.
       if ((opts.permissionOverwrites ?? []).some((o: any) => (o.allow ?? []).includes(PermissionFlagsBits.ManageRoles))) throw new Error("Missing Permissions");
+      // As discord.js: an overwrite that doesn't say member or role is looked up in the bot's cache, and
+      // after a restart most accounts aren't there.
+      if ((opts.permissionOverwrites ?? []).some((o: any) => o.type === undefined && o.id !== GUILD)) throw new Error("Supplied parameter is not a cached User or Role");
       const c = new FakeChannel(String(nextId++), opts.name, opts.type, opts.parent ?? null, opts.topic ?? null);
       for (const o of opts.permissionOverwrites ?? []) c.overwrites.set(o.id, { allow: o.allow ?? [], deny: o.deny ?? [] });
       return c;
@@ -1988,6 +1992,16 @@ describe("late joiners, the live bracket post and team text rooms", () => {
     assert.ok(text.overwrites.get(newRed)?.edits?.ViewChannel && redRoom.overwrites.get(newRed)?.edits?.ViewChannel, "existing rooms open to the new role");
     assert.ok(!blueRoom.overwrites.has(newRed));
     redRole.id = newRed;
+
+    // Someone deletes a team role by hand in Discord: the bot makes it again and opens the rooms to it.
+    guildRoles.delete(newRed);
+    clockOffset = 183_000;
+    await bot.tour.sync(fakeClient, tid);
+    const remade = tour().teamRoles![red.id].id;
+    assert.notEqual(remade, newRed);
+    assert.ok(guildRoles.has(remade) && members.get(captain(0))!.roles.includes(remade));
+    assert.ok(redRoom.overwrites.get(remade)?.edits?.ViewChannel, "the team room opens to the remade role");
+    redRole.id = remade;
     assert.ok(text.texts.some((x) => x.includes(`<@${late}>`)));
 
     // A result on the website: the bracket post shows it, and is posted again if someone deleted it.
