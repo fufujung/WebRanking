@@ -33,7 +33,7 @@ import {
   type User,
 } from "discord.js";
 import { ApiError, thaiError, type Api } from "./api.js";
-import { isPublicUrl, siteLink } from "./format.js";
+import { isPublicUrl, shortTeamNames, siteLink } from "./format.js";
 import { JsonStore } from "./store.js";
 import {
   championEmbed,
@@ -65,6 +65,8 @@ export interface TourConfig {
   rooms: Record<string, Room>;
   /** Each team's own text room for the whole tournament (that team, the organizers and the bot), by team id. */
   teamRooms?: Record<string, TeamVoice>;
+  /** Each team's Discord role (made and handed out by the bot), by team id: opens that team's rooms. */
+  teamRoles?: Record<string, { id: string; name: string; memberIds: string[] }>;
   /** Bracket matches whose result was already announced. */
   announced: string[];
   finished: boolean;
@@ -112,6 +114,8 @@ const VOICE_EDIT = { ViewChannel: true, Connect: true, Speak: true, Stream: true
 const CATEGORY_LIMIT = 48;
 /** How often open match rooms are checked for players who joined the server after the room was made. */
 const MEMBER_CHECK_MS = 60_000;
+/** Discord allows 250 roles in a server; a tournament bigger than this gets no team roles. */
+const MAX_TEAM_ROLES = 100;
 /** Channels per match: the text room, the shared voice room and one voice room per team. */
 const ROOM_SLOTS = 4;
 const REMIND_BEFORE = 10 * 60_000;
@@ -399,6 +403,8 @@ export class TourManager {
   private saidReopen = new Set<string>();
   /** When each running tournament's rooms were last checked for players who joined the server late. */
   private memberChecks = new Map<string, number>();
+  /** When each tournament's team roles were last handed out, and to which teams. */
+  private roleChecks = new Map<string, { at: number; sig: string }>();
   /** The bracket overview last drawn in each tournament's announcement post, to redraw it when the website changes. */
   private overviews = new Map<string, string>();
 
@@ -1474,6 +1480,7 @@ export class TourManager {
     }
     if (tour.name !== b.name) this.save(tid, { name: b.name });
     await this.followWebsite(client, tid, b);
+    if (b.status !== "DONE") await this.syncTeamRoles(client, this.tours.get(tid)!, b).catch((e) => this.log("team roles failed:", e?.message));
     if (b.status !== "LIVE" && b.status !== "DONE") return;
     const now = this.now().getTime();
 
@@ -1732,6 +1739,7 @@ export class TourManager {
         { id: tour.ownerId, allow: ROOM_ALLOW },
         ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: ROOM_ALLOW }] : []),
         ...members.map((id) => ({ id, allow: ROOM_ALLOW })),
+        ...this.roleIdsOf(tour.tournamentId, [m.teamA, m.teamB]).map((id) => ({ id, allow: ROOM_ALLOW })),
       ];
       parent = await this.categoryFor(guild, tour, b, ROOM_SLOTS);
       const channel = await guild.channels.create({
@@ -1754,6 +1762,7 @@ export class TourManager {
             { id: tour.ownerId, allow: VOICE_ALLOW },
             ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: VOICE_ALLOW }] : []),
             ...members.map((id) => ({ id, allow: VOICE_ALLOW })),
+            ...this.roleIdsOf(tour.tournamentId, [m.teamA, m.teamB]).map((id) => ({ id, allow: VOICE_ALLOW })),
           ],
         })
         .catch((e) => {
@@ -1830,6 +1839,7 @@ export class TourManager {
           { id: tour.ownerId, allow: VOICE_ALLOW },
           ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: VOICE_ALLOW }] : []),
           ...memberIds.map((id) => ({ id, allow: VOICE_ALLOW })),
+          ...this.roleIdsOf(tour.tournamentId, [team]).map((id) => ({ id, allow: VOICE_ALLOW })),
         ],
       })
       .catch((e) => {
@@ -1912,6 +1922,91 @@ export class TourManager {
     this.overviews.set(tour.tournamentId, sig);
   }
 
+  private roleIdsOf(tid: string, teams: (Entry | null | undefined)[]) {
+    const roles = this.tours.get(tid)?.teamRoles ?? {};
+    return teams.flatMap((t) => (t && roles[t.id] ? [roles[t.id].id] : []));
+  }
+
+  /**
+   * Every team gets its own Discord role, handed to its players who are in the server (also those who
+   * join later), so they show up as a team and the team's rooms open for them. Fully automatic: made
+   * once the teams are known, renamed with the team, taken back from removed players, deleted at cleanup.
+   * Checked when the teams change and once a minute for late joiners.
+   */
+  private async syncTeamRoles(client: Client, tour: TourConfig, b: Bracket) {
+    const tid = tour.tournamentId;
+    if (!b.teams.length || b.teams.length > MAX_TEAM_ROLES) return;
+    const sig = JSON.stringify(b.teams.map((t) => [t.id, t.name, teamMemberIds(t)]));
+    const now = this.now().getTime();
+    const last = this.roleChecks.get(tid);
+    if (last && last.sig === sig && now - last.at < MEMBER_CHECK_MS) return;
+    this.roleChecks.set(tid, { at: now, sig });
+    const guild = await this.guild(client, tour);
+    if (!guild) return;
+    const short = shortTeamNames(b.teams.map((t) => t.name));
+    const roles = { ...(this.tours.get(tid)!.teamRoles ?? {}) };
+    for (const team of b.teams) {
+      const name = `ทีม ${short.get(team.name) ?? team.name}`.replace(/^ทีม ทีม /, "ทีม ").slice(0, 100);
+      let role = roles[team.id];
+      const key = `${tid}:role:${team.id}`;
+      try {
+        if (!role) {
+          const made = await guild.roles.create({ name, mentionable: false, reason: `${b.name}: ยศทีม (บอทแจกให้อัตโนมัติ)` });
+          role = { id: made.id, name, memberIds: [] };
+          roles[team.id] = role;
+          this.save(tid, { teamRoles: { ...roles } });
+          await this.openRoomsToRole(client, tid, team.id, role.id);
+        } else if (role.name !== name) {
+          const r = await guild.roles.fetch(role.id).catch(() => null);
+          if (r) await r.edit({ name }).catch(() => null);
+          role = { ...role, name };
+          roles[team.id] = role;
+        }
+        const wanted = await this.presentMembers(client, guild, tour, team);
+        for (const id of wanted.filter((x) => !role!.memberIds.includes(x))) {
+          const member = await guild.members.fetch(id).catch(() => null);
+          await member?.roles.add(role.id).catch((e) => this.log("role add failed:", e?.message));
+        }
+        for (const id of role.memberIds.filter((x) => !wanted.includes(x))) {
+          const member = await guild.members.fetch(id).catch(() => null);
+          await member?.roles.remove(role.id).catch(() => null);
+        }
+        roles[team.id] = { ...role, memberIds: wanted };
+        this.roomFailures.delete(key);
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e);
+        if (this.roomFailures.get(key) !== reason) this.log(`team role failed (${team.name}):`, reason);
+        this.roomFailures.set(key, reason);
+      }
+    }
+    // Teams that are gone (withdrawn, or the draw was redone): their roles go too.
+    for (const [teamId, role] of Object.entries(roles)) {
+      if (b.teams.some((t) => t.id === teamId)) continue;
+      const r = await guild.roles.fetch(role.id).catch(() => null);
+      await r?.delete().catch(() => null);
+      delete roles[teamId];
+    }
+    this.save(tid, { teamRoles: roles });
+  }
+
+  /** A team's new role opens the rooms the team already has (its text room, match rooms and voice rooms). */
+  private async openRoomsToRole(client: Client, tid: string, teamId: string, roleId: string) {
+    const tour = this.tours.get(tid)!;
+    const text = { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true, EmbedLinks: true };
+    const open = async (id: string | null | undefined, perms: Record<string, boolean>) => {
+      const channel = id ? await client.channels.fetch(id).catch(() => null) : null;
+      if (channel && "permissionOverwrites" in channel) await channel.permissionOverwrites.edit(roleId, perms).catch(() => null);
+    };
+    await open(tour.teamRooms?.[teamId]?.id, text);
+    for (const room of Object.values(tour.rooms)) {
+      const side = room.teamAId === teamId ? "A" : room.teamBId === teamId ? "B" : null;
+      if (!side || room.closed) continue;
+      await open(room.channelId, text);
+      await open(room.voiceChannelId, VOICE_EDIT);
+      await open(room.teamVoice?.[side]?.id, VOICE_EDIT);
+    }
+  }
+
   /** Every team in a running tournament gets its own private text room, once. */
   private async ensureTeamTextRooms(client: Client, tour: TourConfig, b: Bracket) {
     const missing = b.teams.filter((t) => !this.tours.get(tour.tournamentId)?.teamRooms?.[t.id]);
@@ -1935,6 +2030,7 @@ export class TourManager {
             { id: tour.ownerId, allow: ROOM_ALLOW },
             ...(tour.organizerRoleId ? [{ id: tour.organizerRoleId, allow: ROOM_ALLOW }] : []),
             ...memberIds.map((id) => ({ id, allow: ROOM_ALLOW })),
+            ...this.roleIdsOf(tour.tournamentId, [team]).map((id) => ({ id, allow: ROOM_ALLOW })),
           ],
         });
         const cur = this.tours.get(tour.tournamentId)!;
@@ -2097,12 +2193,18 @@ export class TourManager {
     for (const v of Object.values(fresh.teamRooms ?? {})) {
       await this.deleteChannel(client, v.id);
     }
+    const guild = Object.keys(fresh.teamRoles ?? {}).length ? await this.guild(client, fresh) : null;
+    for (const role of Object.values(fresh.teamRoles ?? {})) {
+      const r = await guild?.roles.fetch(role.id).catch(() => null);
+      await r?.delete().catch(() => null);
+    }
+    this.roleChecks.delete(tour.tournamentId);
     for (const cat of fresh.categories) {
       const channel = await client.channels.fetch(cat.id).catch(() => null);
       // Only remove categories the bot filled and that are now empty.
       if (channel && "children" in channel && (channel as unknown as { children: { cache: { size: number } } }).children.cache.size === 0 && "delete" in channel) await channel.delete().catch(() => null);
     }
-    this.save(tour.tournamentId, { rooms: {}, teamRooms: {}, categories: [] });
+    this.save(tour.tournamentId, { rooms: {}, teamRooms: {}, teamRoles: {}, categories: [] });
     this.overviews.delete(tour.tournamentId);
     return n;
   }
