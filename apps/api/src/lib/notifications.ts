@@ -12,7 +12,12 @@ import { writesHeld } from "./lifecycle.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
-export type NotificationKind = "MATCH_TIME" | "MATCH_REMINDER" | "TEAM_DRAWN" | "RESERVE" | "ROOM_READY";
+export type NotificationKind = "MATCH_TIME" | "MATCH_REMINDER" | "TEAM_DRAWN" | "RESERVE" | "ROOM_READY" | "FACEBOOK_ASK" | "FACEBOOK_ADDED";
+
+/** The one "add your Facebook" alert per account; it is removed when they save a link. */
+export const FACEBOOK_ASK_KEY = "facebook:ask";
+/** How often the poller looks for athletes who still have no Facebook link (a read; it writes only for new ones). */
+export const FACEBOOK_ASK_EVERY_MS = 5 * 60_000;
 
 export const REMIND_BEFORE_MS = 10 * 60_000;
 export const KEEP_READ_MS = 7 * 24 * 60 * 60_000;
@@ -31,7 +36,7 @@ const fmt = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", day: "n
 export const thaiWhen = (d: Date) => `${fmt.format(d)} น.`;
 
 const tournamentLink = (id: string) => `/tournaments/${id}`;
-const competitionLink = (id: string, gameId: string | null) => `/me?${new URLSearchParams({ game: gameId ?? "unassigned", tournament: id })}#competition-${encodeURIComponent(id)}`;
+export const competitionLink = (id: string, gameId: string | null) => `/me?${new URLSearchParams({ game: gameId ?? "unassigned", tournament: id })}#competition-${encodeURIComponent(id)}`;
 
 function parseIds(json: string | null | undefined): string[] {
   try {
@@ -182,20 +187,71 @@ export async function remindDueMatches(now = new Date()) {
   return made;
 }
 
-/** Read alerts older than 7 days go. */
+/**
+ * Every athlete in a tournament that is not over, with no Facebook link of their own, is asked once to add it
+ * (the alert opens /me#contact). The alert is kept when read (not pruned), so nobody is asked twice; saving a
+ * link removes it. Only accounts not asked yet are written.
+ */
+export async function askForFacebook() {
+  const active = { tournament: { status: { not: "COMPLETED" } } };
+  const [entries, signups] = await Promise.all([
+    prisma.tournamentEntry.findMany({ where: active, select: { captainDiscordId: true, memberDiscordIds: true, roster: { select: { discordId: true, player: { select: { discordId: true } } } } } }),
+    prisma.soloSignup.findMany({ where: active, select: { discordId: true, player: { select: { discordId: true } } } }),
+  ]);
+  const ids = new Set<string>();
+  for (const e of entries) {
+    if (e.captainDiscordId) ids.add(e.captainDiscordId);
+    for (const id of parseIds(e.memberDiscordIds)) ids.add(id);
+    for (const r of e.roster) {
+      const id = r.discordId ?? r.player.discordId;
+      if (id) ids.add(id);
+    }
+  }
+  for (const s of signups) {
+    const id = s.discordId ?? s.player.discordId;
+    if (id) ids.add(id);
+  }
+  if (!ids.size) return 0;
+  const all = [...ids];
+  const [linked, asked] = await Promise.all([
+    prisma.memberContact.findMany({ where: { discordId: { in: all }, facebook: { not: null } }, select: { discordId: true } }),
+    prisma.notification.findMany({ where: { discordId: { in: all }, dedupeKey: FACEBOOK_ASK_KEY }, select: { discordId: true } }),
+  ]);
+  const skip = new Set([...linked, ...asked].map((r) => r.discordId));
+  const todo = all.filter((id) => !skip.has(id));
+  if (!todo.length) return 0;
+  const { count } = await prisma.notification.createMany({
+    data: todo.map((discordId) => ({
+      discordId,
+      kind: "FACEBOOK_ASK",
+      title: "ใส่ลิงก์ Facebook ให้เพื่อนร่วมทีมทักได้",
+      body: "เห็นเฉพาะเพื่อนร่วมทีมกับผู้จัด · ใส่ครั้งเดียวใช้ได้ทุกรายการ",
+      link: "/me#contact",
+      dedupeKey: FACEBOOK_ASK_KEY,
+    })),
+  });
+  return count;
+}
+
+/** Read alerts older than 7 days go (the Facebook ask stays until a link is saved). */
 export async function pruneRead(now = new Date()) {
-  const { count } = await prisma.notification.deleteMany({ where: { readAt: { lt: new Date(now.getTime() - KEEP_READ_MS) } } });
+  const { count } = await prisma.notification.deleteMany({ where: { readAt: { lt: new Date(now.getTime() - KEEP_READ_MS) }, kind: { not: "FACEBOOK_ASK" } } });
   return count;
 }
 
 export function startNotificationPoller(everyMs = 30_000) {
   let busy = false;
+  let askedAt = 0;
   const timer = setInterval(async () => {
     if (busy || writesHeld()) return;
     busy = true;
     try {
       await remindDueMatches();
       await pruneRead();
+      if (Date.now() - askedAt >= FACEBOOK_ASK_EVERY_MS) {
+        askedAt = Date.now();
+        await askForFacebook();
+      }
     } catch (error) {
       console.error("Match reminders failed:", error);
     } finally {
@@ -248,7 +304,7 @@ export async function listFor(discordId: string) {
     select: { id: true, kind: true, tournamentId: true, matchId: true, title: true, body: true, link: true, createdAt: true, readAt: true, tournament: { select: { gameId: true } } },
   });
   const unread = await prisma.notification.count({ where: { discordId, readAt: null } });
-  return { data: data.map(({ tournament, ...a }) => ({ ...a, link: (a.kind === "TEAM_DRAWN" || a.kind === "RESERVE") && a.tournamentId && tournament ? competitionLink(a.tournamentId, tournament.gameId) : a.link })), unread };
+  return { data: data.map(({ tournament, ...a }) => ({ ...a, link: (a.kind === "TEAM_DRAWN" || a.kind === "RESERVE" || a.kind === "FACEBOOK_ADDED") && a.tournamentId && tournament ? competitionLink(a.tournamentId, tournament.gameId) : a.link })), unread };
 }
 
 export async function unreadCount(discordId: string) {

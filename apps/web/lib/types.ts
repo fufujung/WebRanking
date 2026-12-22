@@ -836,7 +836,7 @@ export interface TournamentDrafts {
 }
 
 /** A website alert about the member's own matches (กระดิ่งแจ้งเตือน). */
-export type MatchAlertKind = "MATCH_TIME" | "MATCH_REMINDER" | "TEAM_DRAWN" | "RESERVE" | "ROOM_READY";
+export type MatchAlertKind = "MATCH_TIME" | "MATCH_REMINDER" | "TEAM_DRAWN" | "RESERVE" | "ROOM_READY" | "FACEBOOK_ASK" | "FACEBOOK_ADDED";
 export interface MatchAlert {
   id: string;
   kind: MatchAlertKind;

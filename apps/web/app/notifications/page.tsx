@@ -54,7 +54,7 @@ export default async function NotificationsPage() {
       ) : matchAlerts.length ? (
         <MatchAlertList alerts={matchAlerts} />
       ) : null}
-      <p className="muted small match-alerts-note">แจ้งเตือนเวลาแข่ง ผลสุ่มทีม และห้องแข่งของคุณ จะขึ้นที่นี่ด้วย (รายการที่อ่านแล้วเก็บไว้ 7 วัน)</p>
+      <p className="muted small match-alerts-note">แจ้งเตือนเวลาแข่ง ผลสุ่มทีม ห้องแข่ง และ Facebook เพื่อนร่วมทีม จะขึ้นที่นี่ด้วย (รายการที่อ่านแล้วเก็บไว้ 7 วัน)</p>
     </div>
   );
 }

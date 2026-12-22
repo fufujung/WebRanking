@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { prisma } from "./db.js";
 import { fail, notFound } from "./errors.js";
+import { FACEBOOK_ASK_KEY, competitionLink, notify, safely } from "./notifications.js";
 
 const FACEBOOK_HOSTS = /^(?:[a-z0-9-]+\.)*(?:facebook\.com|fb\.com|fb\.me|m\.me)$/i;
 
@@ -103,7 +104,35 @@ export async function saveContact(discordId: string, body: unknown): Promise<Con
   const facebook = input.facebook !== undefined ? input.facebook : current ? current.facebook : facebookUrl((await reserveFacebook([discordId])).get(discordId));
   const hideFacebook = input.hideFacebook ?? current?.hideFacebook ?? false;
   await prisma.memberContact.upsert({ where: { discordId }, create: { discordId, facebook, hideFacebook }, update: { facebook, hideFacebook } });
+  await safely("facebook alerts", () => facebookAlerts(discordId, facebook, hideFacebook));
   return myContact(discordId);
+}
+
+/**
+ * Website alerts that follow a saved Facebook: the "add your Facebook" ask goes once there is a link, and
+ * teammates in each team still playing are told once that this athlete added theirs (it opens their team
+ * card, which shows the link only while it is visible). Hiding or removing it takes those alerts back.
+ */
+async function facebookAlerts(discordId: string, facebook: string | null, hidden: boolean) {
+  if (facebook) await prisma.notification.deleteMany({ where: { discordId, dedupeKey: FACEBOOK_ASK_KEY } });
+  const prefix = `fb-added:${discordId}:`;
+  if (!facebook || hidden) {
+    await prisma.notification.deleteMany({ where: { kind: "FACEBOOK_ADDED", dedupeKey: { startsWith: prefix } } });
+    return;
+  }
+  for (const t of await myTeams(discordId)) {
+    const me = t.members.find((m) => m.isMe);
+    const others = t.members.filter((m) => !m.isMe && m.discordId).map((m) => m.discordId!);
+    if (!others.length) continue;
+    await notify(prisma, others, {
+      kind: "FACEBOOK_ADDED",
+      tournamentId: t.tournament.id,
+      title: `${me?.name ?? "เพื่อนร่วมทีม"} ใส่ Facebook แล้ว`,
+      body: `${t.team.name} · ${t.tournament.name} · กดเพื่อทักทาง Facebook`,
+      link: competitionLink(t.tournament.id, t.tournament.gameId),
+      dedupeKey: `${prefix}${t.tournament.id}`,
+    });
+  }
 }
 
 function parseIds(json: string | null | undefined): string[] {
@@ -120,7 +149,7 @@ function parseIds(json: string | null | undefined): string[] {
  * a player on the roster, or, in a team tournament, the captain and the extra room members.
  */
 export async function teammates(discordId: string, tournamentId: string) {
-  const tournament = await prisma.tournament.findUnique({ where: { id: tournamentId }, select: { id: true, name: true, entryMode: true } });
+  const tournament = await prisma.tournament.findUnique({ where: { id: tournamentId }, select: { id: true, name: true, entryMode: true, gameId: true } });
   if (!tournament) throw notFound("Tournament");
   const entries = await prisma.tournamentEntry.findMany({
     where: { tournamentId },

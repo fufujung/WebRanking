@@ -259,7 +259,7 @@ paths:
                       type: object
                       properties:
                         id: { type: string }
-                        kind: { type: string, enum: [MATCH_TIME, MATCH_REMINDER, TEAM_DRAWN, RESERVE, ROOM_READY] }
+                        kind: { type: string, enum: [MATCH_TIME, MATCH_REMINDER, TEAM_DRAWN, RESERVE, ROOM_READY, FACEBOOK_ASK, FACEBOOK_ADDED] }
                         tournamentId: { type: string, nullable: true }
                         matchId: { type: string, nullable: true }
                         title: { type: string }

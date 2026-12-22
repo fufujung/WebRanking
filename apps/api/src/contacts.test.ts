@@ -20,6 +20,7 @@ const { createApp } = await import("./app.js");
 const { createApiKey } = await import("./lib/apiKeys.js");
 const { prisma } = await import("./lib/db.js");
 const { facebookUrl } = await import("./lib/contacts.js");
+const { askForFacebook, pruneRead, listFor } = await import("./lib/notifications.js");
 
 let server: Server;
 let base: string;
@@ -177,5 +178,55 @@ describe("who sees it", () => {
     assert.equal(m.facebookUrl, "https://facebook.com/hidden.one");
     assert.equal(m.hideFacebook, true);
     assert.equal((await call("GET", `/tournaments/${t.id}/contacts`, undefined, null)).status, 401);
+  });
+});
+
+describe("website alerts about Facebook", () => {
+  const alerts = (id: string, kind: string) => prisma.notification.findMany({ where: { discordId: id, kind } });
+
+  test("athletes with no link are asked once; it stays when read and goes when they save one", async () => {
+    const { A, B } = await cup();
+    await ok("PUT", `/members/${B[1]}/contact`, { facebook: "https://www.facebook.com/blue.one" });
+    await askForFacebook();
+    const [ask] = await alerts(A[1], "FACEBOOK_ASK");
+    assert.ok(ask, "an athlete without a link is asked");
+    assert.equal(ask.link, "/me#contact");
+    assert.equal((await alerts(B[1], "FACEBOOK_ASK")).length, 0, "one who has a link is not");
+    assert.equal((await alerts(A[1], "FACEBOOK_ASK")).length, 1);
+
+    // Asked again later (the poller runs every few minutes), read long ago: still one alert, never a new one.
+    await prisma.notification.update({ where: { id: ask.id }, data: { readAt: new Date(Date.now() - 30 * 24 * 3600_000) } });
+    await pruneRead();
+    await askForFacebook();
+    const again = await alerts(A[1], "FACEBOOK_ASK");
+    assert.equal(again.length, 1, "not asked again");
+    assert.equal(again[0].id, ask.id, "the same alert, kept when read");
+
+    await ok("PUT", `/members/${A[1]}/contact`, { facebook: "https://www.facebook.com/red.one" });
+    assert.equal((await alerts(A[1], "FACEBOOK_ASK")).length, 0, "saving a link removes the ask");
+    await askForFacebook();
+    assert.equal((await alerts(A[1], "FACEBOOK_ASK")).length, 0, "and nobody with a link is asked");
+  });
+
+  test("teammates are told once when someone adds their link; hiding it takes the alert back", async () => {
+    const { t, A, B } = await cup();
+    await ok("PUT", `/members/${A[2]}/contact`, { facebook: "https://www.facebook.com/red.two" });
+    for (const id of [A[0], A[1]]) {
+      const got = await alerts(id, "FACEBOOK_ADDED");
+      assert.equal(got.length, 1, "each teammate gets one alert");
+      assert.match(got[0].title, /P2 ใส่ Facebook แล้ว/);
+      assert.equal(got[0].tournamentId, t.id);
+    }
+    assert.equal((await alerts(A[2], "FACEBOOK_ADDED")).length, 0, "not the athlete themselves");
+    for (const id of B) assert.equal((await alerts(id, "FACEBOOK_ADDED")).length, 0, "not the other team");
+    assert.match((await listFor(A[0])).data.find((a: any) => a.kind === "FACEBOOK_ADDED")!.link!, new RegExp(`^/me\\?.*#competition-${t.id}$`), "it opens the team card");
+
+    await ok("PUT", `/members/${A[2]}/contact`, { facebook: "https://www.facebook.com/red.two.new" });
+    assert.equal((await alerts(A[0], "FACEBOOK_ADDED")).length, 1, "a changed link is not announced again");
+
+    await ok("PUT", `/members/${A[2]}/contact`, { hideFacebook: true });
+    assert.equal((await alerts(A[0], "FACEBOOK_ADDED")).length, 0, "hidden: the alert is taken back");
+    await ok("PUT", `/members/${A[2]}/contact`, { hideFacebook: false });
+    assert.equal((await alerts(A[0], "FACEBOOK_ADDED")).length, 1, "shown again: one alert");
   });
 });
