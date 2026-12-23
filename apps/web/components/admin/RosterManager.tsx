@@ -71,6 +71,12 @@ function RosterEditor({ tournamentId, entry, rosterMax, candidates, onDone, posi
   const [state, setState] = useState<FormState>(undefined);
   const [pending, start] = useTransition();
   const update = (key: number, patch: Partial<Row>) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  // A removed player who was captain hands the captaincy to the next player with a Discord account.
+  function remove(row: Row) {
+    const rest = rows.filter((x) => x.key !== row.key);
+    setRows(rest);
+    if (row.discordId.trim() && row.discordId.trim() === captain.trim()) setCaptain(rest.find((x) => x.discordId.trim())?.discordId.trim() ?? "");
+  }
 
   function save() {
     const players = rows.filter((r) => r.name.trim()).map((r) => ({ name: r.name.trim(), uid: r.uid.trim() || null, server: r.server.trim() || null, discordId: r.discordId.trim() || null }));
@@ -98,7 +104,7 @@ function RosterEditor({ tournamentId, entry, rosterMax, candidates, onDone, posi
           <label>ผู้เล่น {i + 1} (ชื่อตัวละคร)<input value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} maxLength={100} /></label>
           <label>UID<input value={r.uid} onChange={(e) => update(r.key, { uid: e.target.value })} maxLength={40} /></label>
           <label>Discord ID (ไม่บังคับ)<input value={r.discordId} onChange={(e) => update(r.key, { discordId: e.target.value })} inputMode="numeric" placeholder="เช่น 123456789012345678" /></label>
-          <button type="button" className="btn btn-sm" onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))} disabled={rows.length === 1}>เอาออก</button>
+          <button type="button" className="btn btn-sm" onClick={() => remove(r)} disabled={rows.length === 1}>เอาออก</button>
         </div>
       ))}
       <div className="row">

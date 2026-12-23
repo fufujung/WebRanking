@@ -254,6 +254,24 @@ async function replaceRoster(tx: Tx, entryId: string, roster: RosterRow[]) {
   for (const [order, r] of roster.entries()) await tx.rosterPlayer.create({ data: { entryId, ...r, order } });
 }
 
+/**
+ * A drawn (SOLO) team is only its players: when one is swapped out, their Discord account leaves the
+ * team too, also as captain or extra member, so the bot takes back the team's role and rooms.
+ * A captain who left is replaced by the first player with a Discord account.
+ */
+async function soloAccountsFollowRoster(tx: Tx, entryId: string) {
+  const e = await tx.tournamentEntry.findUniqueOrThrow({
+    where: { id: entryId },
+    select: { captainDiscordId: true, memberDiscordIds: true, roster: { orderBy: { order: "asc" }, select: { discordId: true, player: { select: { discordId: true } } } } },
+  });
+  const onRoster = e.roster.map((r) => r.discordId ?? r.player.discordId).filter((x): x is string => Boolean(x));
+  const captain = e.captainDiscordId && onRoster.includes(e.captainDiscordId) ? e.captainDiscordId : (onRoster[0] ?? null);
+  const members = parseMemberIds(e.memberDiscordIds).filter((id) => onRoster.includes(id) && id !== captain);
+  if (captain !== e.captainDiscordId || JSON.stringify(members) !== e.memberDiscordIds) {
+    await tx.tournamentEntry.update({ where: { id: entryId }, data: { captainDiscordId: captain, memberDiscordIds: JSON.stringify(members) } });
+  }
+}
+
 /** Every Discord account a roster change brings onto the team. */
 const teamDiscordIds = (captain: string | null | undefined, input: RosterIn, members: string[]) =>
   [...new Set([captain, ...input.players.map((p) => p.discordId), ...members].filter((x): x is string => Boolean(x)))];
@@ -367,6 +385,7 @@ export async function setRoster(tournamentId: string, teamId: string, body: unkn
       const roster = await resolveRoster(tx, teamId, input.players, t.gameId);
       await assertOnSeason(tx, t, roster.map((r) => r.playerId));
       await replaceRoster(tx, entry.id, roster);
+      if (t.entryMode === "SOLO") await soloAccountsFollowRoster(tx, entry.id);
     });
     return entryView(tournamentId, teamId);
   });

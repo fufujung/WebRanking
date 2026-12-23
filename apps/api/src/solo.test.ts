@@ -243,6 +243,31 @@ describe("SOLO tournament", () => {
     assert.equal((await ok("GET", `/tournaments/${tid}`)).teams.length, 2);
   });
 
+  test("swapping out a withdrawn player takes their Discord account off the team, also as captain", async () => {
+    const t = await ok("GET", `/tournaments/${tid}`);
+    const team = t.teams[0];
+    const captain = team.captainDiscordId as string;
+    assert.ok(team.roster.some((r: { discordId: string | null }) => r.discordId === captain));
+    // The old captain had stayed on as an extra member after a captain transfer.
+    await prisma.tournamentEntry.updateMany({ where: { tournamentId: tid, teamId: team.id }, data: { memberDiscordIds: JSON.stringify([captain]) } });
+    const kept = team.roster.filter((r: { discordId: string | null }) => r.discordId !== captain);
+    const players = [
+      ...kept.map((r: { name: string; uid: string | null; server: string | null; discordId: string | null }) => ({ name: r.name, uid: r.uid, server: r.server, discordId: r.discordId })),
+      { name: "Sub In", uid: "900900900", server: null, discordId: "777000777000777000" },
+    ];
+    // The web form still sends the old captain's id.
+    const updated = await ok("PUT", `/tournaments/${tid}/entries/${team.id}/roster`, { players, captainDiscordId: captain, override: true });
+    assert.equal(updated.roster.length, 3);
+    assert.ok(updated.roster.some((r: { name: string }) => r.name === "Sub In"));
+    assert.notEqual(updated.captainDiscordId, captain);
+    assert.equal(updated.captainDiscordId, kept[0].discordId ?? "777000777000777000");
+    assert.deepEqual(updated.memberDiscordIds ?? [], []);
+    // Bracket and the other team are untouched.
+    const after = await ok("GET", `/tournaments/${tid}`);
+    assert.equal(after.teams.length, 2);
+    assert.equal(after.teams.find((x: { id: string }) => x.id === team.id).name, team.name);
+  });
+
   test("a scoreboard name on a drawn team counts for its rostered player", async () => {
     const t = await ok("GET", `/tournaments/${tid}`);
     await ok("POST", `/tournaments/${tid}/bracket/seed`, { method: "random" });
