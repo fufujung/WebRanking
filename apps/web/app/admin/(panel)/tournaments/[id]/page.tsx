@@ -32,6 +32,7 @@ import { AdminTabs, type AdminTab } from "@/components/admin/AdminTabs";
 import { ReserveDraw } from "@/components/admin/ReserveDraw";
 import { TournamentLifecycle } from "@/components/admin/TournamentLifecycle";
 import { ContactList } from "@/components/admin/ContactList";
+import { FacebookMark } from "@/components/FacebookMark";
 
 export const metadata = { title: "แก้ไขทัวร์นาเมนต์" };
 
@@ -64,7 +65,9 @@ export default async function EditTournament({
   // Organizers put teams together from the season's list (when the event has a season) or the substitutes list.
   const stories = (await api<{ data: Story[] }>(`/tournaments/${t.id}/stories`))
     .data;
-  const contacts = t.teams.length ? (await api<{ data: TeamContacts[] }>(`/tournaments/${t.id}/contacts`)).data : [];
+  // A failing contacts read never takes the whole organizer page down.
+  const contacts = t.teams.length ? ((await apiOrNull<{ data: TeamContacts[] }>(`/tournaments/${t.id}/contacts`))?.data ?? []) : [];
+  const contactsLink = contacts.length ? <a className="btn btn-sm btn-facebook admin-contacts-jump" href="#contacts"><FacebookMark /> ช่องทางติดต่อนักกีฬา</a> : null;
   const predictions = await apiOrNull<{ markets: Market[]; openable?: OpenableMarket[] }>(
     `/predict/tournaments/${t.id}`,
   );
@@ -132,7 +135,7 @@ export default async function EditTournament({
         {t.teams.length > 2 && <EntryManager tournamentId={t.id} entries={t.teams} teams={teams} />}
       </> : (
         <>
-          <h2>ทีมที่ลงแข่ง ({t.teams.length})</h2>
+          <div className="row between admin-section-head"><h2>ทีมที่ลงแข่ง ({t.teams.length})</h2>{contactsLink}</div>
           <p className="muted small">
             {t.format
               ? "ทีมสมัครเองผ่าน Discord (/register) หรือผู้จัดเพิ่มที่นี่ก่อนเริ่มแข่ง อันดับสุดท้ายจะลงให้อัตโนมัติเมื่อจบสาย"
@@ -200,7 +203,7 @@ export default async function EditTournament({
             count: bracket.teams.length,
             content: (
               <>
-                <h2>รายชื่อผู้เล่น</h2>
+                <div className="row between admin-section-head"><h2>รายชื่อผู้เล่น</h2>{contactsLink}</div>
                 <RosterManager
                   positions={positions}
                   tournamentId={t.id}
@@ -216,6 +219,13 @@ export default async function EditTournament({
           },
         ]
       : []),
+    ...(contacts.length ? [{
+      key: "contacts",
+      label: "ช่องทางติดต่อ",
+      count: contacts.reduce((n, c) => n + c.members.length, 0),
+      aliases: ["contact", "facebook"],
+      content: <ContactList teams={contacts} />,
+    }] : []),
     ...(t.format
       ? [
           {
@@ -286,11 +296,6 @@ export default async function EditTournament({
         </>
       ),
     },
-    ...(contacts.length ? [{
-      key: "contacts",
-      label: "ช่องทางติดต่อ",
-      content: <ContactList teams={contacts} />,
-    }] : []),
     {
       key: "settings",
       label: "รายละเอียดและตั้งค่า",
@@ -327,6 +332,7 @@ export default async function EditTournament({
             + บันทึกผลการแข่งในรายการนี้
           </Link>
           <Link className="btn btn-sm" href={`/admin/tournaments/${t.id}#settings`}>แก้ไขรายละเอียด</Link>
+          {contactsLink}
         </div>
       </div>
       {(sp.created === "1" || sp.saved === "1") && (
