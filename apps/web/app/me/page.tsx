@@ -207,7 +207,7 @@ export default async function MePage({
       {selection && <section className="card stack" style={{ marginBottom: 24 }}>
         <div className="row between"><h2 style={{ margin: 0 }}>การแข่งขันของฉัน</h2>{selection.id !== "unassigned" && <Link className="btn" href={`/tournaments${qs({ game: selection.id })}`}>ดูรายการแข่งขันของเกมนี้</Link>}</div>
         {registrations.length === 0 ? <p className="muted small" style={{ margin: 0 }}>ยังไม่มีรายการแข่งขันที่ลงทะเบียน</p> : <div className="stack">
-          {registrations.map((t) => <MyCompetitionCard key={`${t.id}:${sp.tournament === t.id}`} competition={t} expanded={sp.tournament === t.id} ranks={ranks} positions={selected?.positions} />)}
+          {registrations.map((t) => <MyCompetitionCard key={`${t.id}:${sp.tournament === t.id}`} competition={t} expanded={sp.tournament === t.id} hasFacebook={contact.source === "own"} ranks={ranks} positions={selected?.positions} />)}
         </div>}
       </section>}
       {pending.length > 0 && (

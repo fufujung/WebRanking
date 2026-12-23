@@ -2335,7 +2335,7 @@ header.tr-header .header-search input:focus-visible:not([data-pointer-focus]) {
 .me-page .me-contact { margin-bottom: 24px; }
 .me-contact .check { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
 .me-contact .check input { width: auto; flex: none; margin: 0; }
-.me-competition-contacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.me-competition-contacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
 .me-page .me-sub { margin: 24px 0 12px; font-size: 16px; }
 .me-page .me-disclosure { margin-top: 20px; }
 .me-page .me-disclosure > summary, .me-page .me-add-profile > summary, .me-page .me-team-choice > summary {
@@ -2361,7 +2361,9 @@ header.tr-header .header-search input:focus-visible:not([data-pointer-focus]) {
 .me-competition-detail { align-self: flex-end; }
 @media (max-width: 480px) {
   .me-page .me-competition-card { padding: 12px; }
-  .me-competition-member { gap: 8px; }
+  .me-competition-member { gap: 6px 8px; }
+  /* Contact buttons go under the name on phones, so names are not squeezed. */
+  .me-competition-member .me-competition-contacts { grid-column: 2 / -1; justify-content: flex-start; }
   .me-competition-status { font-size: 11px; }
   .me-competition-detail { align-self: stretch; }
 }

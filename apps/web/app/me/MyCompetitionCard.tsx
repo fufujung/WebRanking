@@ -5,9 +5,11 @@ import { RankBadge } from "@/components/RankBadge";
 import { gamePositionText } from "@/lib/solo";
 import type { GamePosition, GameRank, MyCompetition } from "@/lib/types";
 
-export function MyCompetitionCard({ competition: t, expanded, ranks, positions }: {
+export function MyCompetitionCard({ competition: t, expanded, hasFacebook, ranks, positions }: {
   competition: MyCompetition;
   expanded: boolean;
+  /** The member saved a Facebook link of their own (their row offers to change it rather than add one). */
+  hasFacebook?: boolean;
   ranks?: GameRank[];
   positions?: GamePosition[];
 }) {
@@ -34,8 +36,10 @@ export function MyCompetitionCard({ competition: t, expanded, ranks, positions }
           <strong>{p.name}{p.isMe && <span className="pill me-competition-self">คุณ</span>}</strong>
           <span className="muted small">{gamePositionText(p.role, positions) ?? p.role ?? "ไม่ระบุตำแหน่ง"} · {p.inGameRank ? <RankBadge rank={p.inGameRank} ranks={ranks} /> : "ไม่ระบุแรงค์"}</span>
         </div>
-        {!p.isMe && <div className="me-competition-contacts">
-          {p.facebookUrl ? <a className="btn btn-sm btn-facebook" href={p.facebookUrl} target="_blank" rel="noopener noreferrer nofollow" aria-label={`ติดต่อ ${p.name} ทาง Facebook`}><FacebookMark /> Facebook</a> : p.facebook ? <span className="muted small" title="ชื่อ Facebook">FB: {p.facebook}</span> : null}
+        {p.isMe ? <div className="me-competition-contacts">
+          <a className={`btn btn-sm${hasFacebook ? "" : " btn-facebook"}`} href="#contact"><FacebookMark /> {hasFacebook ? "แก้ Facebook ของฉัน" : "ใส่ Facebook ของฉัน"}</a>
+        </div> : <div className="me-competition-contacts">
+          {p.facebookUrl ? <a className="btn btn-sm btn-facebook" href={p.facebookUrl} target="_blank" rel="noopener noreferrer nofollow" aria-label={`ติดต่อ ${p.name} ทาง Facebook`}><FacebookMark /> Facebook</a> : p.facebook ? <span className="muted small" title="ชื่อ Facebook">FB: {p.facebook}</span> : <span className="muted small me-competition-nofb">ยังไม่ใส่ Facebook</span>}
           {p.discordId ? <a className="btn btn-sm" href={`https://discord.com/users/${encodeURIComponent(p.discordId)}`} target="_blank" rel="noopener noreferrer" aria-label={`ติดต่อ ${p.name} ทาง Discord`}>Discord</a> : <span className="muted small">ไม่มี Discord</span>}
         </div>}
       </div>)}

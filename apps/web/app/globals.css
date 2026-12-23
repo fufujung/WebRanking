@@ -1082,6 +1082,9 @@ label.pick-row { display: flex; flex-direction: row; align-items: center; text-a
 
 /* Organizer contact list (admin tournament page) */
 .admin-contact-team { display: grid; gap: 8px; }
+.admin-contact-search { width: 100%; margin-bottom: 12px; }
+.admin-section-head { gap: 8px; flex-wrap: wrap; align-items: center; }
+.admin-section-head h2 { margin: 0; }
 .admin-contact-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .admin-contact-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-block: 4px; border-bottom: 1px solid var(--border); }
 .admin-contact-list li:last-child { border-bottom: 0; }
