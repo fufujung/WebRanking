@@ -121,6 +121,14 @@ export default async function EditTournament({
       takenBy: takenBy.get(p.id) ?? null,
     };
   });
+  // A drawn SOLO tournament's substitutes come first: they are who an organizer swaps into a team.
+  if (solo?.drawn) {
+    const subs: Candidate[] = (solo.substitutes ?? []).map((s) => ({
+      playerId: s.playerId, name: s.name, uid: s.uid, server: s.server, discordId: s.discordId,
+      position: s.position, rank: s.rank, mmr: s.mmr, takenBy: takenBy.get(s.playerId) ?? null,
+    }));
+    candidates.unshift(...subs.filter((c) => !candidates.some((x) => x.playerId === c.playerId)));
+  }
   const canAdd = t.bracketStatus === "NONE" || t.bracketStatus === "DRAFT";
   const started = t.bracketStatus === "LIVE" || t.bracketStatus === "DONE";
   const entries = bracket?.teams ?? t.teams;
@@ -170,7 +178,7 @@ export default async function EditTournament({
       content: solo ? (
         <>
           <h2 id="solo">ลงเดี่ยว / สุ่มทีม</h2>
-          <SoloAdmin tournamentId={t.id} view={solo} started={started || t.status === "COMPLETED"} />
+          <SoloAdmin tournamentId={t.id} view={solo} started={started || t.status === "COMPLETED"} finished={t.bracketStatus === "DONE" || t.status === "COMPLETED"} />
         </>
       ) : (
         <>

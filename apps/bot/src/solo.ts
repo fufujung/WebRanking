@@ -22,6 +22,8 @@ export interface SoloSignup {
   discordId: string | null;
   position: SoloPosition;
   rank: string;
+  /** Plays on a drawn team of this tournament. */
+  onTeam?: boolean;
 }
 
 export interface SoloView {
@@ -31,7 +33,11 @@ export interface SoloView {
   ranks: { name: string; iconUrl: string | null }[];
   registrationOpen: boolean;
   drawn: boolean;
+  /** Teams are drawn and the organizer takes substitutes: players not on a team can still sign up. */
+  substitutesOpen?: boolean;
   signups: SoloSignup[];
+  /** After the draw: everyone signed up who is not on a team. */
+  substitutes?: SoloSignup[];
 }
 
 export interface SoloDraw {
@@ -78,14 +84,21 @@ export function soloPanel(b: Bracket, v: SoloView, siteUrl?: string): APIEmbed {
   });
 }
 
-/** After the draw: the teams as saved. */
-export function drawnPanel(b: Bracket, siteUrl?: string): APIEmbed {
+/** After the draw: the teams as saved, and whether substitutes can still sign up. */
+export function drawnPanel(b: Bracket, siteUrl?: string, v?: Pick<SoloView, "substitutesOpen" | "substitutes">): APIEmbed {
   const link = siteLink(siteUrl, `/tournaments/${b.tournamentId}`);
+  const subs = v?.substitutes ?? [];
   return fitEmbed({
     title: `Solo Tournament · 🎲 สุ่มทีมแล้ว: ${b.name}`,
     url: isPublicUrl(link) ? link : undefined,
     color: GREEN,
-    description: [`รูปแบบ: **${b.format ? FORMAT_NAMES[b.format] : "-"}** · ${bestOfText(b)}`, `เริ่มแข่ง: ${when(b.startDate, "F")}`].join("\n"),
+    description: [
+      `รูปแบบ: **${b.format ? FORMAT_NAMES[b.format] : "-"}** · ${bestOfText(b)}`,
+      `เริ่มแข่ง: ${when(b.startDate, "F")}`,
+      ...(v?.substitutesOpen
+        ? ["", `📝 **เปิดรับสมัครตัวสำรอง** (ตอนนี้ ${subs.length} คน) กดปุ่ม 🙋 **สมัครตัวสำรอง** ด้านล่าง`, "ถ้ามีคนในทีมถอนตัว ผู้จัดจะเรียกตัวสำรองเข้าทีมแทน"]
+        : subs.length ? ["", `ตัวสำรอง ${subs.length} คน`] : []),
+    ].join("\n"),
     fields: b.teams.map((t) => ({
       name: t.name,
       value: t.roster.map((r) => `${r.discordId ? `<@${r.discordId}> ` : ""}${r.name}`).join("\n") || "-",
@@ -104,9 +117,15 @@ export function soloButtons(tid: string, open: boolean, canWithdraw = open) {
   ];
 }
 
-export function drawnButtons(tid: string) {
+export function drawnButtons(tid: string, substitutesOpen = false) {
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
+      ...(substitutesOpen
+        ? [
+            new ButtonBuilder().setCustomId(`tr:tso:${tid}`).setLabel("สมัครตัวสำรอง").setEmoji("🙋").setStyle(ButtonStyle.Success),
+            new ButtonBuilder().setCustomId(`tr:tsx:${tid}`).setLabel("ถอนชื่อตัวสำรอง").setEmoji("🚪").setStyle(ButtonStyle.Secondary),
+          ]
+        : []),
       new ButtonBuilder().setCustomId(`tr:tls:${tid}`).setLabel("ดูทีมและรายชื่อ").setEmoji("👥").setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId(`tr:tdw:${tid}`).setLabel("สุ่มทีมใหม่ (ผู้จัด)").setEmoji("🎲").setStyle(ButtonStyle.Secondary),
     ),

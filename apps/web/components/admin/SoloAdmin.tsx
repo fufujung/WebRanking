@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { confirmSolo, drawSolo, removeSoloSignup } from "@/app/admin/actions";
+import { addSoloSubstitute, confirmSolo, drawSolo, removeSoloSignup, setSubstitutesOpen } from "@/app/admin/actions";
 import { gamePositionText } from "@/lib/solo";
 import type { GamePosition, GameRank, SoloDraw, SoloSignup, SoloView } from "@/lib/types";
 import { RankBadge } from "../RankBadge";
@@ -18,7 +18,7 @@ const Player = ({ p, ranks, positions }: { p: SoloSignup; ranks: GameRank[]; pos
 );
 
 /** Organizer's side of a SOLO tournament: who signed up, the team draw, and saving the teams. */
-export function SoloAdmin({ tournamentId, view, started }: { tournamentId: string; view: SoloView; started: boolean }) {
+export function SoloAdmin({ tournamentId, view, started, finished = false }: { tournamentId: string; view: SoloView; started: boolean; finished?: boolean }) {
   const [draw, setDraw] = useState<SoloDraw | null>(null);
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>({});
   const [pending, start] = useTransition();
@@ -65,6 +65,8 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.ok && <div className="success">{msg.ok}</div>}
 
+      {view.drawn && !finished && <Substitutes tournamentId={tournamentId} view={view} />}
+
       {draw && (
         <>
           <div className="grid grid-3 solo-teams">
@@ -108,7 +110,7 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
                     <td><RankBadge rank={s.rank} ranks={view.ranks} /></td>
                     <td className="num">{s.mmr}</td>
                     <td className="right">
-                      {!view.drawn && (
+                      {(!view.drawn || (!s.onTeam && !finished)) && (
                         <button
                           type="button"
                           className="btn btn-sm btn-danger"
@@ -128,6 +130,108 @@ export function SoloAdmin({ tournamentId, view, started }: { tournamentId: strin
             </table>
           </div>
         </details>
+      )}
+    </div>
+  );
+}
+
+const emptySub = { name: "", uid: "", server: "", position: "", rank: "", discordId: "" };
+
+/**
+ * After the draw: take substitutes. Open sign-ups again (web + Discord), or type a player in by
+ * name and UID. Substitutes wait here; swap one into a team in "รายชื่อทีม" > "แก้รายชื่อ".
+ * Nothing here changes the teams, seeds or bracket.
+ */
+function Substitutes({ tournamentId, view }: { tournamentId: string; view: SoloView }) {
+  const [form, setForm] = useState({ ...emptySub, position: view.positions?.length ? "" : "ALL" });
+  const [msg, setMsg] = useState<{ error?: string; ok?: string }>({});
+  const [pending, start] = useTransition();
+  const subs = view.substitutes ?? [];
+  const field = (k: keyof typeof emptySub) => ({ value: form[k], onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value })) });
+  const toggle = () => start(async () => setMsg((await setSubstitutesOpen(tournamentId, !view.substitutesOpen)) ?? {}));
+  const add = () => {
+    if (!form.name.trim() || !form.uid.trim()) return setMsg({ error: "ใส่ชื่อตัวละครและ UID" });
+    if (!form.position) return setMsg({ error: "เลือกตำแหน่ง" });
+    if (!form.rank) return setMsg({ error: "เลือกแรงค์" });
+    if (form.discordId.trim() && !/^\d{5,25}$/.test(form.discordId.trim())) return setMsg({ error: "Discord ID ต้องเป็นตัวเลข (คลิกขวาที่ชื่อใน Discord แล้วเลือก Copy User ID)" });
+    start(async () => {
+      const res = await addSoloSubstitute(tournamentId, form);
+      setMsg(res ?? {});
+      if (!res?.error) setForm({ ...emptySub, position: view.positions?.length ? "" : "ALL" });
+    });
+  };
+  return (
+    <div className="card stack solo-substitutes" id="substitutes">
+      <div className="row between">
+        <div>
+          <strong>ตัวสำรอง {subs.length} คน</strong>
+          <span className="muted small"> · ทีม สาย และซีดไม่เปลี่ยน เปลี่ยนตัวเข้าทีมที่แท็บ &quot;รายชื่อทีม&quot; &gt; &quot;แก้รายชื่อ&quot;</span>
+        </div>
+        <button type="button" className={`btn ${view.substitutesOpen ? "" : "btn-primary"}`} disabled={pending} onClick={toggle}>
+          {view.substitutesOpen ? "🔒 ปิดรับตัวสำรอง" : "📝 เปิดรับสมัครตัวสำรอง"}
+        </button>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        {view.substitutesOpen
+          ? "ตอนนี้เปิดรับอยู่: ผู้เล่นที่ยังไม่มีทีมกดสมัครเป็นตัวสำรองได้ที่หน้าเว็บรายการ และปุ่ม 🙋 ในประกาศ Discord"
+          : "ตอนนี้ปิดรับอยู่: กดเปิดเพื่อให้ผู้เล่นสมัครเองผ่านเว็บและ Discord หรือเพิ่มชื่อเองด้านล่าง"}
+      </p>
+      {msg.error && <div className="error">{msg.error}</div>}
+      {msg.ok && <div className="success">{msg.ok}</div>}
+      <details>
+        <summary className="small">➕ เพิ่มตัวสำรองเอง (ไม่ต้องสมัครผ่านเว็บ)</summary>
+        <div className="form-row" style={{ alignItems: "end", marginTop: 8 }}>
+          <label>ชื่อตัวละคร *<input {...field("name")} maxLength={100} /></label>
+          <label>UID *<input {...field("uid")} maxLength={40} /></label>
+          <label>Server<input {...field("server")} maxLength={40} /></label>
+        </div>
+        <div className="form-row" style={{ alignItems: "end" }}>
+          {view.positions?.length !== 0 && (
+            <label>ตำแหน่ง *
+              <select {...field("position")}>
+                <option value="">เลือก</option>
+                {(view.positions ?? []).map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </label>
+          )}
+          <label>แรงค์ *
+            <select {...field("rank")}>
+              <option value="">เลือก</option>
+              {view.ranks.map((r) => <option key={r.name} value={r.name}>{r.name}</option>)}
+            </select>
+          </label>
+          <label>Discord ID (ไม่บังคับ)<input {...field("discordId")} inputMode="numeric" placeholder="เช่น 123456789012345678" /></label>
+          <button type="button" className="btn btn-primary" disabled={pending} onClick={add}>{pending ? "กำลังเพิ่ม…" : "เพิ่มตัวสำรอง"}</button>
+        </div>
+      </details>
+      {subs.length > 0 && (
+        <div className="table-wrap admin-table">
+          <table>
+            <thead><tr><th>ตัวสำรอง</th><th>ตำแหน่ง</th><th>แรงค์</th><th /></tr></thead>
+            <tbody>
+              {subs.map((s) => (
+                <tr key={s.playerId}>
+                  <td>{s.nickname || s.name}{s.uid ? <span className="muted small"> · UID {s.uid}</span> : null}{s.discordId ? null : <span className="muted small"> · ไม่มี Discord</span>}</td>
+                  <td>{view.positions?.length === 0 ? "—" : gamePositionText(s.position, view.positions)}</td>
+                  <td><RankBadge rank={s.rank} ranks={view.ranks} /></td>
+                  <td className="right">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      disabled={pending}
+                      onClick={() => {
+                        if (!confirm(`เอา ${s.name} ออกจากตัวสำรอง?`)) return;
+                        start(async () => setMsg((await removeSoloSignup(tournamentId, s.playerId)) ?? {}));
+                      }}
+                    >
+                      เอาออก
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

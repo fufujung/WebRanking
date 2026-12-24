@@ -29,8 +29,12 @@ export async function TournamentJoin({
           eligible.some((p) => p.team?.id === e.id),
       );
   const state = registrationLabel(t, t.teams.length);
-  const closed =
-    state === "เปิดรับสมัคร"
+  // Teams are drawn and the organizer takes substitutes again: players not on a team may sign up.
+  const substitute = Boolean(solo && view?.drawn && view.substitutesOpen);
+  const mySignup = solo && member ? view?.signups.find((s) => s.discordId === member.id) ?? null : null;
+  const closed = substitute
+    ? null
+    : state === "เปิดรับสมัคร"
       ? solo && view && !view.registrationOpen ? "ปิดรับสมัคร" : null
       : state;
   return (
@@ -60,13 +64,16 @@ export async function TournamentJoin({
           positions={view?.positions}
           registered={Boolean(current)}
           drawn={Boolean(view?.drawn)}
-          canWithdraw={solo && !view?.drawn && t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE"}
+          substitute={substitute || Boolean(view?.drawn && mySignup && !mySignup.onTeam)}
+          canWithdraw={solo && (view?.drawn
+            ? Boolean(mySignup && !mySignup.onTeam) && t.status !== "COMPLETED" && t.bracketStatus !== "DONE"
+            : t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE")}
           closed={closed}
           rosterMin={t.rosterMin}
           rosterMax={t.rosterMax}
           gameId={t.gameId}
-          mySignup={solo && member ? view?.signups.find((s) => s.discordId === member.id) ?? null : null}
-          canEdit={Boolean(solo && view?.registrationOpen && !view.drawn)}
+          mySignup={mySignup}
+          canEdit={Boolean(solo && ((view?.registrationOpen && !view.drawn) || (substitute && mySignup && !mySignup.onTeam)))}
           facebook={contact?.facebookUrl ?? ""}
         />
       )}
