@@ -221,8 +221,8 @@ describe("SOLO tournament", () => {
     assert.equal(saved.registrationOpen, false);
     assert.equal((await call("DELETE", `/members/${ids[0].discord}/solo/${tid}`)).status, 409);
     assert.equal((await call("DELETE", `/tournaments/${tid}/solo/${ids[0].player}`)).status, 409);
-    assert.equal((await call("PATCH", `/tournaments/${tid}`, { registrationOpen: true })).status, 409);
     assert.equal(saved.drawn, true);
+    assert.equal(saved.substitutesOpen, false);
     const t = await ok("GET", `/tournaments/${tid}`);
     assert.equal(t.teams.length, 2);
     assert.equal(t.teams[0].roster.length, 3);
@@ -268,10 +268,76 @@ describe("SOLO tournament", () => {
     assert.equal(after.teams.find((x: { id: string }) => x.id === team.id).name, team.name);
   });
 
-  test("a scoreboard name on a drawn team counts for its rostered player", async () => {
-    const t = await ok("GET", `/tournaments/${tid}`);
+  test("after the draw, even with the bracket running, the organizer reopens sign-ups for substitutes only", async () => {
     await ok("POST", `/tournaments/${tid}/bracket/seed`, { method: "random" });
     await ok("POST", `/tournaments/${tid}/bracket/start`);
+    const before = await ok("GET", `/tournaments/${tid}`);
+    const bracketBefore = await ok("GET", `/tournaments/${tid}/bracket`);
+    const teamsOf = (t: { teams: { id: string; name: string; seed: number | null; roster: { playerId: string }[] }[] }) =>
+      JSON.stringify(t.teams.map((x) => [x.id, x.name, x.seed, x.roster.map((r) => r.playerId)]));
+    const slotsOf = (b: { matches: { id: string; teamA: { id: string } | null; teamB: { id: string } | null }[] }) =>
+      JSON.stringify(b.matches.map((m) => [m.id, m.teamA?.id, m.teamB?.id]));
+    // Closed: nobody can sign up, and the organizer's add still works (it never needs sign-ups open).
+    assert.equal((await call("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Gold" })).status, 409);
+    const opened = await ok("PATCH", `/tournaments/${tid}`, { registrationOpen: true });
+    assert.equal(opened.registrationOpen, true);
+    assert.equal(opened.bracketStatus, "LIVE");
+    let view = await ok("GET", `/tournaments/${tid}/solo`);
+    assert.equal(view.substitutesOpen, true);
+    assert.equal(view.registrationOpen, false, "the normal pre-draw sign-up stays closed");
+    // A player not on a team signs up (or changes their details) as a substitute.
+    await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Diamond" });
+    // A new member signs up after the draw.
+    const lateDiscord = "555000000000000099";
+    const late = (await ok("POST", `/players/discord/${lateDiscord}/claim`, { uid: "91999", name: "LateSub" })).id;
+    view = await ok("POST", `/members/${lateDiscord}/solo/${tid}`, { playerId: late, position: "ALL", rank: "Silver" });
+    assert.ok(view.substitutes.some((s: { playerId: string }) => s.playerId === late));
+    assert.ok(view.substitutes.some((s: { playerId: string }) => s.playerId === ids[6].player));
+    // Someone already on a team cannot sign up again as a substitute.
+    const onTeam = before.teams[1].roster[0];
+    const member = ids.find((x) => x.player === onTeam.playerId)!;
+    const refused = await call("POST", `/members/${member.discord}/solo/${tid}`, { playerId: member.player, position: "ALL", rank: "Gold" });
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.messageTh ?? refused.body.error ?? JSON.stringify(refused.body), /ทีม|team/i);
+    // The organizer types in a player who never signed up.
+    assert.equal((await call("POST", `/tournaments/${tid}/solo/substitutes`, { name: "Typed", uid: "93333", position: "GUARD", rank: "Gold" }, reader)).status, 403);
+    assert.equal((await call("POST", `/tournaments/${tid}/solo/substitutes`, { name: "Typed", uid: "93333", position: "GUARD", rank: "Nope" })).status, 400);
+    view = await ok("POST", `/tournaments/${tid}/solo/substitutes`, { name: "Typed", uid: "93333", position: "GUARD", rank: "Gold" });
+    const typed = view.substitutes.find((s: { name: string }) => s.name === "Typed");
+    assert.ok(typed);
+    assert.equal(typed.uid, "93333");
+    // The same UID again updates that player instead of making a second one.
+    view = await ok("POST", `/tournaments/${tid}/solo/substitutes`, { name: "Typed", uid: "93333", position: "CENTER", rank: "Silver" });
+    assert.equal(view.substitutes.filter((s: { uid: string | null }) => s.uid === "93333").length, 1);
+    assert.equal(view.substitutes.find((s: { uid: string | null }) => s.uid === "93333").position, "CENTER");
+    // A player on a team cannot be added as a substitute.
+    assert.equal((await call("POST", `/tournaments/${tid}/solo/substitutes`, { name: before.teams[0].roster[0].name, uid: before.teams[0].roster[0].uid, position: "ALL", rank: "Gold" })).status, 409);
+    // Substitutes can leave or be removed; team players cannot.
+    await ok("DELETE", `/members/${lateDiscord}/solo/${tid}`);
+    await ok("DELETE", `/tournaments/${tid}/solo/${typed.playerId}`);
+    assert.equal((await call("DELETE", `/tournaments/${tid}/solo/${onTeam.playerId}`)).status, 409);
+    view = await ok("GET", `/tournaments/${tid}/solo`);
+    assert.ok(!view.substitutes.some((s: { playerId: string }) => s.playerId === late || s.playerId === typed.playerId));
+    // A substitute is swapped into a team with the roster editor, then is no longer a substitute.
+    const sub = view.substitutes.find((s: { playerId: string }) => s.playerId === ids[6].player);
+    const team = before.teams[1];
+    const players = [...team.roster.slice(0, 2).map((r: { name: string; uid: string | null; server: string | null; discordId: string | null }) => ({ name: r.name, uid: r.uid, server: r.server, discordId: r.discordId })), { playerId: sub.playerId }];
+    await ok("PUT", `/tournaments/${tid}/entries/${team.id}/roster`, { players, override: true });
+    view = await ok("GET", `/tournaments/${tid}/solo`);
+    assert.ok(!view.substitutes.some((s: { playerId: string }) => s.playerId === ids[6].player));
+    // Teams, seeds and the bracket never moved (only that one roster line).
+    const after = await ok("GET", `/tournaments/${tid}`);
+    assert.equal(after.teams.length, before.teams.length);
+    assert.deepEqual(after.teams.map((x: { id: string; seed: number | null }) => [x.id, x.seed]), before.teams.map((x: { id: string; seed: number | null }) => [x.id, x.seed]));
+    assert.equal(teamsOf({ teams: after.teams.filter((x: { id: string }) => x.id !== team.id) }), teamsOf({ teams: before.teams.filter((x: { id: string }) => x.id !== team.id) }));
+    assert.equal(slotsOf(await ok("GET", `/tournaments/${tid}/bracket`)), slotsOf(bracketBefore));
+    // Closing again stops sign-ups.
+    await ok("PATCH", `/tournaments/${tid}`, { registrationOpen: false });
+    assert.equal((await call("POST", `/members/${lateDiscord}/solo/${tid}`, { playerId: late, position: "ALL", rank: "Silver" })).status, 409);
+  });
+
+  test("a scoreboard name on a drawn team counts for its rostered player", async () => {
+    const t = await ok("GET", `/tournaments/${tid}`);
     const [a, b] = t.teams;
     const bracket = await ok("GET", `/tournaments/${tid}/bracket`);
     const final = bracket.matches.find((m: { teamA: { id: string } | null; teamB: { id: string } | null }) => m.teamA && m.teamB);
@@ -283,6 +349,10 @@ describe("SOLO tournament", () => {
     const rostered = new Set([...a.roster, ...b.roster].map((r: { playerId: string }) => r.playerId));
     assert.ok(lines.length > 0);
     assert.ok(lines.every((l) => rostered.has(l.playerId)), "no new players were made from scoreboard names");
+    // The tournament has ended: no more substitutes.
+    assert.equal((await ok("GET", `/tournaments/${tid}/bracket`)).status, "DONE");
+    assert.equal((await call("PATCH", `/tournaments/${tid}`, { registrationOpen: true })).status, 409);
+    assert.equal((await call("POST", `/tournaments/${tid}/solo/substitutes`, { name: "TooLate", uid: "94444", position: "GUARD", rank: "Gold" })).status, 409);
   });
 });
 

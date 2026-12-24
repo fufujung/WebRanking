@@ -13,7 +13,7 @@ import { matchInclude, matchOrder } from "../lib/selects.js";
 import { syncBlacklist } from "../lib/blacklist.js";
 import { syncPredictions } from "../lib/predict.js";
 import { trashTournament } from "../lib/trash.js";
-import { confirmTeams, drawTeams, removeSignup, soloView } from "../lib/solo.js";
+import { addSubstitute, confirmTeams, drawTeams, removeSignup, soloView } from "../lib/solo.js";
 import { addToSeason, tournamentSeason } from "../lib/seasons.js";
 import { setStories, tournamentStories } from "../lib/stories.js";
 import { deleteDraft, draftRef, saveDraft, tournamentDrafts } from "../lib/drafts.js";
@@ -124,11 +124,10 @@ tournaments.patch("/:id", requireAdmin, async (req, res) => {
     if (statusChanged && next.format && next.status !== allowedStatus) {
       throw fail(409, "Use bracket lifecycle actions", "รายการที่ใช้สายต้องเริ่มหรือจบผ่านเมนูสายการแข่งขัน");
     }
-    if ((statusChanged || next.registrationOpen !== existing.registrationOpen) && next.registrationOpen && (started || next.status === "COMPLETED" || (next.entryMode === "SOLO" && existing.entries.length > 0))) {
+    // A SOLO tournament with drawn teams may open sign-ups again for substitutes until it ends: teams and bracket stay.
+    const takesSubstitutes = next.entryMode === "SOLO" && existing.entries.length > 0 && existing.bracketStatus !== "DONE" && next.status !== "COMPLETED";
+    if ((statusChanged || next.registrationOpen !== existing.registrationOpen) && next.registrationOpen && !takesSubstitutes && (started || next.status === "COMPLETED")) {
       throw fail(409, "Registration cannot reopen", "รายการที่เริ่มสายหรือจบแล้วเปิดรับสมัครไม่ได้");
-    }
-    if (input.registrationOpen === true && !existing.registrationOpen && next.entryMode === "SOLO" && existing.entries.length > 0) {
-      throw fail(409, "Teams have been drawn", "จัดทีมแล้ว ไม่สามารถเปิดรับสมัครเดี่ยวอีกครั้งได้");
     }
     // Solo capacity applies to the next draw only; never discard existing sign-ups or teams.
     if (capacityChanged && next.entryMode === "SOLO" && !next.special && (started || existing.status === "COMPLETED" || existing._count.matches > 0)) {
@@ -260,6 +259,11 @@ tournaments.post("/:id/solo/teams", requireAdmin, async (req, res) => {
   await adoptGame(String(req.params.id));
   await syncPredictions(String(req.params.id));
   res.json(view);
+});
+
+/** The organizer adds a player by name and UID: a sign-up before the draw, a substitute after it. */
+tournaments.post("/:id/solo/substitutes", requireAdmin, async (req, res) => {
+  res.status(201).json(await addSubstitute(String(req.params.id), req.body));
 });
 
 tournaments.delete("/:id/solo/:playerId", requireAdmin, async (req, res) => {

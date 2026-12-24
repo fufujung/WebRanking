@@ -966,8 +966,10 @@ export class TourManager {
       if (action === "tso" || action === "tsx" || action === "tdw" || action === "tdc") return await this.soloButton(i, tour, action, ref, organizer);
       if (action === "tba" || action === "tbs") return await this.onBuilder(i, action, tid, ref);
       if (action === "tls") {
-        const b = await this.bracket(tid);
-        const text = b.teams.map((t) => `**${t.name}**\n${rosterLines(t)}`).join("\n\n") || "ยังไม่มีทีมสมัคร";
+        const [b, solo] = await Promise.all([this.bracket(tid), this.soloView(tid).catch(() => null)]);
+        const subs = solo?.drawn ? (solo.substitutes ?? []) : [];
+        const subText = subs.length ? `\n\n**ตัวสำรอง (${subs.length} คน)**\n${subs.map((s, n) => `${n + 1}. ${s.nickname || s.name} · ${positionLabel(s.position)} · ${s.rank}`).join("\n")}` : "";
+        const text = (b.teams.map((t) => `**${t.name}**\n${rosterLines(t)}`).join("\n\n") || "ยังไม่มีทีมสมัคร") + subText;
         return void (await i.reply({ ephemeral: true, content: text.slice(0, 1900), allowedMentions: { parse: [] } }));
       }
       if (action === "tep" || action === "ten") {
@@ -1104,9 +1106,12 @@ export class TourManager {
     if (action === "tso") {
       const v = await this.soloView(tid);
       if (v.entryMode !== "SOLO") return void (await i.reply({ ephemeral: true, content: "ทัวร์นี้สมัครเป็นทีม กด 📝 สมัครทีม แทน" }));
-      if (v.drawn) return void (await i.reply({ ephemeral: true, content: "ผู้จัดสุ่มทีมแล้ว ลงชื่อเพิ่มหรือแก้ไม่ได้ ติดต่อผู้จัด" }));
-      if (!v.registrationOpen) return void (await i.reply({ ephemeral: true, content: "🔒 ปิดรับลงชื่อแล้ว" }));
       const current = v.signups.find((s) => s.discordId === i.user.id);
+      if (v.drawn) {
+        // After the draw: only substitutes, while the organizer has sign-ups open again.
+        if (current?.onTeam) return void (await i.reply({ ephemeral: true, content: "คุณอยู่ในทีมแล้ว แก้ข้อมูลไม่ได้ ติดต่อผู้จัด" }));
+        if (!v.substitutesOpen) return void (await i.reply({ ephemeral: true, content: "ผู้จัดสุ่มทีมแล้ว ตอนนี้ปิดรับตัวสำรอง ติดต่อผู้จัด" }));
+      } else if (!v.registrationOpen) return void (await i.reply({ ephemeral: true, content: "🔒 ปิดรับลงชื่อแล้ว" }));
       // A new sign-up gives the athlete's own Facebook first; editing an existing one does not ask again.
       if (!current && this.facebookGate && !(await this.facebookGate(i, `tr:tso:${tid}`))) return;
       return void (await i.showModal(soloModal(tid, v, await this.charactersOf(i.user.id, tid), current)));
@@ -1114,7 +1119,9 @@ export class TourManager {
     if (action === "tsx") {
       await i.deferReply({ ephemeral: true });
       const v = await this.soloView(tid);
-      if (!v.signups.some((s) => s.discordId === i.user.id)) return void (await i.editReply("คุณยังไม่ได้ลงชื่อในทัวร์นี้"));
+      const mine = v.signups.find((s) => s.discordId === i.user.id);
+      if (!mine) return void (await i.editReply("คุณยังไม่ได้ลงชื่อในทัวร์นี้"));
+      if (v.drawn && mine.onTeam) return void (await i.editReply("คุณอยู่ในทีมแล้ว ถอนชื่อเองไม่ได้ ติดต่อผู้จัด"));
       await this.api.delete(`/members/${i.user.id}/solo/${tid}`);
       await this.refreshPanel(i.client, tour);
       return void (await i.editReply("🚪 ถอนชื่อแล้ว"));
@@ -1198,7 +1205,8 @@ export class TourManager {
       const v = await this.api.post<SoloView>(`/members/${i.user.id}/solo/${tid}`, { playerId: id, position: pick("position"), rank: pick("rank"), name: text("rename") || undefined });
       const me = v.signups.find((s) => s.playerId === id);
       await this.refreshPanel(i.client, tour);
-      await i.editReply(me ? `✅ ลงชื่อแล้ว: **${me.nickname || me.name}** · ${positionLabel(me.position)} · ${me.rank}\nกด 🙋 อีกครั้งเพื่อแก้ไข` : "✅ ลงชื่อแล้ว");
+      const asSub = v.drawn ? " เป็นตัวสำรอง (ถ้ามีคนในทีมถอนตัว ผู้จัดจะเรียกเข้าทีม)" : "";
+      await i.editReply(me ? `✅ ลงชื่อแล้ว${asSub}: **${me.nickname || me.name}** · ${positionLabel(me.position)} · ${me.rank}\nกด 🙋 อีกครั้งเพื่อแก้ไข` : `✅ ลงชื่อแล้ว${asSub}`);
     } catch (e) {
       const msg = `❌ ${thaiError(e)}`;
       if (i.deferred || i.replied) await i.editReply(msg).catch(() => null);
@@ -1686,6 +1694,21 @@ export class TourManager {
       this.save(tid, { draft: null });
     }
     if (now.panel !== seen.panel && tour.panel) await this.refreshPanel(client, this.tours.get(tid)!);
+    // Substitute sign-ups opened after the draw: the sign-up post is far up by now, so say it at the bottom too.
+    const wasOpen = (() => { try { return seen.panel === undefined || Boolean((JSON.parse(seen.panel) as unknown[])[1]); } catch { return true; } })();
+    if (b.registrationOpen && !wasOpen && b.teams.length > 0 && b.status !== "DONE") {
+      const solo = await this.soloView(tid).catch(() => null);
+      if (solo?.drawn && solo.substitutesOpen) {
+        const channel = await client.channels.fetch(tour.announceChannelId).catch(() => null);
+        if (channel?.isSendable()) {
+          await channel.send({
+            content: `📝 **${b.name}** เปิดรับสมัครตัวสำรองเพิ่มแล้ว! คนที่ยังไม่มีทีมกด 🙋 **สมัครตัวสำรอง** ด้านล่าง ถ้ามีคนในทีมถอนตัว ผู้จัดจะเรียกตัวสำรองเข้าทีม`,
+            components: drawnButtons(tid, true),
+            allowedMentions: { parse: [] },
+          }).catch(() => null);
+        }
+      }
+    }
     if (now.roster !== seen.roster && b.status === "LIVE") await this.refreshTeamRooms(client, this.tours.get(tid)!).catch((e) => this.log("room refresh failed:", e?.message));
     if (seen.names !== undefined && now.names !== seen.names && b.status === "LIVE") await this.renameRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room rename failed:", e?.message));
   }
@@ -2339,7 +2362,7 @@ export class TourManager {
     const payload =
       solo?.entryMode === "SOLO"
         ? solo.drawn
-          ? { embeds: [drawnPanel(b, this.siteUrl)], components: drawnButtons(tour.tournamentId), allowedMentions: { parse: [] } }
+          ? { embeds: [drawnPanel(b, this.siteUrl, solo)], components: drawnButtons(tour.tournamentId, Boolean(solo.substitutesOpen)), allowedMentions: { parse: [] } }
           : { embeds: [soloPanel(b, solo, this.siteUrl)], components: soloButtons(tour.tournamentId, open && solo.registrationOpen, b.status !== "LIVE" && b.status !== "DONE"), allowedMentions: { parse: [] } }
         : { embeds: [registrationPanel(b, this.siteUrl)], components: panelButtons(tour.tournamentId, open), allowedMentions: { parse: [] } };
     if (tour.name !== b.name) this.save(tour.tournamentId, { name: b.name });

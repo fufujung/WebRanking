@@ -346,6 +346,29 @@ export async function removeSoloSignup(tournamentId: string, playerId: string): 
   return { ok: "เอาออกแล้ว" };
 }
 
+/** After the draw: open or close sign-ups for substitutes. Teams, seeds and the bracket stay as they are. */
+export async function setSubstitutesOpen(tournamentId: string, open: boolean): Promise<FormState> {
+  const result = await run(async () => {
+    await api(`/tournaments/${encodeURIComponent(tournamentId)}`, { method: "PATCH", json: { registrationOpen: open } });
+  });
+  if (result) return result;
+  revalidatePath("/", "layout");
+  return { ok: open ? "เปิดรับตัวสำรองแล้ว ผู้เล่นสมัครได้ทั้งหน้าเว็บและ Discord" : "ปิดรับตัวสำรองแล้ว" };
+}
+
+/** The organizer types in a player (name + UID) as a substitute, without them signing up. */
+export async function addSoloSubstitute(tournamentId: string, input: { name: string; uid: string; server: string; position: string; rank: string; discordId: string }): Promise<FormState> {
+  const result = await run(async () => {
+    await api(`/tournaments/${encodeURIComponent(tournamentId)}/solo/substitutes`, {
+      method: "POST",
+      json: { name: input.name.trim(), uid: input.uid.trim(), server: input.server.trim() || null, position: input.position, rank: input.rank, discordId: input.discordId.trim() || null },
+    });
+  });
+  if (result) return result;
+  revalidatePath("/", "layout");
+  return { ok: `เพิ่ม ${input.name.trim()} เป็นตัวสำรองแล้ว` };
+}
+
 // Games
 export async function addGame(_: FormState, form: FormData): Promise<FormState> {
   const name = text(form, "name");

@@ -13,7 +13,7 @@ import { normaliseName, POSITIONS, type Position } from "./validate.js";
 import { activeRanks, configFor, DEFAULT_POSITIONS, DEFAULT_SOLO_RANKS, positionAllowed, rankForName, type GameConfig, type GamePosition, type GameRank } from "./games.js";
 import { serial } from "./competition.js";
 import { assertOneCharacterPerGame } from "./members.js";
-import { renamePlayer } from "./players.js";
+import { findByUid, renamePlayer } from "./players.js";
 import { notifyDraw, safely } from "./notifications.js";
 
 /** Used while the tournament's game has no ranks set: Kuroko's season ranks, lowest first. */
@@ -47,19 +47,31 @@ async function soloTournament(id: string, db: Prisma.TransactionClient = prisma)
   return t;
 }
 
+/**
+ * After the draw the organizer can open sign-ups again to take substitutes: players who are not on a
+ * team sign up (or the organizer adds them) and wait to be swapped into a team with "แก้รายชื่อ".
+ * This never touches the teams, seeds or bracket. It closes for good when the tournament ends.
+ */
+export function substitutesOpen(t: Pick<Tournament, "registrationOpen" | "status" | "bracketStatus">, allowSolo = true) {
+  return allowSolo && t.registrationOpen && t.status !== "COMPLETED" && t.bracketStatus !== "DONE";
+}
+
 /** Everyone signed up, oldest first, with what the draw needs. */
 export async function soloView(tournamentId: string) {
   const t = await prisma.tournament.findUnique({ where: { id: tournamentId } });
   if (!t) throw notFound("Tournament");
-  const [rows, teams] = await Promise.all([
+  const [rows, teams, rostered] = await Promise.all([
     prisma.soloSignup.findMany({
       where: { tournamentId },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       include: { player: { select: { id: true, name: true, nickname: true, avatarUrl: true, uid: true, server: true, mmr: true } } },
     }),
     prisma.tournamentEntry.count({ where: { tournamentId } }),
+    prisma.rosterPlayer.findMany({ where: { entry: { tournamentId } }, select: { playerId: true } }),
   ]);
   const config = await configFor(t.gameId);
+  const onTeam = new Set(rostered.map((r) => r.playerId));
+  const signups = rows.map((r) => ({ ...r.player, playerId: r.player.id, discordId: r.discordId, position: r.position, rank: r.rank, signedUpAt: r.createdAt, onTeam: onTeam.has(r.player.id) }));
   return {
     entryMode: t.entryMode,
     teamSize: t.teamSize,
@@ -69,8 +81,21 @@ export async function soloView(tournamentId: string) {
     registrationOpen: config.allowSolo && t.registrationOpen && teams === 0 && t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE",
     /** Teams have been drawn: sign-ups are closed. */
     drawn: teams > 0,
-    signups: rows.map((r) => ({ ...r.player, playerId: r.player.id, discordId: r.discordId, position: r.position, rank: r.rank, signedUpAt: r.createdAt })),
+    /** Teams are drawn and the organizer takes substitutes: players not on a team can still sign up. */
+    substitutesOpen: teams > 0 && substitutesOpen(t, config.allowSolo),
+    signups,
+    /** After the draw: everyone signed up who is not on a team, oldest first. */
+    substitutes: teams > 0 ? signups.filter((s) => !s.onTeam) : [],
   };
+}
+
+/** Fails when the player (or the Discord account) already plays on a team of this tournament. */
+async function assertNotOnTeam(tx: Prisma.TransactionClient, tournamentId: string, playerId: string, discordId: string | null) {
+  const row = await tx.rosterPlayer.findFirst({
+    where: { entry: { tournamentId }, OR: [{ playerId }, ...(discordId ? [{ discordId }, { player: { discordId } }] : [])] },
+    select: { entry: { select: { team: { select: { name: true } } } } },
+  });
+  if (row) throw fail(409, "Already on a team", `อยู่ใน${row.entry.team.name}แล้ว ลงเป็นตัวสำรองไม่ได้ (ผู้จัดแก้ได้ที่ แก้รายชื่อ)`);
 }
 
 /** A member signs up (or changes position, rank or character). One character per Discord account. */
@@ -89,8 +114,11 @@ export async function signUp(discordId: string, tournamentId: string, body: unkn
     const input = signupInput.parse(savedProfileOnly ? { playerId, position: config.positions.length ? player.role : "ALL", rank: player.inGameRank } : body);
     if (t.status === "COMPLETED") throw fail(409, "Tournament completed", "รายการนี้สิ้นสุดแล้ว");
     if (!t.registrationOpen) throw fail(409, "Registration is closed", "ปิดรับสมัครแล้ว");
-    if (t.bracketStatus === "LIVE" || t.bracketStatus === "DONE") throw fail(409, "The tournament has started", "ทัวร์นาเมนต์เริ่มแข่งแล้ว");
-    if (await tx.tournamentEntry.count({ where: { tournamentId } })) throw fail(409, "Teams have been drawn", "ผู้จัดสุ่มทีมไปแล้ว ลงทะเบียนเพิ่มไม่ได้ (ติดต่อผู้จัด)");
+    if (await tx.tournamentEntry.count({ where: { tournamentId } })) {
+      // Teams are drawn: only substitutes, while the organizer has sign-ups open again.
+      if (!substitutesOpen(t)) throw fail(409, "The tournament has finished", "รายการจบแล้ว");
+      await assertNotOnTeam(tx, tournamentId, player.id, discordId);
+    } else if (t.bracketStatus === "LIVE" || t.bracketStatus === "DONE") throw fail(409, "The tournament has started", "ทัวร์นาเมนต์เริ่มแข่งแล้ว");
     // maxTeams limits the draw, not the number of solo registrations.
     if (!activeRanks(config).some((r) => r.name === input.rank)) throw fail(400, "Unknown rank", "เลือกแรงค์จากรายการของเกมนี้");
     if (!positionAllowed(config, input.position)) throw fail(400, "Unknown position", "เลือกตำแหน่งจากรายการของเกมนี้");
@@ -119,14 +147,19 @@ export async function signUp(discordId: string, tournamentId: string, body: unkn
   return soloView(tournamentId);
 }
 
-/** A member or organizer can remove a signup until teams are confirmed. */
+/**
+ * A member or organizer removes a sign-up. Before the draw anyone can go; after it only substitutes
+ * (players who are not on a team), until the tournament ends.
+ */
 async function deleteSignup(tournamentId: string, where: { discordId: string } | { playerId: string }) {
   await serial(() => prisma.$transaction(async (tx) => {
     const t = await soloTournament(tournamentId, tx);
-    assertDrawAllowed(t);
     if (await tx.tournamentEntry.count({ where: { tournamentId } })) {
-      throw fail(409, "Teams have been drawn", "ผู้จัดยืนยันทีมแล้ว ถอนชื่อไม่ได้ (ติดต่อผู้จัด)");
-    }
+      if (t.status === "COMPLETED" || t.bracketStatus === "DONE") throw fail(409, "The tournament has finished", "รายการจบแล้ว เปลี่ยนผู้สมัครไม่ได้");
+      const rows = await tx.soloSignup.findMany({ where: { tournamentId, ...where }, select: { playerId: true } });
+      const rostered = await tx.rosterPlayer.count({ where: { entry: { tournamentId }, playerId: { in: rows.map((r) => r.playerId) } } });
+      if (rostered) throw fail(409, "Teams have been drawn", "อยู่ในทีมแล้ว ถอนชื่อไม่ได้ (ผู้จัดเปลี่ยนตัวได้ที่ แก้รายชื่อ)");
+    } else assertDrawAllowed(t);
     await tx.soloSignup.deleteMany({ where: { tournamentId, ...where } });
   }));
   return soloView(tournamentId);
@@ -136,6 +169,66 @@ export function leaveSolo(discordId: string, tournamentId: string) {
 }
 export function removeSignup(tournamentId: string, playerId: string) {
   return deleteSignup(tournamentId, { playerId });
+}
+
+const substituteInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  uid: z.string().trim().min(1).max(40),
+  server: z.string().trim().max(40).optional().nullable(),
+  position: z.string().trim().min(1).max(60),
+  rank: z.string().trim().min(1).max(30),
+  discordId: z.string().trim().regex(/^\d{5,25}$/).optional().nullable().or(z.literal("")),
+});
+
+/**
+ * The organizer types in a player (name + UID) who did not sign up on the website or in Discord.
+ * Before the draw they join the sign-ups; after it they wait as a substitute, while teams, seeds
+ * and the bracket stay as they are. A known UID uses that character; a new one is created.
+ */
+export async function addSubstitute(tournamentId: string, body: unknown) {
+  const input = substituteInput.parse(body);
+  const discordId = input.discordId || null;
+  const server = input.server?.trim() || null;
+  await serial(() => prisma.$transaction(async (tx) => {
+    const t = await soloTournament(tournamentId, tx);
+    if (t.status === "COMPLETED" || t.bracketStatus === "DONE") throw fail(409, "The tournament has finished", "รายการจบแล้ว เพิ่มผู้เล่นไม่ได้");
+    const drawn = await tx.tournamentEntry.count({ where: { tournamentId } });
+    if (!drawn && t.bracketStatus === "LIVE") throw fail(409, "The tournament has started", "ทัวร์นาเมนต์เริ่มแข่งแล้ว");
+    const config = await configFor(t.gameId, tx);
+    if (!activeRanks(config).some((r) => r.name === input.rank)) throw fail(400, "Unknown rank", "เลือกแรงค์จากรายการของเกมนี้");
+    if (!positionAllowed(config, input.position)) throw fail(400, "Unknown position", "เลือกตำแหน่งจากรายการของเกมนี้");
+    // The same character (UID) first; else a player of this game with the same name and no UID yet; else a new one.
+    let player = await findByUid(tx, input.uid, server, undefined, t.gameId);
+    if (!player) {
+      const key = normaliseName(input.name);
+      if (!key) throw fail(400, "Player names must contain letters or numbers", "ชื่อผู้เล่นต้องมีตัวอักษรหรือตัวเลข");
+      const same = (await tx.player.findMany({ where: t.gameId ? { OR: [{ gameId: t.gameId }, { gameId: null }] } : {} }))
+        .filter((p) => normaliseName(p.name) === key || (p.nickname !== null && normaliseName(p.nickname) === key));
+      if (same.some((p) => p.uid)) throw fail(409, "Another player already uses this name", `ชื่อ ${input.name} เป็นของผู้เล่น UID อื่นแล้ว ตรวจ UID อีกครั้ง`);
+      player = same[0]
+        ? await tx.player.update({ where: { id: same[0].id }, data: { uid: input.uid, server, ...(t.gameId && !same[0].gameId ? { gameId: t.gameId } : {}) } })
+        : await tx.player.create({ data: { name: input.name, uid: input.uid, server, gameId: t.gameId } });
+    } else if (normaliseName(player.name) !== normaliseName(input.name)) {
+      await renamePlayer(tx, player, input.name);
+    }
+    if (t.gameId && player.gameId && player.gameId !== t.gameId) throw fail(400, "This character plays another game", "UID นี้เป็นตัวละครของเกมอื่น");
+    if (discordId && player.discordId && player.discordId !== discordId) throw fail(409, "This player is linked to another Discord account", `UID ${input.uid} ผูกกับ Discord อื่นอยู่แล้ว เว้นช่อง Discord ID ไว้ได้`);
+    const account = discordId ?? player.discordId ?? null;
+    if (account) {
+      const other = await tx.soloSignup.findFirst({ where: { tournamentId, discordId: account, playerId: { not: player.id } }, include: { player: { select: { name: true } } } });
+      if (other) throw fail(409, "This Discord account signed up with another character", `Discord นี้ลงชื่อไว้แล้วด้วยตัวละคร ${other.player.name}`);
+    }
+    await assertNotOnTeam(tx, tournamentId, player.id, account);
+    await assertOnSeason(tx, t, [player.id]);
+    const data = { position: input.position, rank: input.rank, discordId: account };
+    await tx.soloSignup.upsert({
+      where: { tournamentId_playerId: { tournamentId, playerId: player.id } },
+      create: { tournamentId, playerId: player.id, ...data },
+      update: data,
+    });
+    await tx.player.update({ where: { id: player.id }, data: { role: input.position, inGameRank: input.rank, ...(t.gameId && !player.gameId ? { gameId: t.gameId } : {}) } });
+  }, { timeout: 15000 }));
+  return soloView(tournamentId);
 }
 function assertDrawAllowed(t: Tournament) {
   if (t.status === "COMPLETED" || t.bracketStatus === "LIVE" || t.bracketStatus === "DONE") {

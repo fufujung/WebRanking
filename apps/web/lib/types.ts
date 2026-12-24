@@ -565,6 +565,8 @@ export interface SoloSignup {
   position: SoloPosition;
   rank: string;
   signedUpAt: string;
+  /** Plays on a drawn team of this tournament. */
+  onTeam?: boolean;
 }
 
 export interface SoloView {
@@ -575,7 +577,11 @@ export interface SoloView {
   positions?: GamePosition[];
   registrationOpen: boolean;
   drawn: boolean;
+  /** Teams are drawn and the organizer takes substitutes: players not on a team can still sign up. */
+  substitutesOpen?: boolean;
   signups: SoloSignup[];
+  /** After the draw: everyone signed up who is not on a team. */
+  substitutes?: SoloSignup[];
 }
 
 export interface SoloDraw {
