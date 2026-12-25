@@ -206,6 +206,21 @@ paths:
       summary: The member's competitions and confirmed solo teammates (admin)
       responses:
         "200": { description: "{ data: [{ id, name, status, startDate, gameId, entryMode, teamName, placement, assignment, roster }] }. assignment is WAITING, ASSIGNED, RESERVE, or null for team events. Only a teammate receives the roster (solo: confirmed teammates only) with names, avatars, signup positions/ranks, Discord IDs, isMe and each teammate's facebook/facebookUrl unless they hid it; phone numbers are never returned." }
+  /api/v1/members/contacts:
+    post:
+      tags: [Members]
+      summary: Contacts of many Discord accounts at once, for organizers (admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, maxItems: 500, items: { type: string }, description: Discord IDs }
+      responses:
+        "200": { description: "{ data: { [discordId]: { facebook, facebookUrl, hideFacebook, source, phone, reachable } } } including hidden links and phones; organizers only" }
+        "400": { description: Not a list of Discord IDs }
   /api/v1/members/{discordId}/contact:
     parameters:
       - { $ref: "#/components/parameters/discordId" }

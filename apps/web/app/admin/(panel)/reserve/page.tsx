@@ -2,7 +2,8 @@ import Link from "@/components/LoadingLink";
 import { api, qs } from "@/lib/api";
 import { currentGame } from "@/lib/games";
 import { GameTabs } from "@/components/GameTabs";
-import type { GameRank, ReservePlayer, SpecialSeason } from "@/lib/types";
+import type { GameRank, MemberContact, ReservePlayer, SpecialSeason } from "@/lib/types";
+import { FacebookMark } from "@/components/FacebookMark";
 import { fmtDateTime } from "@/lib/format";
 import { defaultPositions, gamePositionText } from "@/lib/solo";
 import { facebookHref } from "@/lib/special";
@@ -29,6 +30,11 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
     api<{ data: GameRank[] }>(`/special/ranks${qs({ gameId: game?.id })}`),
     api<{ data: ReservePlayer[] }>(`/special/reserve${qs({ gameId: game?.id })}`),
   ]);
+  // Organizers only: the athletes' own Facebook links and phones saved on the web or in Discord.
+  const ids = [...new Set(data.map((r) => r.discordId).filter((x): x is string => Boolean(x && /^\d{5,25}$/.test(x))))];
+  const contacts = ids.length
+    ? (await api<{ data: Record<string, MemberContact> }>("/members/contacts", { method: "POST", json: { ids: ids.slice(0, 500) } }).catch(() => ({ data: {} as Record<string, MemberContact> }))).data
+    : {};
   const keep = { game: sp.game, season: season ? season.id : "all" };
   const pos = positions.some((p) => p.id === sp.pos) ? sp.pos! : "all";
   const q = (sp.q ?? "").trim().toLowerCase();
@@ -82,7 +88,11 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
             </thead>
             <tbody>
               {rows.map((r) => {
+                // The athlete's own saved link wins; else the substitute value (a link, or a name to search for).
+                const own = r.discordId ? contacts[r.discordId] : undefined;
+                const ownFb = own?.source === "own" ? own.facebookUrl : null;
                 const fb = facebookHref(r.facebook);
+                const phone = r.phone || own?.phone || null;
                 return (
                   <tr key={r.id}>
                     <td>
@@ -100,8 +110,19 @@ export default async function AdminReserve({ searchParams }: { searchParams: Pro
                       <br /><span className="muted">{r.rank ? `แรงค์ ${r.rank}` : "ยังไม่เลือกแรงค์"}</span>
                     </td>
                     <td className="small">
-                      {r.facebook ? (fb ? <a href={fb} target="_blank" rel="noopener noreferrer nofollow">{r.facebook}</a> : <span>FB: {r.facebook}</span>) : <span className="pill pill-warn">ยังไม่ใส่ Facebook</span>}
-                      {r.phone && <><br /><a href={`tel:${r.phone.replace(/[^0-9+]/g, "")}`}>{r.phone}</a></>}
+                      <span className="admin-contact-links">
+                        {ownFb ? (
+                          <a className="btn btn-sm btn-facebook" href={ownFb} target="_blank" rel="noopener noreferrer nofollow" title="Facebook ที่นักกีฬาบันทึกเอง"><FacebookMark /> Facebook</a>
+                        ) : fb ? (
+                          <a className="btn btn-sm btn-facebook" href={fb} target="_blank" rel="noopener noreferrer nofollow" title={r.facebook ?? ""}><FacebookMark /> Facebook</a>
+                        ) : r.facebook ? (
+                          <a className="btn btn-sm" href={`https://www.facebook.com/search/top?q=${encodeURIComponent(r.facebook)}`} target="_blank" rel="noopener noreferrer nofollow" title="ใส่เป็นชื่อ ไม่ใช่ลิงก์ กดเพื่อค้นหาใน Facebook"><FacebookMark /> ค้นหา “{r.facebook}”</a>
+                        ) : (
+                          <span className="pill pill-warn">ยังไม่ใส่ Facebook</span>
+                        )}
+                        {phone && <a className="btn btn-sm" href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>📞 {phone}</a>}
+                        {r.discordId && <a className="btn btn-sm" href={`https://discord.com/users/${encodeURIComponent(r.discordId)}`} target="_blank" rel="noopener noreferrer">Discord</a>}
+                      </span>
                     </td>
                     <td className="num hide-sm">{r.player.specialMmr}</td>
                     <td className="hide-sm muted small">{fmtDateTime(r.createdAt)}</td>

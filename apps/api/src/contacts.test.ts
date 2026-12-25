@@ -272,3 +272,16 @@ describe("a phone number as the other way to reach a member", () => {
     assert.equal((await call("PATCH", "/settings", { contactRequired: true }, null)).status, 401);
   });
 });
+
+describe("organizers read many contacts at once (substitute list)", () => {
+  test("own links, hidden ones and phones come back; strangers get nothing; bad ids refused", async () => {
+    await ok("PUT", "/members/880000000000000001/contact", { facebook: "https://www.facebook.com/many.one", hideFacebook: true, phone: "0812345678" });
+    const { data } = await ok("POST", "/members/contacts", { ids: ["880000000000000001", "880000000000000002"] });
+    assert.equal(data["880000000000000001"].facebookUrl, "https://www.facebook.com/many.one");
+    assert.equal(data["880000000000000001"].hideFacebook, true);
+    assert.equal(data["880000000000000001"].phone, "0812345678");
+    assert.equal(data["880000000000000002"].facebook, null);
+    assert.equal((await call("POST", "/members/contacts", { ids: ["880000000000000001"] }, null)).status, 401);
+    assert.equal((await call("POST", "/members/contacts", { ids: ["not-an-id"] })).status, 400);
+  });
+});
