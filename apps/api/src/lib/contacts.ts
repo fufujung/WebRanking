@@ -46,7 +46,35 @@ export const contactInput = z.object({
       return url;
     }),
   hideFacebook: z.boolean().optional(),
+  /** A phone number; empty removes it. Kept as digits (0XXXXXXXXX). */
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .optional()
+    .transform((v, ctx) => {
+      if (v === undefined) return undefined;
+      if (!v) return null;
+      const phone = phoneNumber(v);
+      if (!phone) {
+        ctx.addIssue({ code: "custom", message: "ใส่เบอร์โทร 9–10 หลัก เช่น 0812345678" });
+        return z.NEVER;
+      }
+      return phone;
+    }),
 });
+
+/** A Thai phone number as 0XXXXXXXX(X), from "081-234-5678", "+66 81 234 5678" and the like; null otherwise. */
+export function phoneNumber(value: string | null | undefined): string | null {
+  const v = value?.trim();
+  if (!v || !/^[+\d][\d\s().-]*$/.test(v)) return null;
+  let digits = v.replace(/\D/g, "");
+  if (v.startsWith("+")) {
+    if (!digits.startsWith("66")) return null;
+    digits = `0${digits.slice(2)}`;
+  } else if (digits.startsWith("66") && digits.length === 11) digits = `0${digits.slice(2)}`;
+  return /^0\d{8,9}$/.test(digits) ? digits : null;
+}
 
 export interface Contact {
   facebook: string | null;
@@ -54,6 +82,10 @@ export interface Contact {
   hideFacebook: boolean;
   /** own: entered by the athlete; reserve: taken from the substitute sign-up; null: none. */
   source: "own" | "reserve" | null;
+  /** Only for the member and organizers; always null for teammates. */
+  phone: string | null;
+  /** The member saved a way to reach them (their own Facebook link or a phone): what the site asks for when required. */
+  reachable: boolean;
 }
 
 /** The Facebook each account gave as a substitute, newest first: the starting value before they enter their own. */
@@ -82,11 +114,14 @@ export async function contactsOf(ids: string[], forTeammates: boolean) {
     const facebook = c ? c.facebook : (reserve.get(id) ?? null);
     const source = c ? (c.facebook ? "own" : null) : facebook ? "reserve" : null;
     // Teammates see only what the athlete saved for them and did not hide.
-    if (forTeammates && (hidden || source !== "own")) {
-      out.set(id, { facebook: null, facebookUrl: null, hideFacebook: hidden, source: null });
+    const phone = c?.phone ?? null;
+    const reachable = Boolean((source === "own" && facebook) || phone);
+    if (forTeammates) {
+      if (hidden || source !== "own") out.set(id, { facebook: null, facebookUrl: null, hideFacebook: hidden, source: null, phone: null, reachable });
+      else out.set(id, { facebook, facebookUrl: facebookUrl(facebook), hideFacebook: hidden, source, phone: null, reachable });
       continue;
     }
-    out.set(id, { facebook, facebookUrl: facebookUrl(facebook), hideFacebook: hidden, source });
+    out.set(id, { facebook, facebookUrl: facebookUrl(facebook), hideFacebook: hidden, source, phone, reachable });
   }
   return out;
 }
@@ -103,7 +138,8 @@ export async function saveContact(discordId: string, body: unknown): Promise<Con
   // Leaving facebook out keeps what is there (also the substitute value, which becomes the athlete's own).
   const facebook = input.facebook !== undefined ? input.facebook : current ? current.facebook : facebookUrl((await reserveFacebook([discordId])).get(discordId));
   const hideFacebook = input.hideFacebook ?? current?.hideFacebook ?? false;
-  await prisma.memberContact.upsert({ where: { discordId }, create: { discordId, facebook, hideFacebook }, update: { facebook, hideFacebook } });
+  const phone = input.phone !== undefined ? input.phone : (current?.phone ?? null);
+  await prisma.memberContact.upsert({ where: { discordId }, create: { discordId, facebook, hideFacebook, phone }, update: { facebook, hideFacebook, phone } });
   await safely("facebook alerts", () => facebookAlerts(discordId, facebook, hideFacebook));
   return myContact(discordId);
 }
@@ -216,7 +252,7 @@ export async function tournamentContacts(tournamentId: string) {
     members: e.roster.map((r) => {
       const id = r.discordId ?? r.player.discordId;
       const c = id ? contacts.get(id) : undefined;
-      return { playerId: r.player.id, name: r.player.name, discordId: id, facebook: c?.facebook ?? null, facebookUrl: c?.facebookUrl ?? null, hideFacebook: c?.hideFacebook ?? false };
+      return { playerId: r.player.id, name: r.player.name, discordId: id, facebook: c?.facebook ?? null, facebookUrl: c?.facebookUrl ?? null, hideFacebook: c?.hideFacebook ?? false, phone: c?.phone ?? null };
     }),
   }));
 }

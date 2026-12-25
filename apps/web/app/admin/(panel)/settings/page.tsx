@@ -11,7 +11,7 @@ export default async function SettingsPage() {
   return (
     <>
       <h1>ตั้งค่าเว็บ</h1>
-      <SettingsForm discordInvite={settings.discordInvite} />
+      <SettingsForm discordInvite={settings.discordInvite} contactRequired={settings.contactRequired} />
       <div className="mt">
         {settings.discordInvite ? (
           <p className="muted small row">ปุ่มที่คนเห็นบนเว็บ: <DiscordJoin href={settings.discordInvite} /></p>

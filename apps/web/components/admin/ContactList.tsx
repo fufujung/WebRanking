@@ -20,7 +20,7 @@ export function ContactList({ teams }: { teams: TeamContacts[] }) {
     <>
       <h2>ช่องทางติดต่อนักกีฬา</h2>
       <p className="muted small">
-        กดปุ่ม Facebook หรือ Discord ข้างชื่อเพื่อทักนักกีฬาได้เลย คนที่ยังไม่ใส่ Facebook ทักทาง Discord ได้ · มีเฟซแล้ว {withFb} จาก {players} คน · หน้านี้ผู้จัดเห็นทุกคน (รวมคนที่ซ่อนจากทีม) นักกีฬาเห็นเฉพาะเพื่อนร่วมทีม
+        กดปุ่ม Facebook หรือ Discord ข้างชื่อเพื่อทักนักกีฬาได้เลย คนที่ยังไม่ใส่ Facebook ทักทาง Discord หรือโทรได้ (เบอร์โทรเห็นเฉพาะผู้จัด) · มีเฟซแล้ว {withFb} จาก {players} คน · หน้านี้ผู้จัดเห็นทุกคน (รวมคนที่ซ่อนจากทีม) นักกีฬาเห็นเฉพาะเพื่อนร่วมทีม
       </p>
       <input
         className="input admin-contact-search"
@@ -42,6 +42,7 @@ export function ContactList({ teams }: { teams: TeamContacts[] }) {
                   <span className="admin-contact-links">
                     {m.facebookUrl ? <a className="btn btn-sm btn-facebook" href={m.facebookUrl} target="_blank" rel="noopener noreferrer nofollow"><FacebookMark /> Facebook</a> : m.facebook ? <span className="muted small">FB: {m.facebook}</span> : <span className="muted small">ยังไม่ใส่ Facebook</span>}
                     {m.hideFacebook && <span className="pill" title="นักกีฬาซ่อนจากเพื่อนร่วมทีม">ซ่อนจากทีม</span>}
+                    {m.phone && <a className="btn btn-sm" href={`tel:${m.phone}`} title="เบอร์โทร (เห็นเฉพาะผู้จัด)">📞 {m.phone}</a>}
                     {m.discordId ? <a className="btn btn-sm" href={`https://discord.com/users/${encodeURIComponent(m.discordId)}`} target="_blank" rel="noopener noreferrer">Discord</a> : <span className="muted small">ไม่มี Discord</span>}
                   </span>
                 </li>

@@ -739,7 +739,7 @@ export async function saveStories(owner: { tournamentId: string } | { seasonId: 
 /** Site settings; "" clears the invite (the bot then makes one when it next starts). */
 export async function saveSettings(_: FormState, form: FormData): Promise<FormState> {
   const res = await run(async () => {
-    await api("/settings", { method: "PATCH", json: { discordInvite: text(form, "discordInvite") } });
+    await api("/settings", { method: "PATCH", json: { discordInvite: text(form, "discordInvite"), contactRequired: form.get("contactRequired") === "on" } });
   });
   if (res) return res;
   revalidatePath("/", "layout");

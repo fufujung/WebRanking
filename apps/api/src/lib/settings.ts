@@ -12,16 +12,23 @@ const inviteUrl = z
   .transform((v) => (v && !/^https?:\/\//i.test(v) ? `https://${v}` : v))
   .refine((v) => !v || INVITE.test(v), "ใส่ลิงก์เชิญ Discord (https://discord.gg/… หรือ https://discord.com/invite/…)");
 
-export const settingsInput = z.object({ discordInvite: inviteUrl.nullish().transform((v) => v || null) }).partial();
+export const settingsInput = z
+  .object({
+    discordInvite: inviteUrl.nullish().transform((v) => v || null),
+    /** Logged-in members must save a Facebook link or a phone number before using the site. Off by default. */
+    contactRequired: z.boolean().transform((v) => (v ? "1" : null)),
+  })
+  .partial();
 
 export interface SiteSettings {
   discordInvite: string | null;
+  contactRequired: boolean;
 }
 
 export async function getSettings(): Promise<SiteSettings> {
-  const rows = await prisma.siteSetting.findMany({ where: { key: { in: ["discordInvite"] } } });
+  const rows = await prisma.siteSetting.findMany({ where: { key: { in: ["discordInvite", "contactRequired"] } } });
   const value = (key: string) => rows.find((r) => r.key === key)?.value || null;
-  return { discordInvite: value("discordInvite") };
+  return { discordInvite: value("discordInvite"), contactRequired: value("contactRequired") === "1" };
 }
 
 /** Changes only the keys sent; null or "" clears one. */

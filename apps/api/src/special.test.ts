@@ -468,7 +468,7 @@ describe("substitutes sign up season by season", () => {
 
 describe("site settings (Discord invite button)", () => {
   test("admins set the Discord invite; only discord.gg / discord.com/invite links are taken", async () => {
-    assert.deepEqual(await ok("GET", "/settings"), { discordInvite: null });
+    assert.deepEqual(await ok("GET", "/settings"), { discordInvite: null, contactRequired: false });
     assert.equal((await ok("PATCH", "/settings", { discordInvite: "discord.gg/OverTime" })).discordInvite, "https://discord.gg/OverTime");
     assert.equal((await ok("PATCH", "/settings", { discordInvite: "https://discord.com/invite/abc-123" })).discordInvite, "https://discord.com/invite/abc-123");
     for (const bad of ["https://evil.example/discord.gg/x", "http://discord.gg/abc", "https://discord.gg.evil.example/abc", "javascript:alert(1)", "https://discord.gg/abc?x=<script>"]) {

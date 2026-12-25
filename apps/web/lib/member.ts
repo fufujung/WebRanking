@@ -33,6 +33,7 @@ export async function startMemberSession(m: Member, guildId?: string, testSessio
 
 export async function endMemberSession() {
   (await cookies()).delete(COOKIE);
+  (await cookies()).delete("tr_contact");
 }
 
 export async function getMember(): Promise<Member | null> {
@@ -51,4 +52,34 @@ export async function getMember(): Promise<Member | null> {
   } catch {
     return null;
   }
+}
+
+// ---------- "This member has a way to be reached" ----------
+// Remembered in a signed cookie for a week once the API confirmed it, so pages do not ask the API every time.
+
+const CONTACT_COOKIE = "tr_contact";
+const CONTACT_MAX_AGE = 60 * 60 * 24 * 7;
+
+const contactSig = (memberId: string) => sign(`contact:${memberId}`);
+
+export async function contactRemembered(memberId: string) {
+  const v = (await cookies()).get(CONTACT_COOKIE)?.value;
+  if (!v) return false;
+  const want = Buffer.from(contactSig(memberId));
+  const got = Buffer.from(v);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+export async function rememberContact(memberId: string) {
+  (await cookies()).set(CONTACT_COOKIE, contactSig(memberId), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: CONTACT_MAX_AGE,
+  });
+}
+
+export async function forgetContact() {
+  (await cookies()).delete(CONTACT_COOKIE);
 }

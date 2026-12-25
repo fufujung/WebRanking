@@ -11,7 +11,10 @@ import type { Metadata } from "next";
 import Link from "@/components/LoadingLink";
 import { cookies } from "next/headers";
 import { isAdmin } from "@/lib/auth";
-import { getMember } from "@/lib/member";
+import { contactRemembered, getMember } from "@/lib/member";
+import { api } from "@/lib/api";
+import type { MemberContact } from "@/lib/types";
+import { ContactGate, RememberContact } from "@/components/ContactGate";
 import { Brand } from "@/components/public/Brand";
 import { PublicNavigation } from "@/components/public/PublicNavigation";
 import { HeaderSearch } from "@/components/public/HeaderSearch";
@@ -37,7 +40,16 @@ export default async function RootLayout({
 }) {
   const admin = await isAdmin();
   const member = await getMember();
-  const { discordInvite } = await siteSettings();
+  const { discordInvite, contactRequired } = await siteSettings();
+  // When required, a logged-in member with no Facebook link or phone is asked for one before going on.
+  // Once confirmed, a signed cookie skips the check for a week; the check itself only reads.
+  let gate: MemberContact | null = null;
+  let remember = false;
+  if (member && contactRequired && !(await contactRemembered(member.id))) {
+    const c = await api<{ data: MemberContact }>(`/members/${member.id}/contact`).catch(() => null);
+    if (c && !c.data.reachable) gate = c.data;
+    else if (c) remember = true;
+  }
   const theme =
     (await cookies()).get("theme")?.value === "light" ? "light" : "dark";
   return (
@@ -107,6 +119,8 @@ export default async function RootLayout({
         <HideOnAdmin>
           <AdPopupSlot />
         </HideOnAdmin>
+        {gate && <HideOnAdmin><ContactGate contact={gate} /></HideOnAdmin>}
+        {remember && <RememberContact />}
         {member && <WatchCoins />}
         <footer className="footer tr-footer">
           <div className="container row between">
