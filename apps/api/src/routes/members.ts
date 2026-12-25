@@ -14,7 +14,7 @@ import { acceptInvite, cancelInvite, createGuild, declineInvite, editGuild, invi
 import { createTeam, inviteInfo, joinTeam, kickMember, leaveTeam, makeCaptain, memberView, resetInvite } from "../lib/teamSelf.js";
 import { prisma } from "../lib/db.js";
 import { listFor, markRead, unreadCount } from "../lib/notifications.js";
-import { myContact, myTeams, saveContact, teammates, withFacebook } from "../lib/contacts.js";
+import { contactsOf, myContact, myTeams, saveContact, teammates, withFacebook } from "../lib/contacts.js";
 
 /**
  * A logged-in player's own page and team, on behalf of their Discord account.
@@ -111,6 +111,14 @@ members.post("/:discordId/tournaments/:tournamentId/join", async (req, res) => {
 members.post("/:discordId/solo/:tournamentId/join", async (req, res) => {
   const discordId = who(req.params.discordId);
   res.json(await signUp(discordId, String(req.params.tournamentId), req.body, true));
+});
+
+/** Organizers: the contacts (own or substitute Facebook, phone) of many Discord accounts at once, e.g. for the substitute list. A read only. */
+const contactIds = z.object({ ids: z.array(discordId).max(500) });
+members.post("/contacts", async (req, res) => {
+  const { ids } = contactIds.parse(req.body ?? {});
+  const contacts = await contactsOf(ids, false);
+  res.json({ data: Object.fromEntries(contacts) });
 });
 
 /**

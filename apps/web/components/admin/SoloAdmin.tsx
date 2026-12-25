@@ -3,12 +3,13 @@
 import { useState, useTransition } from "react";
 import { addSoloSubstitute, confirmSolo, drawSolo, removeSoloSignup, setSubstitutesOpen } from "@/app/admin/actions";
 import { gamePositionText } from "@/lib/solo";
-import type { GamePosition, GameRank, SoloDraw, SoloSignup, SoloView } from "@/lib/types";
+import type { GamePosition, GameRank, MemberContact, SoloDraw, SoloSignup, SoloView } from "@/lib/types";
+import { FacebookMark } from "../FacebookMark";
 import { RankBadge } from "../RankBadge";
 
 const Player = ({ p, ranks, positions }: { p: SoloSignup; ranks: GameRank[]; positions?: GamePosition[] }) => (
   <li className="solo-player">
-    <strong className="solo-player-name">{p.nickname || p.name}</strong>
+    <strong className="solo-player-name"><a href={`/admin/players/${encodeURIComponent(p.playerId)}`} target="_blank" rel="noopener" className="solo-name-link" title="เปิดข้อมูลนักกีฬา (Facebook, เบอร์โทร, Discord)">{p.nickname || p.name}</a></strong>
     <div className="solo-player-details">
       {positions?.length !== 0 && <span className="solo-player-detail"><span className="solo-player-label">ตำแหน่ง</span><span>{gamePositionText(p.position, positions) || "—"}</span></span>}
       <span className="solo-player-detail"><span className="solo-player-label">แรงค์</span><RankBadge rank={p.rank} ranks={ranks} /></span>
@@ -17,8 +18,26 @@ const Player = ({ p, ranks, positions }: { p: SoloSignup; ranks: GameRank[]; pos
   </li>
 );
 
+/** Organizers only: buttons to reach one applicant (their Facebook, phone and Discord). */
+function Reach({ s, contacts }: { s: SoloSignup; contacts?: Record<string, MemberContact> }) {
+  const c = s.discordId ? contacts?.[s.discordId] : undefined;
+  return (
+    <span className="admin-contact-links" style={{ marginTop: 4 }}>
+      {c?.facebookUrl ? (
+        <a className="btn btn-sm btn-facebook" href={c.facebookUrl} target="_blank" rel="noopener noreferrer nofollow"><FacebookMark /> Facebook</a>
+      ) : c?.facebook ? (
+        <a className="btn btn-sm" href={`https://www.facebook.com/search/top?q=${encodeURIComponent(c.facebook)}`} target="_blank" rel="noopener noreferrer nofollow" title="ใส่เป็นชื่อ กดเพื่อค้นหาใน Facebook"><FacebookMark /> ค้นหา “{c.facebook}”</a>
+      ) : (
+        <span className="muted small">ยังไม่ใส่ Facebook</span>
+      )}
+      {c?.phone && <a className="btn btn-sm" href={`tel:${c.phone}`}>📞 {c.phone}</a>}
+      {s.discordId && <a className="btn btn-sm" href={`https://discord.com/users/${encodeURIComponent(s.discordId)}`} target="_blank" rel="noopener noreferrer">Discord</a>}
+    </span>
+  );
+}
+
 /** Organizer's side of a SOLO tournament: who signed up, the team draw, and saving the teams. */
-export function SoloAdmin({ tournamentId, view, started, finished = false }: { tournamentId: string; view: SoloView; started: boolean; finished?: boolean }) {
+export function SoloAdmin({ tournamentId, view, started, finished = false, contacts }: { tournamentId: string; view: SoloView; started: boolean; finished?: boolean; contacts?: Record<string, MemberContact> }) {
   const [draw, setDraw] = useState<SoloDraw | null>(null);
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>({});
   const [pending, start] = useTransition();
@@ -65,7 +84,7 @@ export function SoloAdmin({ tournamentId, view, started, finished = false }: { t
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.ok && <div className="success">{msg.ok}</div>}
 
-      {view.drawn && !finished && <Substitutes tournamentId={tournamentId} view={view} />}
+      {view.drawn && !finished && <Substitutes tournamentId={tournamentId} view={view} contacts={contacts} />}
 
       {draw && (
         <>
@@ -105,7 +124,7 @@ export function SoloAdmin({ tournamentId, view, started, finished = false }: { t
               <tbody>
                 {view.signups.map((s) => (
                   <tr key={s.playerId}>
-                    <td>{s.nickname || s.name}{s.uid ? <span className="muted small"> · UID {s.uid}</span> : null}</td>
+                    <td><a href={`/admin/players/${encodeURIComponent(s.playerId)}`} target="_blank" rel="noopener" className="solo-name-link" title="เปิดข้อมูลนักกีฬา (Facebook, เบอร์โทร, Discord)">{s.nickname || s.name}</a>{s.uid ? <span className="muted small"> · UID {s.uid}</span> : null}<br /><Reach s={s} contacts={contacts} /></td>
                     <td>{view.positions?.length === 0 ? "—" : gamePositionText(s.position, view.positions)}</td>
                     <td><RankBadge rank={s.rank} ranks={view.ranks} /></td>
                     <td className="num">{s.mmr}</td>
@@ -142,7 +161,7 @@ const emptySub = { name: "", uid: "", server: "", position: "", rank: "", discor
  * name and UID. Substitutes wait here; swap one into a team in "รายชื่อทีม" > "แก้รายชื่อ".
  * Nothing here changes the teams, seeds or bracket.
  */
-function Substitutes({ tournamentId, view }: { tournamentId: string; view: SoloView }) {
+function Substitutes({ tournamentId, view, contacts }: { tournamentId: string; view: SoloView; contacts?: Record<string, MemberContact> }) {
   const [form, setForm] = useState({ ...emptySub, position: view.positions?.length ? "" : "ALL" });
   const [msg, setMsg] = useState<{ error?: string; ok?: string }>({});
   const [pending, start] = useTransition();
@@ -211,7 +230,7 @@ function Substitutes({ tournamentId, view }: { tournamentId: string; view: SoloV
             <tbody>
               {subs.map((s) => (
                 <tr key={s.playerId}>
-                  <td>{s.nickname || s.name}{s.uid ? <span className="muted small"> · UID {s.uid}</span> : null}{s.discordId ? null : <span className="muted small"> · ไม่มี Discord</span>}</td>
+                  <td><a href={`/admin/players/${encodeURIComponent(s.playerId)}`} target="_blank" rel="noopener" className="solo-name-link" title="เปิดข้อมูลนักกีฬา (Facebook, เบอร์โทร, Discord)">{s.nickname || s.name}</a>{s.uid ? <span className="muted small"> · UID {s.uid}</span> : null}{s.discordId ? null : <span className="muted small"> · ไม่มี Discord</span>}<br /><Reach s={s} contacts={contacts} /></td>
                   <td>{view.positions?.length === 0 ? "—" : gamePositionText(s.position, view.positions)}</td>
                   <td><RankBadge rank={s.rank} ranks={view.ranks} /></td>
                   <td className="right">
