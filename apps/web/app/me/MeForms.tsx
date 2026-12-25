@@ -55,7 +55,7 @@ export function ContactForm({ contact }: { contact: MemberContact }) {
       <div>
         <h2 style={{ margin: 0 }}>ช่องทางติดต่อ</h2>
         <p className="muted small" style={{ margin: 0 }}>
-          เพื่อนร่วมทีมในรายการที่คุณลงแข่งจะเห็นลิงก์นี้ เพื่อทักคุยกันทาง Facebook ได้ คนอื่นและหน้าสาธารณะไม่เห็น (ผู้จัดเห็น)
+          เพื่อนร่วมทีมในรายการที่คุณลงแข่งจะเห็นลิงก์ Facebook เพื่อทักคุยกันได้ เบอร์โทรเห็นเฉพาะผู้จัด คนอื่นและหน้าสาธารณะไม่เห็น
         </p>
       </div>
       <label>
@@ -65,6 +65,11 @@ export function ContactForm({ contact }: { contact: MemberContact }) {
       {contact.source === "reserve" && <p className="muted small" style={{ margin: 0 }}>{contact.facebookUrl ? "ดึงมาจากตอนสมัครตัวสำรอง กดบันทึกเพื่อให้เพื่อนร่วมทีมเห็น" : `ตอนสมัครตัวสำรองใส่ไว้ว่า "${contact.facebook}" ซึ่งยังไม่ใช่ลิงก์ ใส่ลิงก์โปรไฟล์เพื่อให้เพื่อนกดทักได้`}</p>}
       <label className="check">
         <input type="checkbox" name="hideFacebook" defaultChecked={contact.hideFacebook} /> ซ่อนจากเพื่อนร่วมทีม
+      </label>
+      <label>
+        เบอร์โทร
+        <input name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} defaultValue={contact.phone ?? ""} placeholder="เช่น 0812345678" />
+        <span className="muted small">เห็นเฉพาะผู้จัด เพื่อนร่วมทีมไม่เห็น</span>
       </label>
       {state?.error && <div className="error">{state.error}</div>}
       {state?.ok && <div className="success" role="status">{state.ok}</div>}

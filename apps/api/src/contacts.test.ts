@@ -19,7 +19,7 @@ execSync("npx prisma db push --skip-generate", { stdio: "ignore", env: process.e
 const { createApp } = await import("./app.js");
 const { createApiKey } = await import("./lib/apiKeys.js");
 const { prisma } = await import("./lib/db.js");
-const { facebookUrl } = await import("./lib/contacts.js");
+const { facebookUrl, phoneNumber } = await import("./lib/contacts.js");
 const { askForFacebook, pruneRead, listFor } = await import("./lib/notifications.js");
 
 let server: Server;
@@ -82,7 +82,7 @@ describe("facebook links", () => {
     assert.equal((await call("PUT", `/members/${me}/contact`, { facebook: "https://evil.example/me" })).status, 400);
     assert.equal((await call("PUT", `/members/${me}/contact`, { facebook: "just a name" })).status, 400);
     const saved = (await ok("PUT", `/members/${me}/contact`, { facebook: "www.facebook.com/me.here" })).data;
-    assert.deepEqual(saved, { facebook: "https://www.facebook.com/me.here", facebookUrl: "https://www.facebook.com/me.here", hideFacebook: false, source: "own" });
+    assert.deepEqual(saved, { facebook: "https://www.facebook.com/me.here", facebookUrl: "https://www.facebook.com/me.here", hideFacebook: false, source: "own", phone: null, reachable: true });
     const hidden = (await ok("PUT", `/members/${me}/contact`, { hideFacebook: true })).data;
     assert.equal(hidden.facebook, "https://www.facebook.com/me.here", "changing only the hide switch keeps the link");
     assert.equal(hidden.hideFacebook, true);
@@ -228,5 +228,47 @@ describe("website alerts about Facebook", () => {
     assert.equal((await alerts(A[0], "FACEBOOK_ADDED")).length, 0, "hidden: the alert is taken back");
     await ok("PUT", `/members/${A[2]}/contact`, { hideFacebook: false });
     assert.equal((await alerts(A[0], "FACEBOOK_ADDED")).length, 1, "shown again: one alert");
+  });
+});
+
+describe("a phone number as the other way to reach a member", () => {
+  test("Thai numbers are kept as digits; anything else is refused", async () => {
+    assert.equal(phoneNumber("081-234-5678"), "0812345678");
+    assert.equal(phoneNumber("+66 81 234 5678"), "0812345678");
+    assert.equal(phoneNumber("02 123 4567"), "021234567");
+    assert.equal(phoneNumber("66812345678"), "0812345678");
+    assert.equal(phoneNumber("12345"), null);
+    assert.equal(phoneNumber("+1 415 555 0100"), null);
+    assert.equal(phoneNumber("call me 0812345678"), null);
+    const me = discord();
+    const bad = await call("PUT", `/members/${me}/contact`, { phone: "abc" });
+    assert.equal(bad.status, 400);
+    assert.match(bad.text, /เบอร์โทร/);
+  });
+
+  test("a phone alone makes a member reachable; organizers see it, teammates never do", async () => {
+    const { t, A } = await cup();
+    let mine = (await ok("GET", `/members/${A[1]}/contact`)).data;
+    assert.equal(mine.reachable, false, "nothing saved yet");
+    mine = (await ok("PUT", `/members/${A[1]}/contact`, { phone: "081-234-5678" })).data;
+    assert.equal(mine.phone, "0812345678");
+    assert.equal(mine.reachable, true);
+    assert.equal(mine.facebook, null);
+    // Saving the Facebook later keeps the phone.
+    mine = (await ok("PUT", `/members/${A[1]}/contact`, { facebook: "https://www.facebook.com/x.y" })).data;
+    assert.equal(mine.phone, "0812345678");
+    const team = (await ok("GET", `/members/${A[0]}/tournaments/${t.id}/team`)).data;
+    assert.ok(!JSON.stringify(team).includes("0812345678"), "teammates never get the phone");
+    const org = (await ok("GET", `/tournaments/${t.id}/contacts`)).data;
+    assert.equal(org.flatMap((x: any) => x.members).find((m: any) => m.discordId === A[1]).phone, "0812345678", "organizers see it");
+    mine = (await ok("PUT", `/members/${A[1]}/contact`, { facebook: "", phone: "" })).data;
+    assert.equal(mine.reachable, false, "both removed: not reachable");
+  });
+
+  test("the requirement switch is off by default and only admins change it", async () => {
+    assert.equal((await ok("GET", "/settings")).contactRequired, false);
+    assert.equal((await ok("PATCH", "/settings", { contactRequired: true })).contactRequired, true);
+    assert.equal((await ok("PATCH", "/settings", { contactRequired: false })).contactRequired, false);
+    assert.equal((await call("PATCH", "/settings", { contactRequired: true }, null)).status, 401);
   });
 });

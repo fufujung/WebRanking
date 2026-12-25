@@ -891,10 +891,14 @@ export interface MemberContact {
   facebookUrl: string | null;
   hideFacebook: boolean;
   source: "own" | "reserve" | null;
+  /** Only the member and organizers see it. */
+  phone: string | null;
+  /** An own Facebook link or a phone is saved (what the site asks for when it is required). */
+  reachable: boolean;
 }
 
 /** Organizers: one tournament team with each player's Facebook (hidden ones too, marked). */
 export interface TeamContacts {
   team: { id: string; name: string };
-  members: { playerId: string; name: string; discordId: string | null; facebook: string | null; facebookUrl: string | null; hideFacebook: boolean }[];
+  members: { playerId: string; name: string; discordId: string | null; facebook: string | null; facebookUrl: string | null; hideFacebook: boolean; phone: string | null }[];
 }

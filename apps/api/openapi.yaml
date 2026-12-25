@@ -213,7 +213,7 @@ paths:
       tags: [Members]
       summary: This member's own Facebook for teammates (admin). Starts from their substitute sign-up until they set one.
       responses:
-        "200": { description: "{ data: { facebook, facebookUrl, hideFacebook, source: own | reserve | null } }" }
+        "200": { description: "{ data: { facebook, facebookUrl, hideFacebook, source: own | reserve | null, phone, reachable } } (reachable: own Facebook link or a phone saved)" }
     put:
       tags: [Members]
       summary: Sets or removes this member's Facebook link and whether teammates see it (admin)
@@ -225,9 +225,10 @@ paths:
               properties:
                 facebook: { type: string, description: "A Facebook profile link (facebook.com, fb.com, fb.me, m.me); empty removes it; left out keeps it" }
                 hideFacebook: { type: boolean }
+                phone: { type: string, description: "A Thai phone number (organizers and the member only, never teammates); empty removes it; left out keeps it" }
       responses:
         "200": { description: "{ data: contact }" }
-        "400": { description: Not a Facebook link }
+        "400": { description: Not a Facebook link or not a phone number }
   /api/v1/members/{discordId}/tournaments/{tournamentId}/team:
     parameters:
       - { $ref: "#/components/parameters/discordId" }
@@ -375,7 +376,7 @@ paths:
       tags: [Settings]
       summary: Site-wide settings (the Discord invite link the site's "เข้าร่วม Discord" button opens)
       responses:
-        "200": { description: "{ discordInvite: string | null }" }
+        "200": { description: "{ discordInvite: string | null, contactRequired: boolean }" }
     patch:
       tags: [Settings]
       summary: Change site settings (admin); send only the keys to change, null or "" clears one
@@ -386,8 +387,9 @@ paths:
               type: object
               properties:
                 discordInvite: { type: string, nullable: true, description: "https://discord.gg/… or https://discord.com/invite/…" }
+                contactRequired: { type: boolean, description: "Logged-in members must save a Facebook link or a phone number before using the website (off by default)" }
       responses:
-        "200": { description: "{ discordInvite: string | null }" }
+        "200": { description: "{ discordInvite: string | null, contactRequired: boolean }" }
         "400": { $ref: "#/components/responses/BadRequest" }
   /api/v1/special/stories:
     get:

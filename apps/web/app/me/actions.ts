@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { api, ApiError, qs } from "@/lib/api";
 import { explain } from "@/lib/explain";
-import { endMemberSession, getMember } from "@/lib/member";
-import type { Player } from "@/lib/types";
+import { endMemberSession, forgetContact, getMember, rememberContact } from "@/lib/member";
+import type { MemberContact, Player } from "@/lib/types";
 
 export type MeState = { error?: string; ok?: string; needsName?: boolean; needsGame?: boolean } | undefined;
 
@@ -216,11 +216,27 @@ export async function leaveMyReserve(gameId: string | null, seasonId?: string | 
 /** The member's Facebook for teammates: a facebook.com link (empty removes it) and whether teammates see it. */
 export async function saveMyContact(_: MeState, form: FormData): Promise<MeState> {
   const m = await member();
+  // The required form (shown when the site asks for a way to reach the member) needs at least one of the two.
+  const required = form.get("required") === "1";
+  if (required && !text(form, "facebook") && !text(form, "phone")) return { error: "ใส่ลิงก์ Facebook หรือเบอร์โทรอย่างน้อยหนึ่งอย่าง" };
+  let saved: MemberContact;
   try {
-    await api(`/members/${m.id}/contact`, { method: "PUT", json: { facebook: text(form, "facebook"), hideFacebook: form.get("hideFacebook") === "on" } });
+    const json: Record<string, unknown> = { facebook: text(form, "facebook"), phone: text(form, "phone") };
+    if (form.has("hideFacebook") || !required) json.hideFacebook = form.get("hideFacebook") === "on";
+    saved = (await api<{ data: MemberContact }>(`/members/${m.id}/contact`, { method: "PUT", json })).data;
   } catch (e) {
     return { error: explain(e) };
   }
-  revalidatePath("/me");
+  if (saved.reachable) await rememberContact(m.id);
+  else await forgetContact();
+  revalidatePath("/", "layout");
   return { ok: "บันทึกช่องทางติดต่อแล้ว" };
+}
+
+/** Called once by a page of a member who is reachable: remembers it, so later pages skip the API check. */
+export async function confirmMyContact(): Promise<void> {
+  const m = await getMember();
+  if (!m) return;
+  const c = await api<{ data: MemberContact }>(`/members/${m.id}/contact`).catch(() => null);
+  if (c?.data.reachable) await rememberContact(m.id);
 }
