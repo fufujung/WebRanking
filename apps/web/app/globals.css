@@ -1095,3 +1095,6 @@ label.pick-row { display: flex; flex-direction: row; align-items: center; text-a
 .btn-facebook:hover { background: #0f63d0; border-color: #0f63d0; color: #fff; }
 .form label.check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .form label.check input { width: auto; flex: none; margin: 0; }
+
+/* Organizers only: a player's Facebook/phone on the profile and the admin edit page */
+.admin-contact-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; }
