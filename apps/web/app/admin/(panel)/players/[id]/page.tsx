@@ -9,6 +9,7 @@ import { DeleteButton } from "@/components/admin/DeleteButton";
 import { MergePlayer } from "@/components/admin/MergePlayer";
 import { UnlinkDiscord } from "@/components/admin/UnlinkDiscord";
 import { requireAdmin } from "@/lib/auth";
+import { AdminContact } from "@/components/admin/AdminContact";
 
 export const metadata = { title: "แก้ไขผู้เล่น" };
 
@@ -34,6 +35,7 @@ export default async function EditPlayer({ params }: { params: Promise<{ id: str
         </div>
       </div>
       {player.discordId && <div style={{ marginBottom: 16 }}><UnlinkDiscord playerId={player.id} discordId={player.discordId} /></div>}
+      <div style={{ marginBottom: 16 }}><AdminContact discordId={player.discordId} /></div>
       <PlayerForm key={`${player.name}-${player.uid}-${player.gameId}`} player={player} teams={teams} games={games} />
       {player.names.length > 0 && (
         <p className="muted small" style={{ marginTop: 10 }}>เคยใช้ชื่อ: {player.names.map((n) => n.name).join(", ")}</p>

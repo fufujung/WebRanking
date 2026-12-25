@@ -8,12 +8,15 @@ import { AwardBadge, Avatar, Empty, StatTile, TeamLink } from "@/components/ui";
 import { Form, MmrChart, RankMove, TierEmblem, TierProgress } from "@/components/Tier";
 import { gamePositionText } from "@/lib/solo";
 import { allGames } from "@/lib/games";
+import { isAdmin } from "@/lib/auth";
+import { AdminContact } from "@/components/admin/AdminContact";
 
 export default async function PlayerPage({ params }: { params: Promise<{ id: string }> }) {
-  const [p, tiers, games] = await Promise.all([
+  const [p, tiers, games, admin] = await Promise.all([
     apiOrNull<PlayerDetail>(`/players/${encodeURIComponent((await params).id)}`),
     api<{ data: Tier[] }>("/rankings/tiers"),
     allGames(),
+    isAdmin(),
   ]);
   if (!p) notFound();
   const s = p.stats;
@@ -40,6 +43,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
                 )}
               </div>
             )}
+            {admin && <AdminContact discordId={p.discordId} />}
           </div>
         </div>
         <div className="stack" style={{ gap: 6, alignItems: "flex-end" }}>
