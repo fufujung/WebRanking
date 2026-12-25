@@ -15,6 +15,7 @@ import type {
   Team,
   TournamentDetail,
   TeamContacts,
+  MemberContact,
 } from "@/lib/types";
 import { PredictControls } from "@/components/admin/PredictControls";
 import { StoryEditor } from "@/components/admin/StoryEditor";
@@ -62,6 +63,11 @@ export default async function EditTournament({
       ? apiOrNull<SoloView>(`/tournaments/${t.id}/solo`)
       : null,
   ]);
+  // Organizers only: every solo applicant's and substitute's Facebook and phone, shown on their rows.
+  const soloIds = solo ? [...new Set([...solo.signups, ...(solo.substitutes ?? [])].map((x) => x.discordId).filter((x): x is string => Boolean(x && /^\d{5,25}$/.test(x))))] : [];
+  const soloContacts = soloIds.length
+    ? (await api<{ data: Record<string, MemberContact> }>("/members/contacts", { method: "POST", json: { ids: soloIds.slice(0, 500) } }).catch(() => ({ data: {} as Record<string, MemberContact> }))).data
+    : {};
   // Organizers put teams together from the season's list (when the event has a season) or the substitutes list.
   const stories = (await api<{ data: Story[] }>(`/tournaments/${t.id}/stories`))
     .data;
@@ -178,7 +184,7 @@ export default async function EditTournament({
       content: solo ? (
         <>
           <h2 id="solo">ลงเดี่ยว / สุ่มทีม</h2>
-          <SoloAdmin tournamentId={t.id} view={solo} started={started || t.status === "COMPLETED"} finished={t.bracketStatus === "DONE" || t.status === "COMPLETED"} />
+          <SoloAdmin tournamentId={t.id} view={solo} contacts={soloContacts} started={started || t.status === "COMPLETED"} finished={t.bracketStatus === "DONE" || t.status === "COMPLETED"} />
         </>
       ) : (
         <>
