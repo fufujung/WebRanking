@@ -27,6 +27,8 @@ export const readGame = z.object({
   rivalScore: statNumber,
   result: z.enum(["WIN", "LOSE", "unknown"]),
   players: z.array(readPlayer),
+  /** Which picture (0-based) this game was read from, when some pictures could not be read. */
+  image: z.number().int().min(0).optional(),
 });
 export const extractedSeries = z.object({
   teamA: z.string(),

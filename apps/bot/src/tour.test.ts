@@ -1221,6 +1221,7 @@ describe("the result form in a match room", () => {
     assert.deepEqual([done.status, done.winnerId, done.scoreA, done.scoreB], ["DONE", a.id, 2, 1]);
     const saved = await api.get<any>(`/matches/${done.matchId}`);
     assert.ok(saved.imageUrl, "a screenshot is kept as evidence");
+    assert.equal((saved.notes.match(/\/uploads\//g) ?? []).length, 2, "the other two screenshots are kept too, not only the first");
 
     const late = press(`tr:tsr:${tid}:${m.id}`, memberOf(z), header);
     await bot.onButton(late);

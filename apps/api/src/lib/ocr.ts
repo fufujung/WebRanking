@@ -140,6 +140,9 @@ export function closestName(read: string, known: string[]) {
   return best && best.dist <= Math.max(1, Math.floor(key.length / 3)) ? best.name : null;
 }
 
+/** The same box moved sideways. */
+const shift = (b: Box, dx: number): Box => ({ ...b, x0: b.x0 + dx, x1: b.x1 + dx });
+
 /** Reads one scoreboard screenshot. Returns null when it doesn't look like one. */
 export async function readScoreboard(file: string, knownNames: string[]): Promise<ReadGame | null> {
   // Small screenshots are enlarged so the digits are big enough to read.
@@ -153,9 +156,11 @@ export async function readScoreboard(file: string, knownNames: string[]): Promis
   const page = await recognize(png, { tessedit_char_whitelist: "", tessedit_pageseg_mode: Tesseract.PSM.SPARSE_TEXT });
   const words = (page.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
   const header = (label: string) => words.find((w) => w.text.replace(/[^A-Za-z]/g, "").toUpperCase() === label)?.bbox;
-  const pts = header("PTS");
   const ast = header("AST");
   const lbr = header("LBR");
+  // In the Thai version "PTS" sits among Thai words and is often missed: the columns are evenly spaced,
+  // AST is 3.5 times the AST-to-LBR gap right of PTS (the LBR column is a little wider).
+  const pts = header("PTS") ?? (ast && lbr && lbr.x0 > ast.x1 ? shift(ast, -3.5 * (lbr.x0 - ast.x0)) : undefined);
   if (!pts || !ast || !lbr || ast.x0 <= pts.x1) return null;
   const mid = (b: Box) => (b.x0 + b.x1) / 2;
   const step = (mid(ast) - mid(pts)) / 4;
@@ -249,7 +254,7 @@ export async function ocrSeries(images: { file: string }[], _text: string, conte
         console.error("OCR failed:", e instanceof Error ? e.message : e);
         return null;
       });
-      if (game) games.push(game);
+      if (game) games.push({ ...game, image: i });
       else unread.push(i + 1);
     }
     if (!games.length) {
