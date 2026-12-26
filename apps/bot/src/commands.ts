@@ -137,6 +137,7 @@ const tourCommand: ApplicationCommandData = {
       options: [{ type: O.Integer, name: "match", description: "เลขแมตช์", required: true, minValue: 1 }, tournamentOption],
     },
     { type: O.Subcommand, name: "bracket", description: "ดูสายการแข่งและผล", options: [tournamentOption] },
+    { type: O.Subcommand, name: "leaders", description: "ผู้นำสถิติ: แต้ม รีบาวด์ แอสซิสต์ บล็อก สตีล รวมสูงสุดของรายการ", options: [tournamentOption] },
     {
       type: O.Subcommand,
       name: "addteam",

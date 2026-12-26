@@ -229,6 +229,23 @@ describe("tournament flow", () => {
     assert.equal(cup.body.standings[0].points, 3);
   });
 
+  test("tournament stat leaders: totals per player over every game, top of each stat", async () => {
+    const res = await call("GET", `/api/v1/tournaments/${ids.cup}/leaders`, undefined, reader);
+    assert.equal(res.status, 200, "a read key is enough");
+    const a1 = res.body.players.find((p: any) => p.player.id === ids.a1);
+    assert.deepEqual([a1.games, a1.pts, a1.reb, a1.ast, a1.mvp, a1.avgRating, a1.team.id], [2, 16, 16, 16, 1, 19.4, ids.Alpha]);
+    assert.equal(res.body.players[0].player.id, ids.a1, "most points first");
+    for (const stat of ["pts", "reb", "ast", "blk", "stl"]) {
+      assert.equal(res.body.leaders[stat][0].player.id, ids.a1, stat);
+      assert.equal(res.body.leaders[stat][0].value, 16);
+      assert.equal(res.body.leaders[stat][0].perGame, 8);
+    }
+    assert.deepEqual(res.body.leaders.pts.map((l: any) => l.place), [1, 2, 3, 4]);
+    const one = await call("GET", `/api/v1/tournaments/${ids.cup}/leaders?top=1`, undefined, reader);
+    assert.equal(one.body.leaders.pts.length, 1);
+    assert.equal((await call("GET", "/api/v1/tournaments/nope/leaders", undefined, reader)).status, 404);
+  });
+
   test("a series score given explicitly wins over counting games", async () => {
     const res = await call("POST", "/api/v1/matches", {
       tournamentId: ids.cup, teamAId: ids.Charlie, teamBId: ids.Bravo, scoreA: 1, scoreB: 1, playedAt: "2026-05-01T09:00:00Z",
