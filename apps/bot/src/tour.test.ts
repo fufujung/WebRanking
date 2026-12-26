@@ -1075,6 +1075,11 @@ describe("a whole tournament from Discord", () => {
     assert.match(lb, /ผู้นำสถิติ/);
     assert.match(lb, /แต้มรวมสูงสุด/);
     assert.match(lb, /Gold One/, "anyone in the server can see the leaders, and the recorded points count");
+    const byReb = command("tour", "leaders", { stat: "reb" }, captain(2));
+    await bot.onCommand(byReb);
+    const rb = last<any>(byReb.replies).embeds[0];
+    assert.equal(rb.fields.length, 1, "one stat only");
+    assert.match(rb.fields[0].name, /รีบาวด์/);
   });
 
   test("/tour cleanup removes the match rooms", async () => {

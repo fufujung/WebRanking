@@ -44,6 +44,7 @@ import {
   championEmbed,
   draftEmbed,
   leadersEmbed,
+  LEADER_STATS,
   overviewEmbed,
   parseThaiTime,
   registrationPanel,
@@ -538,8 +539,9 @@ export class TourManager {
     }
     if (sub === "leaders") {
       await i.deferReply();
-      const [b, l] = await Promise.all([this.bracket(tid), this.api.get<Leaders>(`/tournaments/${tid}/leaders`)]);
-      return void (await i.editReply({ embeds: [leadersEmbed(b.name, l, this.siteUrl)] }));
+      const stat = LEADER_STATS.find((x) => x === i.options.getString("stat")) ?? null;
+      const [b, l] = await Promise.all([this.bracket(tid), this.api.get<Leaders>(`/tournaments/${tid}/leaders${stat ? "?top=10" : ""}`)]);
+      return void (await i.editReply({ embeds: [leadersEmbed(b.name, l, this.siteUrl, stat)] }));
     }
     if (!this.isOrganizer(tour, i.user.id, info)) return void (await i.reply({ ephemeral: true, content: "คำสั่งนี้สำหรับผู้จัดเท่านั้น" }));
     await i.deferReply({ ephemeral: true });

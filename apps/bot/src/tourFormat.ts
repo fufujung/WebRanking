@@ -247,10 +247,12 @@ export interface Leaders {
 const LEADER_TITLES = { pts: "🏀 แต้มรวมสูงสุด", reb: "💪 รีบาวด์รวมสูงสุด", ast: "🤝 แอสซิสต์รวมสูงสุด", blk: "🛡️ บล็อกรวมสูงสุด", stl: "🖐️ สตีลรวมสูงสุด" } as const;
 
 /** The tournament's stat leaders (most points, rebounds, assists, blocks, steals) for /tour leaders. */
-export function leadersEmbed(name: string, l: Leaders, siteUrl?: string): APIEmbed {
+export const LEADER_STATS = ["pts", "reb", "ast", "blk", "stl"] as const;
+
+export function leadersEmbed(name: string, l: Leaders, siteUrl?: string, only: (typeof LEADER_STATS)[number] | null = null): APIEmbed {
   const link = siteLink(siteUrl, `/tournaments/${l.tournamentId}#leaders`);
   const medal = (n: number) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : `${n}.`);
-  const fields = (Object.keys(LEADER_TITLES) as (keyof typeof LEADER_TITLES)[]).map((stat) => ({
+  const fields = (only ? [only] : (Object.keys(LEADER_TITLES) as (keyof typeof LEADER_TITLES)[])).map((stat) => ({
     name: LEADER_TITLES[stat],
     value: l.leaders[stat].length
       ? l.leaders[stat].map((x) => `${medal(x.place)} **${x.player.name}**${x.team ? ` (${x.team.name})` : ""} · **${x.value}** (${x.perGame}/เกม)`).join("\n")
