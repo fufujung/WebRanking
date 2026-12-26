@@ -43,6 +43,7 @@ import { BRACKET_PNG, bracketPictureKey, bracketPng, bracketPostKey } from "./br
 import {
   championEmbed,
   draftEmbed,
+  leadersEmbed,
   overviewEmbed,
   parseThaiTime,
   registrationPanel,
@@ -53,6 +54,7 @@ import {
   when,
 } from "./tourFormat.js";
 import type { Bracket, BracketMatch, Entry, Format } from "./types.js";
+import type { Leaders } from "./tourFormat.js";
 import { walkoverBlacklistLine } from "./blacklist.js";
 import { drawnButtons, drawnPanel, drawView, positionLabel, soloButtons, soloModal, soloPanel, type Character, type SoloDraw, type SoloView } from "./solo.js";
 /** Results within this time of the last new bracket post are shown by editing it; then posted anew once. */
@@ -533,6 +535,11 @@ export class TourManager {
     if (sub === "bracket") {
       await i.deferReply();
       return void (await i.editReply({ embeds: [overviewEmbed(await this.bracket(tid), this.siteUrl)] }));
+    }
+    if (sub === "leaders") {
+      await i.deferReply();
+      const [b, l] = await Promise.all([this.bracket(tid), this.api.get<Leaders>(`/tournaments/${tid}/leaders`)]);
+      return void (await i.editReply({ embeds: [leadersEmbed(b.name, l, this.siteUrl)] }));
     }
     if (!this.isOrganizer(tour, i.user.id, info)) return void (await i.reply({ ephemeral: true, content: "คำสั่งนี้สำหรับผู้จัดเท่านั้น" }));
     await i.deferReply({ ephemeral: true });

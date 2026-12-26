@@ -1069,6 +1069,12 @@ describe("a whole tournament from Discord", () => {
     const view = command("tour", "bracket", {}, captain(2));
     await bot.onCommand(view);
     assert.match(JSON.stringify(last<any>(view.replies).embeds[0]), /อันดับสุดท้าย/);
+    const leaders = command("tour", "leaders", {}, captain(2));
+    await bot.onCommand(leaders);
+    const lb = JSON.stringify(last<any>(leaders.replies).embeds[0]);
+    assert.match(lb, /ผู้นำสถิติ/);
+    assert.match(lb, /แต้มรวมสูงสุด/);
+    assert.match(lb, /Gold One/, "anyone in the server can see the leaders, and the recorded points count");
   });
 
   test("/tour cleanup removes the match rooms", async () => {

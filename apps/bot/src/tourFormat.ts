@@ -236,3 +236,33 @@ export function championEmbed(b: Bracket, siteUrl?: string): APIEmbed {
     fields: champ ? [{ name: `ผู้เล่น ${champ.name}`, value: rosterLines(champ) }] : [],
   });
 }
+
+/** GET /tournaments/:id/leaders, the part the bot shows. */
+export interface Leaders {
+  tournamentId: string;
+  leaders: Record<"pts" | "reb" | "ast" | "blk" | "stl", { place: number; value: number; perGame: number; games: number; player: { name: string }; team: { name: string } | null }[]>;
+  players: unknown[];
+}
+
+const LEADER_TITLES = { pts: "🏀 แต้มรวมสูงสุด", reb: "💪 รีบาวด์รวมสูงสุด", ast: "🤝 แอสซิสต์รวมสูงสุด", blk: "🛡️ บล็อกรวมสูงสุด", stl: "🖐️ สตีลรวมสูงสุด" } as const;
+
+/** The tournament's stat leaders (most points, rebounds, assists, blocks, steals) for /tour leaders. */
+export function leadersEmbed(name: string, l: Leaders, siteUrl?: string): APIEmbed {
+  const link = siteLink(siteUrl, `/tournaments/${l.tournamentId}#leaders`);
+  const medal = (n: number) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : `${n}.`);
+  const fields = (Object.keys(LEADER_TITLES) as (keyof typeof LEADER_TITLES)[]).map((stat) => ({
+    name: LEADER_TITLES[stat],
+    value: l.leaders[stat].length
+      ? l.leaders[stat].map((x) => `${medal(x.place)} **${x.player.name}**${x.team ? ` (${x.team.name})` : ""} · **${x.value}** (${x.perGame}/เกม)`).join("\n")
+      : "ยังไม่มี",
+  }));
+  return fitEmbed({
+    title: `📊 ผู้นำสถิติ · ${name}`,
+    url: isPublicUrl(link) ? link : undefined,
+    color: RED,
+    description: l.players.length
+      ? `รวมทุกเกมที่บันทึกสถิติไว้${link && !isPublicUrl(link) ? `\nดูสถิติทุกคนบนเว็บ: ${link}` : ""}`
+      : "ยังไม่มีสถิติรายเกมในรายการนี้",
+    fields: l.players.length ? fields : [],
+  });
+}

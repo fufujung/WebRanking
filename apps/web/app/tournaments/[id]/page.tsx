@@ -1,7 +1,8 @@
 import Link from "@/components/LoadingLink";
 import { notFound } from "next/navigation";
 import { api, apiOrNull, PUBLIC } from "@/lib/api";
-import type { Bracket, Story, TournamentDetail, TournamentDrafts } from "@/lib/types";
+import type { Bracket, Story, TournamentDetail, TournamentDrafts, TournamentLeaders } from "@/lib/types";
+import { StatLeaders } from "@/components/StatLeaders";
 import { fmtDate, fmtThaiTime, formatLabel } from "@/lib/format";
 import { BracketView, Rosters } from "@/components/Bracket";
 import { Empty, MatchCard, StatusBadge, TeamLink } from "@/components/ui";
@@ -24,6 +25,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
   const podium = t.teams.filter((x) => x.placement && x.placement <= 3);
   const stories = (await api<{ data: Story[] }>(`/tournaments/${t.id}/stories`, PUBLIC).catch(() => ({ data: [] as Story[] }))).data;
   const drafts = await api<TournamentDrafts>(`/tournaments/${t.id}/drafts`, PUBLIC).catch(() => null);
+  const leaders = await api<TournamentLeaders>(`/tournaments/${t.id}/leaders`, PUBLIC).catch(() => null);
 
   const registration = registrationLabel(t, t.teams.length);
   return (
@@ -69,7 +71,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
       </section>
       <nav className="tournament-sections" aria-label="หัวข้อทัวร์นาเมนต์">
         <a href="#overview">ภาพรวม</a><a href="#teams">ทีมและผู้เล่น</a>
-        <a href="#bracket">ตาราง / สายการแข่งขัน</a><a href="#results">ผลการแข่งขัน</a>
+        <a href="#bracket">ตาราง / สายการแข่งขัน</a><a href="#leaders">ผู้นำสถิติ</a><a href="#results">ผลการแข่งขัน</a>
         <Link href={`/predict?t=${t.id}`}>ทำนายผล</Link>
         {stories.length > 0 && <a href="#story">ต้นเรื่อง</a>}
         {drafts && drafts.games > 0 && <Link href={`/tournaments/${t.id}/picks`}>สถิติแบน / พิค</Link>}
@@ -120,6 +122,10 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
       <section id="bracket" className="tournament-section" aria-labelledby="bracket-heading">
         <h2 id="bracket-heading">ตาราง / สายการแข่งขัน</h2>
         {bracket ? <BracketView bracket={bracket} /> : <Empty>{t.format ? "ยังไม่เผยแพร่สายการแข่งขัน ผู้จัดจะเผยแพร่เมื่อยืนยันเริ่มแข่งแล้ว" : "รายการนี้ไม่ใช้สายการแข่งขัน ดูผลรายแมตช์ด้านล่าง"}</Empty>}
+      </section>
+      <section id="leaders" className="tournament-section" aria-labelledby="leaders-heading">
+        <h2 id="leaders-heading">ผู้นำสถิติ</h2>
+        <StatLeaders data={leaders} />
       </section>
       <section id="results" className="tournament-section" aria-labelledby="results-heading">
       <h2 id="results-heading">ผลการแข่งขัน</h2>

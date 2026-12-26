@@ -19,6 +19,7 @@ import { setStories, tournamentStories } from "../lib/stories.js";
 import { deleteDraft, draftRef, saveDraft, tournamentDrafts } from "../lib/drafts.js";
 import { assertTwoTeamCapacity, saveSpecialTeams, specialTeamsView } from "../lib/specialTeams.js";
 import { roomReady } from "../lib/notifications.js";
+import { tournamentLeaders } from "../lib/leaders.js";
 
 export const tournaments = Router();
 
@@ -288,6 +289,12 @@ async function slotAfter(tid: string, ref: string) {
 }
 
 /** "ต้นเรื่อง": the event's Facebook posts, in order. */
+/** Each player's totals over the tournament and the stat leaders (most points, rebounds, assists, blocks, steals). */
+tournaments.get("/:id/leaders", async (req, res) => {
+  const { top } = z.object({ top: z.coerce.number().int().min(1).max(50).default(5) }).parse(req.query);
+  res.json(await tournamentLeaders(String(req.params.id), top));
+});
+
 tournaments.get("/:id/stories", async (req, res) => {
   res.json({ data: await tournamentStories(String(req.params.id)) });
 });

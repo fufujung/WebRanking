@@ -1099,3 +1099,8 @@ label.pick-row { display: flex; flex-direction: row; align-items: center; text-a
 /* Organizers only: a player's Facebook/phone on the profile and the admin edit page */
 .admin-contact-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 10px; }
 .solo-name-link { color: inherit; text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+
+/* Tournament stat leaders */
+.stat-leaders { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.leader-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.leader-list li { gap: 8px; }

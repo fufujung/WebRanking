@@ -1462,6 +1462,16 @@ paths:
       summary: Remove one sign-up (admin)
       responses:
         "200": { description: The sign-up view }
+  /api/v1/tournaments/{id}/leaders:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: top, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 5 }, description: How many players each leader list holds }
+    get:
+      tags: [Tournaments]
+      summary: Stat leaders of the tournament (most points, rebounds, assists, blocks, steals) and every player's totals
+      responses:
+        "200": { description: "{ tournamentId, players: [{ player, team, games, pts, reb, blk, stl, ast, lbr, avgRating, mvp, svp }], leaders: { pts|reb|ast|blk|stl: [{ place, value, perGame, player, team, games }] } }" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/tournaments/{id}/stories:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }

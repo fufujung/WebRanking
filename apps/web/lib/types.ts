@@ -902,3 +902,13 @@ export interface TeamContacts {
   team: { id: string; name: string };
   members: { playerId: string; name: string; discordId: string | null; facebook: string | null; facebookUrl: string | null; hideFacebook: boolean; phone: string | null }[];
 }
+
+/** GET /tournaments/:id/leaders: each player's totals over the tournament and the top of each stat. */
+export type LeaderStat = "pts" | "reb" | "ast" | "blk" | "stl";
+export interface LeaderPlayer { id: string; name: string; nickname: string | null; avatarUrl: string | null }
+export interface LeaderTeam { id: string; name: string; tag: string | null; logoUrl: string | null }
+export interface TournamentLeaders {
+  tournamentId: string;
+  players: { player: LeaderPlayer; team: LeaderTeam | null; games: number; pts: number; reb: number; blk: number; stl: number; ast: number; lbr: number; avgRating: number | null; mvp: number; svp: number }[];
+  leaders: Record<LeaderStat, { place: number; value: number; perGame: number; player: LeaderPlayer; team: LeaderTeam | null; games: number }[]>;
+}
