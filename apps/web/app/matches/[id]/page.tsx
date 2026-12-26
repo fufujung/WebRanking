@@ -17,6 +17,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const totalRows = (teamId: string) =>
     m.players.filter((p) => p.teamId === teamId).map((p) => ({ ...p, key: p.player.id, rating: p.avgRating }));
 
+  // A score-only result keeps its extra screenshots as /uploads/ links in the notes: show them as pictures.
+  const noteShots = (m.notes ?? "").match(/\/uploads\/[\w.-]+/g) ?? [];
+  const noteText = (m.notes ?? "").replace(/\/uploads\/[\w.-]+/g, "").replace("รูปสกอร์บอร์ดเพิ่มเติม:", "").trim();
+  const shots = [m.imageUrl, ...noteShots].filter((u): u is string => Boolean(u));
+
   return (
     <>
       <div className="row between" style={{ marginBottom: 12 }}>
@@ -43,7 +48,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           </Link>
         </div>
       </div>
-      {m.notes && <p className="card">{m.notes}</p>}
+      {noteText && <p className="card">{noteText}</p>}
 
       {m.games.length === 0 ? (
         <Empty>ไม่มีรายละเอียดรายเกม</Empty>
@@ -93,13 +98,15 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         </section>
       )}
 
-      {m.imageUrl && (
+      {shots.length > 0 && (
         <section className="mt">
           <h2>ภาพเพิ่มเติม</h2>
-          <a href={m.imageUrl} target="_blank" rel="noreferrer">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="game-shot" src={m.imageUrl} alt="ภาพผลการแข่ง" />
-          </a>
+          {shots.map((src, k) => (
+            <a key={src} href={src} target="_blank" rel="noreferrer" style={{ display: "block", marginBottom: 12 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="game-shot" src={src} alt={`ภาพผลการแข่ง ${k + 1}`} />
+            </a>
+          ))}
         </section>
       )}
     </>

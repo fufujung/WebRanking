@@ -41,3 +41,22 @@ test("names read slightly wrong are matched to registered players", () => {
   assert.equal(closestName("Somebody", players), null);
   assert.equal(closestName("", players), null);
 });
+
+// The Thai version of the game prints "PTS" among Thai column names, and the reader often misses it:
+// the same made-up scoreboard with that one header word painted out must read the same.
+const noPts = fileURLToPath(new URL("./fixtures/scoreboard-no-pts.png", import.meta.url));
+
+test("a scoreboard whose PTS header can't be read (Thai version) still reads every number", { timeout: 120_000 }, async () => {
+  const game = await readScoreboard(noPts, players);
+  assert.ok(game, "the PTS column is placed from AST and LBR");
+  assert.deepEqual(game.players.map((p) => [p.pts, p.reb, p.blk, p.stl, p.ast, p.lbr].join(" ")), ["3 9 2 0 3 1", "14 6 1 0 2 1", "12 1 0 1 6 2", "0 1 3 0 4 1", "13 0 0 1 0 4", "5 0 0 0 0 0"]);
+  assert.equal(game.allyScore, 29);
+  assert.equal(game.rivalScore, 18);
+});
+
+test("each read game remembers which picture it came from, so an unreadable picture doesn't shift the others", { timeout: 120_000 }, async () => {
+  const read = await ocrSeries([{ file: fileURLToPath(new URL("./fixtures/../../package.json", import.meta.url)) }, { file: scoreboard }], "", { teams: [{ name: "Home", players: players.slice(0, 3) }, { name: "Away", players: players.slice(3) }] });
+  assert.equal(read.games.length, 1);
+  assert.equal(read.games[0].image, 1);
+  assert.match(read.notes, /อ่านรูปที่ 1 ไม่ได้/);
+});

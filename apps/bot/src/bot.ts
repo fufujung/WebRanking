@@ -112,6 +112,9 @@ export interface BotOptions {
 }
 
 /** Everything the bot does, independent of the Discord connection so it can be tested with stand-ins. */
+/** Notes prefix for the extra pictures of a score-only result (the website shows them as pictures). */
+export const EXTRA_SHOTS = "รูปสกอร์บอร์ดเพิ่มเติม:";
+
 export class TournamentBot {
   readonly settings: JsonStore<Settings>;
   readonly pending: JsonStore<Pending>;
@@ -243,7 +246,9 @@ export class TournamentBot {
         // With a typed score the result still counts when the screenshots can't be read: the score is recorded, stats can be added on the website.
         if (!declared || !slot) throw e;
         this.log("read failed, keeping the typed score:", e instanceof Error ? e.message : e);
-        imageUrl = await this.keepFirstImage(message).catch(() => null);
+        // Every picture is kept: the first as the match picture, the rest listed in the notes (the website shows them all).
+        const kept = await this.keepImages(message);
+        imageUrl = kept[0] ?? null;
         draft = {
           teamAId: slot.teamA!.id,
           teamAName: slot.teamA!.name,
@@ -253,7 +258,7 @@ export class TournamentBot {
           scoreB: declared.scoreB,
           games: [],
           warnings: [`อ่านสถิติจากรูปไม่ได้ (${thaiError(e)}) จะบันทึกแค่สกอร์ ส่วนสถิติผู้เล่นผู้จัดกรอกเพิ่มบนเว็บได้`],
-          notes: "",
+          notes: kept.length > 1 ? `${EXTRA_SHOTS} ${kept.slice(1).join(" ")}` : "",
         };
       }
       if (!draft) return "โพสต์นี้ไม่มีรูปสกอร์บอร์ด";
@@ -464,11 +469,16 @@ export class TournamentBot {
     }
   }
 
-  /** Copies a post's first screenshot to the website, as evidence for a score-only result. */
-  private async keepFirstImage(message: Message) {
-    const img = imageAttachments(this.attachmentsOf(message))[0];
-    if (!img) return null;
-    return this.api.upload(await this.download(img.url), img.name, img.mediaType);
+  /** Copies all of a post's screenshots to the website, as evidence for a score-only result. One that fails is skipped. */
+  private async keepImages(message: Message) {
+    const urls: string[] = [];
+    for (const img of imageAttachments(this.attachmentsOf(message))) {
+      const url = await this.download(img.url)
+        .then((data) => this.api.upload(data, img.name, img.mediaType))
+        .catch((e) => (this.log("keeping a picture failed:", e instanceof Error ? e.message : e), null));
+      if (url) urls.push(url);
+    }
+    return urls;
   }
 
   /** ✅ from an admin on the original post saves it, matching how results were approved before the bot. */

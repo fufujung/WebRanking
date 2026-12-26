@@ -288,7 +288,7 @@ export async function buildDraft(
     return {
       scoreA,
       scoreB,
-      imageUrl: imageUrls[i] ?? imageUrls.at(-1) ?? null,
+      imageUrl: imageUrls[g.image ?? i] ?? imageUrls.at(-1) ?? null,
       players: gamePlayers,
     };
   });
