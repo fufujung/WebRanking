@@ -4,6 +4,7 @@ import { Avatar } from "@/components/ui";
 import { RankBadge } from "@/components/RankBadge";
 import { gamePositionText } from "@/lib/solo";
 import type { GamePosition, GameRank, MyCompetition } from "@/lib/types";
+import { TeamNameForm } from "./TeamNameForm";
 
 export function MyCompetitionCard({ competition: t, expanded, hasFacebook, ranks, positions }: {
   competition: MyCompetition;
@@ -25,10 +26,11 @@ export function MyCompetitionCard({ competition: t, expanded, hasFacebook, ranks
   }
   return <details id={anchor} className="me-disclosure me-competition-card" open={expanded || undefined}>
     <summary>
-      <span><strong>{t.name}</strong><span className="muted small me-competition-subtitle">{t.teamName} · สมาชิก {t.roster.length} คน</span></span>
+      <span><strong>{t.name}</strong><span className="muted small me-competition-subtitle">{t.teamName}{t.isCaptain ? " · คุณเป็นหัวหน้าทีม" : ""} · สมาชิก {t.roster.length} คน</span></span>
       <span className="muted small me-competition-status">{status}</span>
     </summary>
     <div className="stack me-disclosure-content me-competition-roster">
+      {t.canNameTeam && <TeamNameForm tournamentId={t.id} current={t.teamName} />}
       <h3>สมาชิกในทีม</h3>
       {t.roster.map((p) => <div className="me-competition-member" key={p.id}>
         <Avatar src={p.avatarUrl} name={p.name} round />

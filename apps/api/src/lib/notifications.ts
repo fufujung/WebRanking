@@ -133,7 +133,7 @@ export async function notifyDraw(db: Db, tournamentId: string) {
       kind: "TEAM_DRAWN",
       tournamentId,
       title: "ประกาศผลการจัดทีมแล้ว",
-      body: `คุณได้รับการจัดให้อยู่ ${e.team.name} ในการแข่งขัน ${t.name}`,
+      body: `คุณได้รับการจัดให้อยู่ ${e.team.name} ในการแข่งขัน ${t.name} · หัวหน้าทีมตั้งชื่อทีมได้ก่อนแมตช์แรก`,
       link,
       dedupeKey: `draw:${e.id}`,
     };

@@ -2359,6 +2359,8 @@ header.tr-header .header-search input:focus-visible:not([data-pointer-focus]) {
 .me-competition-member-info { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .me-competition-self { margin-left: 6px; font-size: 11px; }
 .me-competition-detail { align-self: flex-end; }
+.me-team-name { gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.me-team-name input { max-width: 360px; }
 @media (max-width: 480px) {
   .me-page .me-competition-card { padding: 12px; }
   .me-competition-member { gap: 6px 8px; }

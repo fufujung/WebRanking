@@ -871,6 +871,10 @@ export interface MyCompetition {
   status: string;
   entryMode: string;
   teamName: string | null;
+  /** This member leads the team (SOLO: the drawn team's captain). */
+  isCaptain?: boolean;
+  /** The captain may still name the drawn team (until the first match starts). */
+  canNameTeam?: boolean;
   placement: number | null;
   assignment: "WAITING" | "ASSIGNED" | "RESERVE" | null;
   roster: {
