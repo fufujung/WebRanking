@@ -42,6 +42,8 @@ import {
   AnnounceTracker,
   blockingProblem,
   missingStats,
+  autoSaveBlockers,
+  autoSaveFollowUps,
   TEAM_SIZE,
   canSave,
   defaultSettings,
@@ -221,7 +223,7 @@ export class TournamentBot {
    * Reads a post and replies with (or updates) the preview. Returns a Thai message when nothing could be read.
    * `opts` is for a post the bot made for a player from the result form: who sent it and the score they typed.
    */
-  async readAndPreview(message: Message, existingPreview?: Message, opts?: { posterId: string; declared: { scoreA: number; scoreB: number } }): Promise<string | null> {
+  async readAndPreview(message: Message, existingPreview?: Message, opts?: { posterId: string; declared: { scoreA: number; scoreB: number }; organizer?: boolean }): Promise<string | null> {
     const prior = this.pending.get(message.id);
     const posterId = opts?.posterId ?? prior?.posterId ?? message.author.id;
     const declared = opts?.declared ?? prior?.declared;
@@ -246,6 +248,7 @@ export class TournamentBot {
         slotId: slot.id,
         posterTeamId: poster && (poster.id === slot.teamA.id || poster.id === slot.teamB.id) ? poster.id : null,
         size: { A: rosterSize(slot.teamA.id), B: rosterSize(slot.teamB.id) },
+        bestOf: slot.bestOf ?? b.bestOf,
       };
       label = `${b.name} · M${slot.number} ${slot.label}`;
     }
@@ -282,7 +285,11 @@ export class TournamentBot {
       }
       const tournament = label ? { name: label } : await pickTournament(this.api, this.settingsFor(guildId)).catch(() => null);
       const embed = previewEmbed(draft, { tournament: tournament?.name ?? null });
-      if (bracket) {
+      // Bank (2026-12-28): a finished result from one of the two teams is saved at once, complete or not.
+      const auto = Boolean(bracket && (bracket.posterTeamId || opts?.organizer)) && !autoSaveBlockers(draft, { bestOf: bracket!.bestOf, declared: Boolean(declared) }).length;
+      if (bracket && auto) {
+        embed.description = `${embed.description?.split("\n")[0]}\n🤖 กำลังบันทึกผลอัตโนมัติ`;
+      } else if (bracket) {
         const gaps = missingStats(draft, bracket.size);
         embed.description = `${embed.description?.split("\n")[0]}\n${
           gaps.length
@@ -307,6 +314,27 @@ export class TournamentBot {
         ...(declared ? { declared } : {}),
         ...(imageUrl ? { imageUrl } : {}),
       });
+      if (auto) {
+        const res = await this.save(message.id, { id: message.client.user.id, info: { roleIds: [], manageGuild: false } }, preview, { auto: true });
+        if (res.ok) {
+          const todo = autoSaveFollowUps(draft, bracket!.size);
+          const link = res.matchId ? siteLink(this.siteUrl, `/admin/matches/${res.matchId}`) : null;
+          await preview
+            .reply({
+              content: [
+                `🤖 ${res.text} (บันทึกอัตโนมัติ)`,
+                "ถ้าผลไม่ถูกต้อง กด ⚠️ แจ้งผู้จัด / แย้งผล ผู้จัดจะแก้ให้บนเว็บ",
+                todo.length ? `📝 ผู้จัดตรวจ/เติมเพิ่ม: ${todo.join(" · ")}${link ? `\n${link}` : ""}` : "",
+              ].filter(Boolean).join("\n"),
+              allowedMentions: { parse: [] },
+            })
+            .catch(() => null);
+        } else {
+          // Not saved after all (for example the match got a result meanwhile): the preview stays for a person.
+          this.log("auto save failed:", res.text);
+          await preview.reply({ content: `บันทึกอัตโนมัติไม่สำเร็จ: ${res.text}\nอีกทีม (หรือผู้จัด) กด ✅ ยืนยันผล ได้ตามปกติ`, allowedMentions: { parse: [] } }).catch(() => null);
+        }
+      }
       return null;
     } catch (e) {
       const text = `อ่านผลไม่สำเร็จ: ${thaiError(e)}`;
@@ -321,11 +349,19 @@ export class TournamentBot {
   }
 
   /** Saves a pending result. Returns a Thai message for the admin. */
-  async save(sourceMessageId: string, by: { id: string; info: { roleIds: string[]; manageGuild: boolean } }, preview: Message | null): Promise<{ ok: boolean; text: string }> {
+  async save(
+    sourceMessageId: string,
+    by: { id: string; info: { roleIds: string[]; manageGuild: boolean } },
+    preview: Message | null,
+    opts: { auto?: boolean } = {},
+  ): Promise<{ ok: boolean; text: string; matchId?: string }> {
     const pending = this.pending.get(sourceMessageId);
     if (!pending) return { ok: false, text: "ไม่พบผลที่อ่านไว้ (อาจเก่าเกินไป) ให้คลิกขวาที่โพสต์ แล้วเลือก Apps → " + READ_POST_COMMAND };
     const settings = this.settingsFor(pending.guildId);
-    if (pending.bracket) {
+    if (opts.auto) {
+      // Only the bot itself, right after reading a complete result (checked by autoSaveProblems).
+      if (!pending.bracket) return { ok: false, text: "บันทึกอัตโนมัติได้เฉพาะผลในห้องแข่ง" };
+    } else if (pending.bracket) {
       if (!(await this.tour.canConfirm(pending.bracket, by.id, by.info))) return { ok: false, text: "ยืนยันผลได้เฉพาะอีกทีม (ไม่ใช่ทีมที่ส่งผล) หรือผู้จัด" };
     } else if (!canSave(by.info, settings)) return { ok: false, text: "เฉพาะแอดมินที่กดบันทึกได้" };
     if (pending.status === "saved") return { ok: false, text: "ผลนี้บันทึกไปแล้ว" };
@@ -335,7 +371,7 @@ export class TournamentBot {
     // Bank (2026-12-28): per-player stats count, so a bracket result without all of them needs an organizer.
     const gaps = pending.bracket ? missingStats(pending.draft, pending.bracket.size) : [];
     const organizer = pending.bracket ? this.tour.isOrganizerOf(pending.bracket.tournamentId, by.id, by.info) : false;
-    if (gaps.length && !organizer) {
+    if (gaps.length && !organizer && !opts.auto) {
       return { ok: false, text: `ยืนยันไม่ได้: สถิติผู้เล่นยังไม่ครบ (${gaps.join(" · ")})\nให้ทีมกด 📸 ส่งผลการแข่ง ใหม่พร้อมรูปสกอร์บอร์ดครบทุกเกม หรือเรียกผู้จัดมายืนยัน` };
     }
     if (this.busy.has(sourceMessageId)) return { ok: false, text: "กำลังบันทึกอยู่ รอสักครู่" };
@@ -370,16 +406,16 @@ export class TournamentBot {
       if (learned.length) await this.api.post("/read-names", { names: learned }).catch((e) => this.log("remembering names failed:", e instanceof Error ? e.message : e));
       if (preview) {
         const embed = preview.embeds[0]?.toJSON() ?? previewEmbed(pending.draft, { tournament: tournamentName });
-        await preview.edit({ content: null, embeds: [savedEmbed(embed, `<@${by.id}>`, match, this.siteUrl)], components: linkButton(siteLink(this.siteUrl, `/matches/${match.id}`)) });
+        await preview.edit({ content: null, embeds: [savedEmbed(embed, opts.auto ? "🤖 บอท (อัตโนมัติ)" : `<@${by.id}>`, match, this.siteUrl)], components: linkButton(siteLink(this.siteUrl, `/matches/${match.id}`)) });
       }
-      if (gaps.length && preview) {
+      if (gaps.length && preview && !opts.auto) {
         const link = siteLink(this.siteUrl, `/admin/matches/${match.id}`);
         await preview
           .reply({ content: `📝 <@${by.id}> ผลนี้บันทึกโดยสถิติยังไม่ครบ (${gaps.join(" · ")}) กรอกเพิ่มได้ที่${link ? ` ${link}` : "หน้าแอดมินบนเว็บ"}`, allowedMentions: { users: [by.id] } })
           .catch(() => null);
       }
       if (pending.bracket && preview) await this.tour.sync(preview.client, pending.bracket.tournamentId);
-      return { ok: true, text: `บันทึกแล้ว: ${match.teamA.name} ${match.scoreA} - ${match.scoreB} ${match.teamB.name}` };
+      return { ok: true, matchId: match.id, text: `บันทึกแล้ว: ${match.teamA.name} ${match.scoreA} - ${match.scoreB} ${match.teamB.name}` };
     } catch (e) {
       this.log("save failed:", e instanceof Error ? e.message : e);
       return { ok: false, text: thaiError(e) };
@@ -558,8 +594,11 @@ export class TournamentBot {
         files,
         allowedMentions: { parse: [] },
       });
-      const problem = await this.readAndPreview(post, undefined, { posterId: i.user.id, declared: score });
-      await i.editReply(problem ?? `✅ ส่งผลแล้ว รอ${inMatch ? "อีกทีม" : "ทีมใดทีมหนึ่ง"}หรือผู้จัดกด ✅ ยืนยันผลในห้องแข่ง`);
+      const problem = await this.readAndPreview(post, undefined, { posterId: i.user.id, declared: score, organizer: !inMatch });
+      const saved = this.pending.get(post.id)?.status === "saved";
+      await i.editReply(
+        problem ?? (saved ? "✅ ส่งผลแล้ว บันทึกผลเรียบร้อย ถ้าผลผิดกด ⚠️ แจ้งผู้จัด" : `✅ ส่งผลแล้ว รอ${inMatch ? "อีกทีม" : "ทีมใดทีมหนึ่ง"}หรือผู้จัดกด ✅ ยืนยันผลในห้องแข่ง`),
+      );
     } catch (e) {
       this.log("result form failed:", e instanceof Error ? e.message : e);
       const text = `❌ ${thaiError(e)}`;

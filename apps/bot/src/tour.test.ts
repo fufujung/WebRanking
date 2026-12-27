@@ -915,7 +915,7 @@ describe("a whole tournament from Discord", () => {
     assert.ok(!channels.get(bot.tour.tours.get(tid)!.rooms[slot].voiceChannelId!)!.canSee(person(98)), "and the voice room too");
   });
 
-  test("a result posted in the room is read with the room's teams and confirmed by the other team", async () => {
+  test("a result posted in the room is read with the room's teams and saved at once, no one confirms it", async () => {
     const b = await bracket();
     const m1 = b.matches.find((m: any) => m.code === "W1-0");
     const room = roomOf(m1.id);
@@ -928,20 +928,13 @@ describe("a whole tournament from Discord", () => {
     await bot.onMessage(post as any);
     const preview = post.replies[0];
     assert.ok(preview, "preview posted");
-    assert.equal(preview.embed.title, "📋 Red 2 - 0 Gold", "turned around to the bracket's order");
-    assert.match(preview.embed.description, /Kuroko Cup · M1 สายบน รอบ 1/);
-    assert.deepEqual(preview.buttons.map((x: any) => x.custom_id.split(":")[1]), ["save", "reread", "discard", "tdp", "who"]);
-
-    const own = press(`tr:save:${post.id}`, roster(3)[1], preview);
-    await bot.onButton(own);
-    assert.match(text(last(own.replies)), /ยืนยันผลได้เฉพาะอีกทีม/, "the posting team can't confirm its own result");
-    const outsider = press(`tr:save:${post.id}`, captain(1), preview);
-    await bot.onButton(outsider);
-    assert.match(text(last(outsider.replies)), /ยืนยันผลได้เฉพาะ/);
-
-    const confirm = press(`tr:save:${post.id}`, roster(0)[2], preview);
-    await bot.onButton(confirm);
-    assert.match(text(last(confirm.replies)), /บันทึกแล้ว: Red 2 - 0 Gold/);
+    // Bank (2026-12-28): a finished result from one of the teams goes in by itself.
+    assert.equal(preview.embed.title, "✅ บันทึกแล้ว: Red 2 - 0 Gold", "turned around to the bracket's order");
+    assert.match(preview.embed.description, /บันทึกโดย 🤖 บอท \(อัตโนมัติ\)/);
+    assert.match(text(last(preview.replies)), /บันทึกแล้ว: Red 2 - 0 Gold \(บันทึกอัตโนมัติ\)[\s\S]*⚠️ แจ้งผู้จัด/);
+    const pressAgain = press(`tr:save:${post.id}`, roster(0)[2], preview);
+    await bot.onButton(pressAgain);
+    assert.match(text(last(pressAgain.replies)), /บันทึกไปแล้ว/);
     const after = await bracket();
     const done = after.matches.find((m: any) => m.code === "W1-0");
     assert.equal(done.status, "DONE");
@@ -1233,6 +1226,8 @@ describe("the result form in a match room", () => {
   let b: any;
   const roomOf = (slotId: string) => channels.get(bot.tour.tours.get(tid)!.rooms[slotId].channelId)!;
   const png = (name: string) => ({ name, contentType: "image/png" });
+  /** The result the bot posted for the team (later messages in the room follow it once it is saved). */
+  const sentPost = (room: any) => [...room.sent].reverse().find((x: any) => /ส่งผล M\d/.test(x.content ?? ""))!;
 
   test("a team picks the winner, types the score and attaches the screenshots; they are posted in the room", async () => {
     const create = command("tour", "create", { name: "Form Cup", format: "SINGLE_ELIMINATION", start: bkk(60 * 24), roster_min: 1, roster_max: 3 });
@@ -1286,29 +1281,19 @@ describe("the result form in a match room", () => {
     const ok = submitResult(id, memberOf(a), room.id, "A", "2 - 1", [png("g1.png"), png("g2.png"), png("g3.png")]);
     await bot.onModal(ok);
     assert.equal(ok.deferred, true);
-    assert.match(text(last(ok.replies)), /ส่งผลแล้ว รออีกทีม/, JSON.stringify(ok.replies));
-    const post = last(room.sent);
+    assert.match(text(last(ok.replies)), /ส่งผลแล้ว บันทึกผลเรียบร้อย/, JSON.stringify(ok.replies));
+    const post = sentPost(room);
     assert.match(post.content!, new RegExp(`<@${memberOf(a)}> \\(ทีม ${a.name}\\) ส่งผล M1`));
     assert.match(post.content!, new RegExp(`${a.name} 2-1 ${z.name}.*🏆 ${a.name} ชนะ`));
     assert.deepEqual([...post.attachments.values()].map((x: any) => x.name), ["g1.png", "g2.png", "g3.png"], "the screenshots are in the room");
     assert.deepEqual(post.allowedMentions, { parse: [] });
     const preview = post.replies[0];
-    assert.equal(preview.embed.title, `📋 ${a.name} 2 - 1 ${z.name}`);
-    assert.match(JSON.stringify(preview.embed), /อ่านสถิติจากรูปไม่ได้/);
-
-    const own = press(`tr:save:${post.id}`, captain(TEAMS.findIndex((n) => `${n} F` === a.name)), preview);
-    await bot.onButton(own);
-    assert.match(text(last(own.replies)), /ยืนยันผลได้เฉพาะอีกทีม/, "the sender's team can't confirm, although the bot posted it");
-    assert.match(JSON.stringify(preview.embed), /สถิติผู้เล่นยังไม่ครบ ทีมยืนยันไม่ได้/);
-    // No player stats: the other team can't confirm it (Bank, 2026-12-28), only an organizer.
-    const other = press(`tr:save:${post.id}`, memberOf(z), preview);
-    await bot.onButton(other);
-    assert.match(text(last(other.replies)), /ยืนยันไม่ได้: สถิติผู้เล่นยังไม่ครบ \(ไม่มีสถิติผู้เล่นเลย/, JSON.stringify(other.replies));
-    assert.equal((await api.get<any>(`/tournaments/${tid}/bracket`)).matches.find((x: any) => x.code === "W1-0").status, "READY");
-    const confirm = press(`tr:save:${post.id}`, OWNER, preview);
-    await bot.onButton(confirm);
-    assert.match(text(last(confirm.replies)), new RegExp(`บันทึกแล้ว: ${a.name} 2 - 1 ${z.name}`), JSON.stringify(confirm.replies));
-    assert.match(text(last(preview.replies)), /บันทึกโดยสถิติยังไม่ครบ.*\/admin\/matches\//s, "the organizer is told to fill the stats in on the website");
+    // Bank (2026-12-28): it goes in at once even without player stats; the organizer is told what to fill in.
+    assert.equal(preview.embed.title, `✅ บันทึกแล้ว: ${a.name} 2 - 1 ${z.name}`);
+    assert.match(text(last(preview.replies)), /บันทึกอัตโนมัติ[\s\S]*ผู้จัดตรวจ\/เติมเพิ่ม: ไม่มีสถิติผู้เล่นเลย[\s\S]*\/admin\/matches\//, JSON.stringify(preview.replies));
+    const again = press(`tr:save:${post.id}`, memberOf(z), preview);
+    await bot.onButton(again);
+    assert.match(text(last(again.replies)), /บันทึกไปแล้ว/);
     b = await api.get<any>(`/tournaments/${tid}/bracket`);
     const done = b.matches.find((x: any) => x.code === "W1-0");
     assert.deepEqual([done.status, done.winnerId, done.scoreA, done.scoreB], ["DONE", a.id, 2, 1]);
@@ -1335,27 +1320,12 @@ describe("the result form in a match room", () => {
     const zMember = roster(TEAMS.findIndex((n) => `${n} F` === z.name))[1];
     const form = submitResult(`tr:tsm:${tid}:${m.id}`, zMember, room.id, "B", "1-2", [png("a.png"), png("b.png")]);
     await bot.onModal(form);
-    const post = last(room.sent);
+    const post = sentPost(room);
     const preview = post.replies[0];
-    assert.equal(preview.embed.title, `📋 ${a.name} 1 - 2 ${z.name}`);
-    assert.match(JSON.stringify(preview.embed), /สกอร์ที่ทีมแจ้ง 1-2 ไม่ตรงกับที่อ่านจากรูป 1-1/);
-
-    // Reading again keeps the typed score and who sent it.
-    const reread = press(`tr:reread:${post.id}`, OWNER, preview);
-    await bot.onButton(reread);
-    assert.equal(preview.embed.title, `📋 ${a.name} 1 - 2 ${z.name}`);
-    const own = press(`tr:save:${post.id}`, zMember, preview);
-    await bot.onButton(own);
-    assert.match(text(last(own.replies)), /ยืนยันผลได้เฉพาะอีกทีม/);
-    // Two games read for a 1-2 series: one game has no stats, so the other team can't confirm.
-    const aMember = roster(TEAMS.findIndex((n) => `${n} F` === a.name))[1];
-    const other = press(`tr:save:${post.id}`, aMember, preview);
-    await bot.onButton(other);
-    assert.match(text(last(other.replies)), /มีสถิติ 2 จาก 3 เกม/, JSON.stringify(other.replies));
-
-    const org = press(`tr:save:${post.id}`, OWNER, preview);
-    await bot.onButton(org);
-    assert.match(text(last(org.replies)), /บันทึกแล้ว/, JSON.stringify(org.replies));
+    assert.equal(preview.embed.title, `✅ บันทึกแล้ว: ${a.name} 1 - 2 ${z.name}`, "the typed score is saved at once");
+    const note = text(last(preview.replies));
+    assert.match(note, /ผู้จัดตรวจ\/เติมเพิ่ม:.*มีสถิติ 2 จาก 3 เกม/s, note);
+    assert.match(note, /สกอร์ที่ทีมแจ้ง 1-2 ไม่ตรงกับที่อ่านจากรูป 1-1/, "the reader's doubt is passed on to the organizer");
     const done = (await api.get<any>(`/tournaments/${tid}/bracket`)).matches.find((x: any) => x.code === "W1-1");
     assert.deepEqual([done.winnerId, done.scoreA, done.scoreB], [z.id, 1, 2]);
     const saved = await api.get<any>(`/matches/${done.matchId}`);
@@ -1375,11 +1345,10 @@ describe("the result form in a match room", () => {
     const form = submitResult(`tr:tsm:${tid}:${m.id}`, OWNER, room.id, "B", "0-2", [png("g1.png"), png("g2.png")]);
     await bot.onModal(form);
     assert.match(text(last(form.replies)), /ส่งผลแล้ว/, JSON.stringify(form.replies));
-    assert.match(last(room.sent).content!, /\(ผู้จัด\)/);
-    const preview = last(room.sent).replies[0];
-    const confirm = press(`tr:save:${last(room.sent).id}`, roster(TEAMS.findIndex((n) => `${n} F` === m.teamA.name))[0], preview);
-    await bot.onButton(confirm);
-    assert.match(text(last(confirm.replies)), /บันทึกแล้ว/, JSON.stringify(confirm.replies));
+    const post = sentPost(room);
+    assert.match(post.content!, /\(ผู้จัด\)/);
+    // Sent by an organizer: saved at once too.
+    assert.match(post.replies[0].embed.title, /^✅ บันทึกแล้ว/);
     assert.equal((await api.get<any>(`/tournaments/${tid}/bracket`)).status, "DONE");
   });
 });
@@ -1406,8 +1375,9 @@ describe("👤 ใครเป็นใคร: teams say which scoreboard row is
     ]);
     const zMember = roster(idx(z))[1];
     const aMember = roster(idx(a))[1];
-    await bot.onModal(submitResult(`tr:tsm:${tid}:${m.id}`, zMember, room.id, "A", "2-0", [{ name: "g1.png", contentType: "image/png" }, { name: "g2.png", contentType: "image/png" }]));
-    const post = last(room.sent);
+    // An organizer's own post in the room (not one of the teams') still waits for a team: rows can be fixed first.
+    const post = new FakeMessage(room.id, `${a.name} 2-0 ${z.name}`, 2, undefined, OWNER);
+    await bot.onMessage(post as any);
     const preview = post.replies[0];
     assert.ok(preview.buttons.some((x: any) => x.custom_id === `tr:who:${post.id}`), "the result has a 👤 ใครเป็นใคร button");
     assert.match(JSON.stringify(preview.embed), /\?/, "unsure rows are marked");
@@ -1440,7 +1410,7 @@ describe("👤 ใครเป็นใคร: teams say which scoreboard row is
     assert.ok(field.value.indexOf(aNames[0]) < field.value.indexOf(aNames[1]), "the result shows the picked order");
     assert.doesNotMatch(JSON.stringify(preview.embed.fields), /\?Red|\?Blue|\?Green|\?Gold/, "no row is in doubt any more");
 
-    // The other team (Z sent it, so A) confirms; the readings are remembered for these players.
+    // A team confirms; the readings are remembered for these players.
     const confirm = press(`tr:save:${post.id}`, aMember, preview);
     await bot.onButton(confirm);
     assert.match(text(last(confirm.replies)), /บันทึกแล้ว/, JSON.stringify(confirm.replies));
