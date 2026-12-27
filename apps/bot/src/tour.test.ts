@@ -30,7 +30,7 @@ const { imageReader } = await import("../../api/src/lib/extract.js");
 const { createApi } = await import("./api.js");
 const { TournamentBot } = await import("./bot.js");
 const { parseThaiTime } = await import("./tourFormat.js");
-const { channelSlug, parseSeriesScore, TourManager } = await import("./tour.js");
+const { channelSlug, matchRoomNames, parseSeriesScore, shortTeamName, teamRoomName, TourManager } = await import("./tour.js");
 
 const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
 const GUILD = "900000000000000001";
@@ -150,6 +150,8 @@ class FakeChannel {
     },
   };
   children = { cache: { size: 0 } };
+  /** As Discord: a new channel goes to the end of its category. */
+  rawPosition = Number.isFinite(Number(this.id)) ? Number(this.id) : 0;
   constructor(public id: string, public name = id, public type = ChannelType.GuildText, public parentId: string | null = null, public topic: string | null = null) {
     channels.set(id, this);
   }
@@ -168,6 +170,11 @@ class FakeChannel {
   async delete() {
     this.deleted = true;
     channels.delete(this.id);
+  }
+  async setParent(parent: string, o: { lockPermissions: boolean }) {
+    if (o.lockPermissions !== false) throw new Error("a moved room must keep its own access");
+    this.parentId = parent;
+    this.rawPosition = nextId++;
   }
   async edit(o: { name?: string; topic?: string }) {
     if (o.name !== undefined) this.name = o.name;
@@ -218,6 +225,10 @@ const fakeGuild: any = {
     },
   },
   channels: {
+    setPositions: async (moves: { channel: string; position: number }[]) => {
+      positionCalls++;
+      for (const m of moves) channels.get(m.channel)!.rawPosition = m.position;
+    },
     create: async (opts: any) => {
       if (opts.type === ChannelType.GuildVoice && voiceFails.test(opts.name)) throw new Error("Missing Permissions");
       if (textFails.test(opts.name)) throw new Error(textFailure);
@@ -232,6 +243,8 @@ const fakeGuild: any = {
     },
   },
 };
+/** How many times the bot reordered channels. */
+let positionCalls = 0;
 /** Private messages the bot sent, as [userId, text]. */
 const dms: [string, string][] = [];
 const fakeClient: any = {
@@ -484,6 +497,20 @@ describe("time and names", () => {
     assert.equal(channelSlug("มาช้าแต่ทันไหม"), "มาช้าแต่ทันไหม");
     assert.equal(channelSlug("EGOIST <1>"), "egoist-1");
     assert.equal(channelSlug("!!!"), "team");
+  });
+
+  test("room names are short: match number and teams, without the tournament name", () => {
+    const tour = "Street Rivals Showdown";
+    assert.equal(shortTeamName("Street Rivals Showdown ทีม 3", tour), "ทีม 3");
+    assert.equal(shortTeamName("street rivals showdown - ทีม 12 (2)", tour), "ทีม 12 (2)");
+    assert.equal(shortTeamName("EGOIST", tour), "EGOIST");
+    assert.equal(shortTeamName("Street Rivals Showdown", tour), "Street Rivals Showdown", "a team named like the tour keeps its name");
+    const names = matchRoomNames(tour, 23, "Street Rivals Showdown ทีม 3", "Street Rivals Showdown ทีม 8");
+    assert.equal(names.text, "แมตช์23-ทีม-3-vs-ทีม-8");
+    assert.equal(names.voice, "🔊 แมตช์ 23 ทีม 3 vs ทีม 8");
+    assert.equal(matchRoomNames("Cup", 1, "Red", "Gold").text, "แมตช์1-red-vs-gold");
+    assert.equal(teamRoomName("Street Rivals Showdown ทีม 3", tour), "ทีม-3");
+    assert.equal(teamRoomName("EGOIST", tour), "ทีม-egoist");
   });
 });
 
@@ -786,10 +813,12 @@ describe("a whole tournament from Discord", () => {
     assert.match(last(failed()), /Invalid Form Body/);
     assert.ok(![...channels.values()].some((c) => /blue vs green/i.test(c.name) && !c.deleted), "no leftover voice room");
     const cats = bot.tour.tours.get(tid)!.categories;
-    assert.equal(cats.length, 1);
+    // One category per kind of room, named for what is in it; team rooms on top.
+    assert.deepEqual(cats.map((c) => [c.kind, channels.get(c.id)!.name]), [["team", "💬 ห้องทีม · Kuroko Cup"], ["match", "⚔️ ห้องแข่ง · Kuroko Cup"]]);
     const teamRooms = Object.keys(bot.tour.tours.get(tid)!.teamRooms ?? {}).length;
     assert.equal(teamRooms, b.teams.length, "each team has its own text room");
-    assert.equal(cats[0].count, 4 + teamRooms, "failed tries give their category slots back (one match takes 4, a team room 1)");
+    assert.equal(cats[0].count, teamRooms, "a team room takes 1");
+    assert.equal(cats[1].count, 4, "failed tries give their category slots back (one match takes 4)");
     textFails = /^$/;
     // The website alert for the room fails: the room is still made and saved, and only logged.
     const realPost = api.post;
@@ -812,7 +841,19 @@ describe("a whole tournament from Discord", () => {
     assert.ok([...announce().messages.values()].some((m) => /เริ่มแข่งแล้ว/.test(m.content ?? "")), "other posts stay");
     const m1 = b.matches.find((m: any) => m.code === "W1-0");
     const room = roomOf(m1.id);
-    assert.equal(room.name, "m1-red-vs-gold");
+    assert.equal(room.name, "แมตช์1-red-vs-gold");
+    // Rooms are in order: match rooms by number here, and the team rooms by name in their own category.
+    const inCategory = (type: ChannelType, parent = room.parentId) => [...channels.values()].filter((c) => c.parentId === parent && c.type === type && !c.deleted).sort((x, y) => x.rawPosition - y.rawPosition).map((c) => c.name);
+    const texts = inCategory(ChannelType.GuildText);
+    assert.deepEqual(texts.map((n) => n.split("-")[0]), ["แมตช์1", "แมตช์2"], texts.join(", "));
+    const teamCat = bot.tour.tours.get(tid)!.categories.find((c) => c.kind === "team")!.id;
+    const teamTexts = inCategory(ChannelType.GuildText, teamCat);
+    assert.equal(teamTexts.length, 4);
+    assert.deepEqual(teamTexts, [...teamTexts].sort((x, y) => x.localeCompare(y, "th", { numeric: true })), "team rooms by name");
+    assert.deepEqual(inCategory(ChannelType.GuildVoice).map((n) => n.split(" ").slice(0, 3).join(" ")), ["🔊 แมตช์ 1", "🔒 แมตช์ 1", "🔒 แมตช์ 1", "🔒 แมตช์ 2", "🔒 แมตช์ 2"], "M2's shared voice room was refused in this test");
+    const calls = positionCalls;
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(positionCalls, calls, "nothing changed: Discord isn't asked again");
     assert.equal(room.type, ChannelType.GuildText);
     assert.ok(channels.get(room.parentId!)?.name.includes("Kuroko Cup"), "inside the tournament's category");
     assert.deepEqual(room.overwrites.get(GUILD)!.deny, [PermissionFlagsBits.ViewChannel], "hidden from everyone else");
@@ -836,7 +877,7 @@ describe("a whole tournament from Discord", () => {
     // Each match also gets a private voice room in the same category.
     const voice = channels.get(rooms[m1.id].voiceChannelId!)!;
     assert.equal(voice.type, ChannelType.GuildVoice);
-    assert.equal(voice.name, "🔊 M1 Red vs Gold");
+    assert.equal(voice.name, "🔊 แมตช์ 1 Red vs Gold");
     assert.equal(voice.parentId, room.parentId);
     assert.deepEqual(voice.overwrites.get(GUILD)!.deny, [PermissionFlagsBits.ViewChannel]);
     for (const id of [...roster(0), person(98), ...roster(3)]) assert.ok(voice.canSee(id), `${id} can join the voice room`);
@@ -847,7 +888,7 @@ describe("a whole tournament from Discord", () => {
     const tv = rooms[m1.id].teamVoice!;
     const redVoice = channels.get(tv.A!.id)!;
     const goldVoice = channels.get(tv.B!.id)!;
-    assert.deepEqual([redVoice.name, goldVoice.name, redVoice.type, redVoice.parentId], ["🔒 M1 Red", "🔒 M1 Gold", ChannelType.GuildVoice, room.parentId]);
+    assert.deepEqual([redVoice.name, goldVoice.name, redVoice.type, redVoice.parentId], ["🔒 แมตช์ 1 Red", "🔒 แมตช์ 1 Gold", ChannelType.GuildVoice, room.parentId]);
     for (const id of [...roster(0), person(98)]) assert.ok(redVoice.canSee(id) && !goldVoice.canSee(id), `${id} only in Red's room`);
     for (const id of roster(3)) assert.ok(goldVoice.canSee(id) && !redVoice.canSee(id), `${id} only in Gold's room`);
     assert.ok(redVoice.overwrites.has(ORG_ROLE) && goldVoice.overwrites.has(OWNER), "organizers can join both");
@@ -915,6 +956,14 @@ describe("a whole tournament from Discord", () => {
     assert.deepEqual(r.teamVoice, { A: null, B: null }, "the teams' own voice rooms go when the match is over");
     assert.equal([...channels.values()].filter((c) => /^🔒 M1 /.test(c.name)).length, 0);
     assert.ok(channels.get(r.voiceChannelId!), "the shared voice room stays for disputes");
+    // The finished match's rooms move down to "✅ แข่งจบแล้ว", out of the way; access and chat stay.
+    const doneCat = channels.get(room.parentId!)!;
+    assert.match(doneCat.name, /^✅ แข่งจบแล้ว · Kuroko Cup/);
+    assert.equal(doneCat.type, ChannelType.GuildCategory);
+    assert.equal(channels.get(r.voiceChannelId!)!.parentId, doneCat.id);
+    assert.equal(r.doneCategoryId, doneCat.id);
+    assert.ok(room.canSee(captain(0)) && !room.canSee(roster(1)[0]), "same people see it");
+    assert.match(last(room.texts), /แข่งจบแล้ว/);
     assert.ok(announce().texts.some((t) => /Red\*\* 2 - 0 \*\*Gold/.test(t) && /Gold ไป M3/.test(t)), announce().texts.join("\n---\n"));
 
     const again = new FakeMessage(room.id, "Red 2-0 Gold", 1, undefined, captain(0));
@@ -977,7 +1026,7 @@ describe("a whole tournament from Discord", () => {
     const w2 = after.matches.find((x: any) => x.code === "W2-0");
     const l1 = after.matches.find((x: any) => x.code === "L1-0");
     assert.ok(rooms[w2.id] && rooms[l1.id], "rooms for the next matches");
-    assert.equal(roomOf(l1.id).name, "m3-gold-vs-green");
+    assert.equal(roomOf(l1.id).name, "แมตช์3-gold-vs-green");
   });
 
   test("the other team disputes; the organizer overturns it and the bracket follows", async () => {
@@ -1013,10 +1062,10 @@ describe("a whole tournament from Discord", () => {
     assert.equal(w2.teamB.name, "Green");
     const rooms = bot.tour.tours.get(tid)!.rooms;
     const w2room = roomOf(w2.id);
-    assert.equal(w2room.name, "m4-red-vs-green", "a fresh room for the teams that really meet");
+    assert.equal(w2room.name, "แมตช์4-red-vs-green", "a fresh room for the teams that really meet");
     assert.ok(Object.values(rooms).every((r) => channels.get(r.channelId)), "the cancelled rooms are forgotten");
-    assert.ok([...channels.values()].some((c) => c.name === "m4-red-vs-blue" && c.texts.some((t) => /ถูกยกเลิก/.test(t))), [...channels.values()].map((c) => `${c.name}: ${c.texts.join(" | ")}`).join("\n"));
-    assert.ok(![...channels.values()].some((c) => c.name === "🔒 M4 Blue"), "the cancelled match's team voice rooms go too");
+    assert.ok([...channels.values()].some((c) => c.name === "แมตช์4-red-vs-blue" && c.texts.some((t) => /ถูกยกเลิก/.test(t))), [...channels.values()].map((c) => `${c.name}: ${c.texts.join(" | ")}`).join("\n"));
+    assert.ok(![...channels.values()].some((c) => c.name === "🔒 แมตช์ 4 Blue"), "the cancelled match's team voice rooms go too");
 
     // A room made before team voice rooms existed gets them on the next sync.
     const w2id = w2.id;
@@ -1027,7 +1076,7 @@ describe("a whole tournament from Discord", () => {
     bot.tour.tours.set(tid, { ...cur, rooms: { ...cur.rooms, [w2id]: old } });
     await bot.tour.sync(fakeClient, tid);
     const upgraded = bot.tour.tours.get(tid)!.rooms[w2id].teamVoice!;
-    assert.ok(upgraded.A && upgraded.B && channels.get(upgraded.A.id)!.name === "🔒 M4 Red");
+    assert.ok(upgraded.A && upgraded.B && channels.get(upgraded.A.id)!.name === "🔒 แมตช์ 4 Red");
     assert.match(last(w2room.texts), /ห้องเสียงทีม Red[\s\S]*ห้องเสียงทีม Green/);
 
     // Reopening M2: its teams get their own voice rooms back; then the organizer decides it again.
@@ -1037,6 +1086,8 @@ describe("a whole tournament from Discord", () => {
     const back = bot.tour.tours.get(tid)!.rooms[m2.id].teamVoice!;
     assert.ok(back.A && back.B, "team voice rooms restored");
     const blueVoice = channels.get(back.A!.id)!;
+    assert.ok(!/แข่งจบแล้ว/.test(channels.get(room.parentId!)!.name), "the reopened match's room came back up");
+    assert.equal(bot.tour.tours.get(tid)!.rooms[m2.id].doneCategoryId, null);
     assert.equal(blueVoice.parentId, room.parentId);
     assert.ok(blueVoice.canSee(roster(1)[0]) && !blueVoice.canSee(roster(2)[0]));
     const again = press(`tr:taw:${tid}:${m2.id}:B`, REF, header);

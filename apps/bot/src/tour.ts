@@ -69,7 +69,10 @@ export interface TourConfig {
   organizerRoleId: string | null;
   announceChannelId: string;
   /** Categories the bot made or was given for match rooms (Discord allows 50 channels per category). */
-  categories: { id: string; count: number }[];
+  /** "team" holds the teams' own rooms, "match" the open match rooms; none: chosen by the organizer, takes either. */
+  categories: { id: string; count: number; kind?: CategoryKind }[];
+  /** Categories that hold the rooms of finished matches ("✅ แข่งจบแล้ว"), out of the way at the bottom. */
+  doneCategories?: { id: string; count: number }[];
   panel: { channelId: string; messageId: string } | null;
   draft: { channelId: string; messageId: string } | null;
   /** The pairings and results of the bracket post last posted anew (see refreshOverview). */
@@ -89,6 +92,10 @@ export interface TourConfig {
   seen?: { status?: string; panel?: string; draft?: string | null; roster?: string; names?: string };
 }
 
+export type CategoryKind = "team" | "match";
+/** Category names say what is inside, so a long list reads at a glance. */
+const CATEGORY_TITLE: Record<CategoryKind, string> = { team: "💬 ห้องทีม", match: "⚔️ ห้องแข่ง" };
+
 export interface Room {
   channelId: string;
   /** The match's voice channel, next to the text room (absent for rooms made before voice rooms existed). */
@@ -107,6 +114,8 @@ export interface Room {
   lateNotice: string | null;
   /** Whether the header shows a dispute, to redraw it when an organizer settles one on the website. */
   disputed?: boolean;
+  /** The "แข่งจบแล้ว" category the finished match's rooms were moved into. */
+  doneCategoryId?: string | null;
 }
 
 /** The version of the Facebook buttons in team rooms; a room with an older one gets the new message once. */
@@ -155,6 +164,31 @@ const ALL_TOURS_EVERY = 10;
 /** Keeps channel names readable: lower case, Thai and Latin letters, digits and dashes. */
 export function channelSlug(s: string) {
   return s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "team";
+}
+
+/** A team's name without the tournament's name in front ("Street Rivals Showdown ทีม 3" → "ทีม 3"), for short room names. */
+export function shortTeamName(team: string, tournament: string) {
+  const t = team.trim();
+  const prefix = tournament.trim();
+  if (!prefix || t.length <= prefix.length || t.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return t;
+  const rest = t.slice(prefix.length).replace(/^[\s\-·:|]+/, "").trim();
+  return rest || t;
+}
+
+/** Match room names: just the match number and the two teams, e.g. "แมตช์23-ทีม-3-vs-ทีม-8" and "🔊 แมตช์ 23 ทีม 3 vs ทีม 8". */
+export function matchRoomNames(tournament: string, number: number, teamA: string, teamB: string) {
+  const a = shortTeamName(teamA, tournament);
+  const b = shortTeamName(teamB, tournament);
+  return {
+    text: `แมตช์${number}-${channelSlug(a)}-vs-${channelSlug(b)}`.slice(0, 100),
+    voice: `🔊 แมตช์ ${number} ${a} vs ${b}`.slice(0, 100),
+  };
+}
+
+/** A team's private room name: "ทีม-3", not "ทีม-ทีม-3". */
+export function teamRoomName(team: string, tournament: string) {
+  const slug = channelSlug(shortTeamName(team, tournament));
+  return slug.startsWith("ทีม") ? slug : `ทีม-${slug}`;
 }
 
 export function roomButtons(tid: string, m: BracketMatch, disabled = false) {
@@ -433,6 +467,8 @@ export class TourManager {
   private saidReopen = new Set<string>();
   /** When each running tournament's rooms were last checked for players who joined the server late. */
   private memberChecks = new Map<string, number>();
+  /** The room order last put in place per tournament, so Discord is only asked again when rooms change. */
+  private roomOrder = new Map<string, string>();
   /** When each tournament's team roles were last handed out, and to which teams. */
   private roleChecks = new Map<string, { at: number; sig: string }>();
   /** The bracket overview last drawn in each tournament's announcement post, to redraw it when the website changes. */
@@ -1540,6 +1576,8 @@ export class TourManager {
     if (b.status !== "LIVE" && b.status !== "DONE") return;
     const now = this.now().getTime();
     await this.dropOrphanRooms(client, tid, b).catch((e) => this.log("old room cleanup failed:", e?.message));
+    // Team rooms first, so their category sits above the match rooms.
+    if (b.status === "LIVE") await this.ensureTeamTextRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("team room create failed:", e?.message));
 
     for (const m of b.matches) {
       const room = this.tours.get(tid)!.rooms[m.id];
@@ -1557,6 +1595,7 @@ export class TourManager {
           await this.refreshHeader(client, tour, b, m, true);
           this.saveRoom(tid, m.id, { closed: true });
           await this.removeTeamVoices(client, tid, m.id);
+          await this.moveToDone(client, this.tours.get(tid)!, b, m.id).catch((e) => this.log("room move failed:", e?.message));
         }
         continue;
       }
@@ -1566,15 +1605,17 @@ export class TourManager {
       }
       if (m.status === "DONE" && !room.closed) {
         const black = walkoverBlacklistLine(b, m, true);
-        await this.roomSay(client, tour, m.id, [resultLine(m), black?.text, "ห้องนี้กับห้องเสียงรวมจะยังเปิดไว้ ถ้ามีปัญหากด ⚠️ แจ้งผู้จัด"].filter(Boolean).join("\n"), black?.users ?? []);
+        await this.roomSay(client, tour, m.id, [resultLine(m), black?.text, "ห้องนี้กับห้องเสียงรวมย้ายไปหมวด ✅ แข่งจบแล้ว (ด้านล่าง) ยังเปิดอยู่ ถ้ามีปัญหากด ⚠️ แจ้งผู้จัด"].filter(Boolean).join("\n"), black?.users ?? []);
         await this.refreshHeader(client, tour, b, m, true);
         this.saveRoom(tid, m.id, { closed: true });
         await this.removeTeamVoices(client, tid, m.id);
+        await this.moveToDone(client, this.tours.get(tid)!, b, m.id).catch((e) => this.log("room move failed:", e?.message));
       } else if (m.status === "READY" && room.closed) {
         await this.refreshHeader(client, tour, b, m);
         // Reopened on the website: say so in the room (the bot's own button already did).
         if (!this.saidReopen.delete(m.id)) await this.roomSay(client, tour, m.id, `↩️ ผู้จัดยกเลิกผล M${m.number} ให้แข่งใหม่ (เช็คอินใหม่ด้วย)`);
         this.saveRoom(tid, m.id, { closed: false, lateNotice: null, reminded: false, disputed: m.disputed });
+        await this.moveBack(client, this.tours.get(tid)!, b, m.id).catch((e) => this.log("room move failed:", e?.message));
         await this.restoreTeamVoices(client, tour, m.id, m);
       } else if (m.status === "READY") {
         // Rooms made before teams had their own voice rooms get them now.
@@ -1618,6 +1659,7 @@ export class TourManager {
     // Players who joined the server after their room was made (or rejoined) are let in; the check is
     // light (one member lookup per player) but there is no need to run it on every 5-second nudge.
     if (b.status === "LIVE") await this.ensureTeamTextRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("team room create failed:", e?.message));
+    if (b.status === "LIVE") await this.sortRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room sort failed:", e?.message));
     if (b.status === "LIVE" && now - (this.memberChecks.get(tid) ?? 0) >= MEMBER_CHECK_MS) {
       this.memberChecks.set(tid, now);
       await this.refreshTeamRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room refresh failed:", e?.message));
@@ -1728,12 +1770,17 @@ export class TourManager {
       if (room.closed) continue;
       const m = b.matches.find((x) => x.id === slotId);
       if (!m?.teamA || !m.teamB) continue;
-      const name = `m${m.number}-${channelSlug(m.teamA.name)}-vs-${channelSlug(m.teamB.name)}`;
+      const names = matchRoomNames(b.name, m.number, m.teamA.name, m.teamB.name);
+      const name = names.text;
       const channel = await client.channels.fetch(room.channelId).catch(() => null);
       if (channel && "edit" in channel && "name" in channel && channel.name !== name) {
         await (channel as { edit(o: { name: string; topic: string }): Promise<unknown> })
           .edit({ name, topic: `${b.name} · M${m.number} ${m.label} · ${m.teamA.name} vs ${m.teamB.name}`.slice(0, 1024) })
           .catch((e) => this.log("room rename failed:", e?.message));
+      }
+      const voice = room.voiceChannelId ? await client.channels.fetch(room.voiceChannelId).catch(() => null) : null;
+      if (voice && "edit" in voice && "name" in voice && voice.name !== names.voice) {
+        await (voice as { edit(o: { name: string }): Promise<unknown> }).edit({ name: names.voice }).catch((e) => this.log("voice rename failed:", e?.message));
       }
       await this.refreshHeader(client, tour, b, m);
     }
@@ -1785,16 +1832,19 @@ export class TourManager {
     return present.filter((x): x is string => x !== null && x !== tour.ownerId);
   }
 
-  /** A category with room for `slots` more channels. */
-  private async categoryFor(guild: Guild, tour: TourConfig, b: Bracket, slots = ROOM_SLOTS) {
-    const cats = [...tour.categories];
-    let cat = cats.find((c) => c.count + slots <= CATEGORY_LIMIT);
+  /** A category of this kind (team rooms or match rooms) with room for `slots` more channels. */
+  private async categoryFor(guild: Guild, tour: TourConfig, b: Bracket, slots: number, kind: CategoryKind) {
+    // Read afresh: a caller making several rooms in a row holds an older copy of the tournament.
+    const cats = (this.tours.get(tour.tournamentId)?.categories ?? tour.categories).map((c) => ({ ...c }));
+    let cat = cats.find((c) => (c.kind ?? kind) === kind && c.count + slots <= CATEGORY_LIMIT);
     if (!cat) {
+      // Discord takes at most 50 channels in a category: a big tournament gets "⚔️ ห้องแข่ง 2", "⚔️ ห้องแข่ง 3"...
+      const same = cats.filter((c) => c.kind === kind).length;
       const created = await guild.channels.create({
-        name: `🏆 ${b.name}${cats.length ? ` (${cats.length + 1})` : ""}`.slice(0, 100),
+        name: `${CATEGORY_TITLE[kind]}${same ? ` ${same + 1}` : ""} · ${b.name}`.slice(0, 100),
         type: ChannelType.GuildCategory,
       });
-      cat = { id: created.id, count: 0 };
+      cat = { id: created.id, count: 0, kind };
       cats.push(cat);
     }
     cat.count += slots;
@@ -1819,9 +1869,10 @@ export class TourManager {
         ...members.map((id) => ({ id, allow: ROOM_ALLOW, type: OverwriteType.Member })),
         ...this.roleIdsOf(tour.tournamentId, [m.teamA, m.teamB]).map((id) => ({ id, allow: ROOM_ALLOW, type: OverwriteType.Role })),
       ];
-      parent = await this.categoryFor(guild, tour, b, ROOM_SLOTS);
+      parent = await this.categoryFor(guild, tour, b, ROOM_SLOTS, "match");
+      const names = matchRoomNames(b.name, m.number, m.teamA!.name, m.teamB!.name);
       const channel = await guild.channels.create({
-        name: `m${m.number}-${channelSlug(m.teamA!.name)}-vs-${channelSlug(m.teamB!.name)}`,
+        name: names.text,
         type: ChannelType.GuildText,
         parent,
         topic: `${b.name} · M${m.number} ${m.label} · ${m.teamA!.name} vs ${m.teamB!.name}`.slice(0, 1024),
@@ -1831,7 +1882,7 @@ export class TourManager {
       // The voice room sits right under the text room; a failure here (no Connect/Speak permission) keeps the text room.
       const voice = await guild.channels
         .create({
-          name: `🔊 M${m.number} ${m.teamA!.name} vs ${m.teamB!.name}`.slice(0, 100),
+          name: names.voice,
           type: ChannelType.GuildVoice,
           parent,
           permissionOverwrites: [
@@ -1901,6 +1952,42 @@ export class TourManager {
     }
   }
 
+  /**
+   * Puts the tournament's rooms in order: team rooms (ทีม 1, ทีม 2, ...), then match rooms by match number,
+   * and each match's voice rooms (shared, then each team's) by match number. Discord always lists a
+   * category's text channels above its voice channels, so a match's text and voice rooms can't sit side by side.
+   */
+  private async sortRooms(client: Client, tour: TourConfig, b: Bracket) {
+    const byName = (x: { name: string }, y: { name: string }) => x.name.localeCompare(y.name, "th", { numeric: true });
+    const teamTexts = [...b.teams].sort(byName).map((t) => tour.teamRooms?.[t.id]?.id);
+    const matches = Object.entries(tour.rooms)
+      .map(([slotId, room]) => ({ room, number: b.matches.find((x) => x.id === slotId)?.number ?? Number.MAX_SAFE_INTEGER }))
+      .sort((x, y) => x.number - y.number);
+    const order = [
+      ...teamTexts,
+      ...matches.map((x) => x.room.channelId),
+      ...matches.flatMap((x) => [x.room.voiceChannelId, x.room.teamVoice?.A?.id, x.room.teamVoice?.B?.id]),
+    ].filter((id): id is string => Boolean(id));
+    const key = order.join(",");
+    if (!order.length || this.roomOrder.get(tour.tournamentId) === key) return;
+    const guild = await this.guild(client, tour);
+    if (!guild) return;
+    const found: { id: string; parentId: string | null; rawPosition: number }[] = [];
+    for (const id of order) {
+      const c = await client.channels.fetch(id).catch(() => null);
+      if (c && "rawPosition" in c && "parentId" in c) found.push({ id, parentId: (c as { parentId: string | null }).parentId, rawPosition: (c as { rawPosition: number }).rawPosition });
+    }
+    // Each category on its own: its rooms take the positions 0, 1, 2, ... in the wanted order.
+    const moves: { channel: string; position: number }[] = [];
+    for (const parent of new Set(found.map((c) => c.parentId))) {
+      const list = found.filter((c) => c.parentId === parent);
+      const inOrder = list.every((c, n) => n === 0 || list[n - 1].rawPosition < c.rawPosition);
+      if (!inOrder) list.forEach((c, n) => moves.push({ channel: c.id, position: n }));
+    }
+    if (moves.length) await guild.channels.setPositions(moves);
+    this.roomOrder.set(tour.tournamentId, key);
+  }
+
   /** One team's private voice room: that team, the organizers and the bot. Null when Discord refuses it. */
   private async createTeamVoice(client: Client, guild: Guild, tour: TourConfig, m: BracketMatch, side: "A" | "B", parent: string | null): Promise<TeamVoice | null> {
     const team = side === "A" ? m.teamA : m.teamB;
@@ -1908,7 +1995,7 @@ export class TourManager {
     const memberIds = await this.presentMembers(client, guild, tour, team);
     const channel = await guild.channels
       .create({
-        name: `🔒 M${m.number} ${team.name}`.slice(0, 100),
+        name: `🔒 แมตช์ ${m.number} ${shortTeamName(team.name, tour.name ?? "")}`.slice(0, 100),
         type: ChannelType.GuildVoice,
         parent,
         permissionOverwrites: [
@@ -1966,6 +2053,61 @@ export class TourManager {
       return v && v.id !== room.teamVoice?.[side]?.id ? [`🔒 ห้องเสียงทีม ${(side === "A" ? m.teamA : m.teamB)?.name} (เห็นเฉพาะทีมนี้): <#${v.id}>`] : [];
     });
     if (lines.length) await this.roomSay(client, tour, slotId, lines.join("\n"));
+  }
+
+  /**
+   * A finished match's text and shared voice rooms move to the "✅ แข่งจบแล้ว" category at the bottom, so the
+   * list shows the matches still to play. Nothing is deleted: the chat and access stay (to report a problem).
+   */
+  private async moveToDone(client: Client, tour: TourConfig, b: Bracket, slotId: string) {
+    const room = tour.rooms[slotId];
+    if (!room?.closed || room.doneCategoryId) return;
+    const guild = await this.guild(client, tour);
+    if (!guild) return;
+    const cats = (this.tours.get(tour.tournamentId)?.doneCategories ?? []).map((c) => ({ ...c }));
+    let cat: { id: string; count: number } | undefined;
+    for (const c of cats.filter((x) => x.count + 2 <= CATEGORY_LIMIT)) {
+      if (await client.channels.fetch(c.id).catch(() => null)) { cat = c; break; }
+    }
+    if (!cat) {
+      const created = await guild.channels.create({
+        name: `✅ แข่งจบแล้ว · ${b.name}${cats.length ? ` (${cats.length + 1})` : ""}`.slice(0, 100),
+        type: ChannelType.GuildCategory,
+        // Players see only their own rooms anyway; the empty category itself stays hidden from everyone else.
+        permissionOverwrites: [
+          { id: guild.id, deny: [PermissionFlagsBits.ViewChannel], type: OverwriteType.Role },
+          { id: client.user!.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ManageChannels], type: OverwriteType.Member },
+        ],
+      });
+      cat = { id: created.id, count: 0 };
+      cats.push(cat);
+    }
+    for (const id of [room.channelId, room.voiceChannelId]) {
+      const c = id ? await client.channels.fetch(id).catch(() => null) : null;
+      if (c && "setParent" in c) {
+        await (c as { setParent(p: string, o: { lockPermissions: boolean }): Promise<unknown> }).setParent(cat.id, { lockPermissions: false });
+        cat.count++;
+      }
+    }
+    this.save(tour.tournamentId, { doneCategories: cats });
+    this.saveRoom(tour.tournamentId, slotId, { doneCategoryId: cat.id });
+    await this.recountCategories(client, tour.tournamentId);
+  }
+
+  /** A reopened match's rooms come back up to the tournament's category. */
+  private async moveBack(client: Client, tour: TourConfig, b: Bracket, slotId: string) {
+    const room = tour.rooms[slotId];
+    if (!room?.doneCategoryId) return;
+    const guild = await this.guild(client, tour);
+    if (!guild) return;
+    const parent = await this.categoryFor(guild, tour, b, ROOM_SLOTS, "match");
+    for (const id of [room.channelId, room.voiceChannelId]) {
+      const c = id ? await client.channels.fetch(id).catch(() => null) : null;
+      if (c && "setParent" in c) await (c as { setParent(p: string, o: { lockPermissions: boolean }): Promise<unknown> }).setParent(parent, { lockPermissions: false });
+    }
+    const done = this.tours.get(tour.tournamentId)?.doneCategories ?? [];
+    this.save(tour.tournamentId, { doneCategories: done.map((c) => (c.id === room.doneCategoryId ? { ...c, count: Math.max(0, c.count - 2) } : c)) });
+    this.saveRoom(tour.tournamentId, slotId, { doneCategoryId: null });
   }
 
   /** Gives back the channel slots a failed room had taken in its category. */
@@ -2190,9 +2332,9 @@ export class TourManager {
       let parent: string | null = null;
       try {
         const memberIds = await this.presentMembers(client, guild, tour, team);
-        parent = await this.categoryFor(guild, tour, b, 1);
+        parent = await this.categoryFor(guild, tour, b, 1, "team");
         const channel = await guild.channels.create({
-          name: `ทีม-${channelSlug(team.name)}`,
+          name: teamRoomName(team.name, b.name),
           type: ChannelType.GuildText,
           parent,
           topic: `${b.name} · ห้องส่วนตัวของทีม ${team.name} (เห็นเฉพาะทีมนี้และผู้จัด)`.slice(0, 1024),
@@ -2290,7 +2432,7 @@ export class TourManager {
       const team = b.teams.find((t) => t.id === teamId);
       const channel = await client.channels.fetch(v.id).catch(() => null);
       if (!team || !channel || !("permissionOverwrites" in channel)) continue;
-      const name = `ทีม-${channelSlug(team.name)}`;
+      const name = teamRoomName(team.name, b.name);
       if ("name" in channel && channel.name !== name && "edit" in channel) await (channel as { edit(o: { name: string }): Promise<unknown> }).edit({ name }).catch(() => null);
       const wanted = await this.presentMembers(client, guild, tour, team);
       if (wanted.join() === v.memberIds.join()) continue;
@@ -2430,7 +2572,12 @@ export class TourManager {
         const parent = channel && "parentId" in channel ? (channel as { parentId: string | null }).parentId : null;
         if (parent) counts.set(parent, (counts.get(parent) ?? 0) + 1);
       }
-      this.save(tour.tournamentId, { rooms: {}, categories: fresh.categories.map((c) => ({ ...c, count: counts.get(c.id) ?? 0 })) });
+      // The finished-match categories are empty now.
+      for (const cat of fresh.doneCategories ?? []) {
+        const channel = await client.channels.fetch(cat.id).catch(() => null);
+        if (channel && "children" in channel && (channel as unknown as { children: { cache: { size: number } } }).children.cache.size === 0 && "delete" in channel) await channel.delete().catch(() => null);
+      }
+      this.save(tour.tournamentId, { rooms: {}, doneCategories: [], categories: fresh.categories.map((c) => ({ ...c, count: counts.get(c.id) ?? 0 })) });
       this.overviews.delete(tour.tournamentId);
       return n;
     }
@@ -2443,12 +2590,12 @@ export class TourManager {
       await r?.delete().catch(() => null);
     }
     this.roleChecks.delete(tour.tournamentId);
-    for (const cat of fresh.categories) {
+    for (const cat of [...fresh.categories, ...(fresh.doneCategories ?? [])]) {
       const channel = await client.channels.fetch(cat.id).catch(() => null);
       // Only remove categories the bot filled and that are now empty.
       if (channel && "children" in channel && (channel as unknown as { children: { cache: { size: number } } }).children.cache.size === 0 && "delete" in channel) await channel.delete().catch(() => null);
     }
-    this.save(tour.tournamentId, { rooms: {}, teamRooms: {}, teamRoles: {}, categories: [] });
+    this.save(tour.tournamentId, { rooms: {}, teamRooms: {}, teamRoles: {}, categories: [], doneCategories: [] });
     this.overviews.delete(tour.tournamentId);
     return n;
   }
