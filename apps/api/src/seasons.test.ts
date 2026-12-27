@@ -17,6 +17,7 @@ delete process.env.DISCORD_WEBHOOK_URL;
 execSync("npx prisma db push --skip-generate", { stdio: "ignore", env: process.env });
 
 const { createApp } = await import("./app.js");
+const { RANK_PROOF } = await import("./fixtures/rankProof.js");
 const { createApiKey } = await import("./lib/apiKeys.js");
 const { prisma } = await import("./lib/db.js");
 
@@ -124,10 +125,10 @@ describe("special seasons (เล่นเก่งปากเก่ง)", () =
     // Solo sign-up: someone not on the list is refused with the reason.
     const stranger = "333333333333333333";
     outsider = (await ok("POST", `/players/discord/${stranger}/claim`, { uid: "4440001", name: "Outsider", gameId: kuroko })).id;
-    const refused = await call("POST", `/members/${stranger}/solo/${solo.id}`, { playerId: outsider, position: "GUARD", rank: "ฟ้า" });
+    const refused = await call("POST", `/members/${stranger}/solo/${solo.id}`, { playerId: outsider, position: "GUARD", rank: "ฟ้า", rankProofUrl: RANK_PROOF });
     assert.equal(refused.status, 403);
     assert.match(refused.body.details.th, /Outsider \(UID 4440001\) ยังไม่มีชื่อในรายชื่อ Season 1/);
-    await ok("POST", `/members/111111111111111111/solo/${solo.id}`, { playerId: kite, position: "GUARD", rank: "โซน" });
+    await ok("POST", `/members/111111111111111111/solo/${solo.id}`, { playerId: kite, position: "GUARD", rank: "โซน", rankProofUrl: RANK_PROOF });
 
     // Team registration and roster changes: one outsider refuses the whole roster and nothing is saved.
     const teams = await ok("POST", "/tournaments", { name: "S1 Teams", startDate: "2026-10-06", registrationOpen: true, rosterMin: 1, seasonId: season.id });

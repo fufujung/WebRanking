@@ -242,6 +242,8 @@ model SoloSignup {
   discordId    String?
   position     String // GUARD | FORWARD | CENTER | ALL (All Around)
   rank         String // the name of one of the game's ranks
+  /// A screenshot of the in-game rank (/uploads/...), given with every sign-up and rank change. Null for old sign-ups and organizer-typed ones.
+  rankProofUrl String?
   createdAt    DateTime @default(now())
 
   tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)

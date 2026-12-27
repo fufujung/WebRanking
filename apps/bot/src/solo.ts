@@ -2,7 +2,7 @@
  * SOLO tournaments in Discord: players sign up alone with their position and in-game rank,
  * then an organizer draws balanced teams (the API does the balancing) and confirms them.
  */
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type APIEmbed } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, FileUploadBuilder, LabelBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type APIEmbed } from "discord.js";
 import { fitEmbed, GREEN, GREY, isPublicUrl, RED, siteLink } from "./format.js";
 import { FORMAT_NAMES, bestOfText, when } from "./tourFormat.js";
 import type { Bracket } from "./types.js";
@@ -24,6 +24,8 @@ export interface SoloSignup {
   rank: string;
   /** Plays on a drawn team of this tournament. */
   onTeam?: boolean;
+  /** The screenshot of the rank the player gave with the sign-up (organizers check it). */
+  rankProofUrl?: string | null;
 }
 
 export interface SoloView {
@@ -188,7 +190,32 @@ export function soloModal(tid: string, v: SoloView, characters: Character[], cur
         .addOptions(v.ranks.slice(0, 25).map((r) => ({ label: r.name.slice(0, 100), value: r.name, default: current?.rank === r.name }))),
     ),
   );
+  // A form holds 5 fields: a new member's (name, UID, server, position, rank) is full, so the picture comes next (rankProofModal).
+  if (labels.length < 5) labels.push(rankProofLabel(Boolean(current)));
   return modal.addLabelComponents(...labels);
+}
+
+/** The rank screenshot field. Needed for a new sign-up; when changing one, only with a new rank. */
+function rankProofLabel(editing: boolean) {
+  return new LabelBuilder()
+    .setLabel("รูปหน้าแรงค์ในเกม")
+    .setDescription(editing ? "แนบใหม่เฉพาะตอนเปลี่ยนแรงค์ (ไม่เปลี่ยนก็เว้นไว้ได้)" : "แคปหน้าจอที่เห็นแรงค์ตอนนี้ ผู้จัดใช้ตรวจตอนสุ่มทีม")
+    .setFileUploadComponent(new FileUploadBuilder().setCustomId("proof").setRequired(!editing).setMinValues(editing ? 0 : 1).setMaxValues(1));
+}
+
+/** The second step for a member whose first form was full: just the rank screenshot. Ids: tr:tsq:tournament:player:position#:rank#. */
+export function rankProofModal(tid: string, playerId: string, position: number, rank: number) {
+  return new ModalBuilder()
+    .setCustomId(`tr:tsq:${tid}:${playerId}:${position}:${rank}`)
+    .setTitle("แนบรูปแรงค์ (ขั้นสุดท้าย)")
+    .addLabelComponents(rankProofLabel(false));
+}
+
+/** The button that opens rankProofModal. */
+export function rankProofButton(tid: string, playerId: string, position: number, rank: number) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`tr:tsp:${tid}:${playerId}:${position}:${rank}`).setLabel("แนบรูปแรงค์").setEmoji("📷").setStyle(ButtonStyle.Primary),
+  );
 }
 
 /** What the organizer sees (only them) after a draw: the teams, and buttons to draw again or save. */

@@ -116,7 +116,7 @@ Supports single elimination, double elimination, and round robin tournaments, wi
 **Solo registration:** Solo tournaments use the same tournament model with `entryMode: SOLO`, rather than a separate competition type.
 
 1. Create a tournament and enable solo registration.
-2. Players select their character, in-game rank, and position (Guard, Forward, Center, or All Around).
+2. Players select their character, in-game rank, and position (Guard, Forward, Center, or All Around), and attach a screenshot of their rank. The rank is picked again on every sign-up (the website shows the previous one only as a hint), because ranks change between tournaments. Changing a sign-up needs a new screenshot only when the rank changes. In Discord the 🙋 form has a picture field; a new member's form is full, so the bot asks for the picture in a second step (📷 แนบรูปแรงค์). Organizers open each picture with "📷 ดูรูปแรงค์" in the tournament's draw tab. Older sign-ups and players the organizer types in may have no picture. `SoloSignup.rankProofUrl` is new (additive; `npm run setup -- --no-demo` adds it).
 3. Generate a team allocation that balances ranks and positions. Extra players become reserves. Organizers can preview and regenerate the allocation.
 4. Confirm the allocation to close registration and lock the roster. If eligible players or their draw data changed after the preview, generate a fresh allocation before confirming.
 5. Seed the bracket and run the tournament normally. Players retain their permanent team affiliations.

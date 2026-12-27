@@ -19,7 +19,7 @@ export async function soloSignUp(tournamentId: string, _: SoloState, form: FormD
   try {
     await api(`/members/${m.id}/solo/${encodeURIComponent(tournamentId)}`, {
       method: "POST",
-      json: { playerId: text(form, "playerId"), position: text(form, "position"), rank: text(form, "rank") },
+      json: { playerId: text(form, "playerId"), position: text(form, "position"), rank: text(form, "rank"), rankProofUrl: text(form, "rankProofUrl") || undefined },
     });
   } catch (e) {
     return { error: explain(e) };

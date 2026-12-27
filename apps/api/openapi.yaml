@@ -318,8 +318,11 @@ paths:
                 playerId: { type: string, description: One of this member's characters }
                 position: { type: string, enum: [GUARD, FORWARD, CENTER, ALL] }
                 rank: { type: string, description: "The name of one of the game's ranks (GET /games/{id})" }
+                name: { type: string, maxLength: 100, description: New in-game name of the character already signed up }
+                rankProofUrl: { type: string, description: "A screenshot of the rank (an /uploads/... URL from POST /uploads). Required for a new sign-up and when the rank changes; kept otherwise" }
       responses:
         "200": { description: The sign-up view }
+        "400": { description: Unknown rank or position, or the rank picture is missing or not an image uploaded to this site }
         "403": { description: Not this member's character }
         "409": { description: Registration closed, teams already drawn, or not a SOLO tournament }
     delete:
