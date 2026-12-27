@@ -1536,14 +1536,17 @@ describe("a SOLO tournament from Discord", () => {
   SOLO.forEach((id, n) => members.set(id, { roles: [], manage: false, name: `Solo${n + 1}` }));
   const POS = ["GUARD", "GUARD", "FORWARD", "FORWARD", "CENTER", "ALL"];
   /** The sign-up form, filled in: text fields plus the position and rank picked. */
-  const signUpForm = (customId: string, userId: string, text: Record<string, string>, picks: Record<string, string>) => {
+  /** A sign-up form; proof attaches a rank screenshot (by default a PNG, as most forms carry one). */
+  const signUpForm = (customId: string, userId: string, text: Record<string, string>, picks: Record<string, string>, proof: { name: string; contentType: string } | null = { name: "rank.png", contentType: "image/png" }) => {
     const i: any = submitForm(customId, userId, ANNOUNCE, text);
     i.fields.getStringSelectValues = (id: string) => {
       if (!(id in picks)) throw new Error(`no menu ${id}`);
       return [picks[id]];
     };
+    i.fields.getUploadedFiles = (id: string) => (id === "proof" && proof ? new Map([["a1", { url: `https://cdn.discordapp.com/${proof.name}`, size: PNG.length, ...proof }]]) : null);
     return i;
   };
+  const rankPictures = () => prisma.soloSignup.findMany({ where: { tournamentId: tid }, select: { rankProofUrl: true } }).then((r) => r.map((x) => x.rankProofUrl));
   const tap = (customId: string, userId: string, message: FakeMessage) => {
     const i = press(customId, userId, message);
     i.deferUpdate = async () => {
@@ -1590,16 +1593,39 @@ describe("a SOLO tournament from Discord", () => {
       assert.deepEqual(Object.keys(fields), ["name", "uid", "server", "position", "rank"], JSON.stringify(open.replies));
       const ranks = open.modal.components.at(-1).component.options.map((o: any) => o.label);
       assert.deepEqual(ranks, ["แม่ทัพไร้มงกุฎ", "ซูเปอร์สตาร์ ม.ปลาย", "รุ่นแห่งปาฏิหาริย์", "เจ้าแห่ง ZONE"]);
-      const form = signUpForm(open.modal.custom_id, id, { name: `Solo${n + 1}`, uid: `55${n}000`, server: "Asia" }, { position: POS[n], rank: ranks[n % 4] });
+      // A new member's form is full (5 fields), so the rank picture is a second step.
+      const form = signUpForm(open.modal.custom_id, id, { name: `Solo${n + 1}`, uid: `55${n}000`, server: "Asia" }, { position: POS[n], rank: ranks[n % 4] }, null);
       await bot.onModal(form);
-      assert.match(text(last(form.replies)), new RegExp(`ลงชื่อแล้ว: \\*\\*Solo${n + 1}\\*\\*`), JSON.stringify(form.replies));
+      assert.match(text(last(form.replies)), /ขั้นสุดท้าย: กดปุ่มด้านล่างแล้วแนบรูปหน้าแรงค์/, JSON.stringify(form.replies));
+      const step = last(form.replies).components[0].toJSON().components[0];
+      assert.match(step.custom_id, new RegExp(`^tr:tsp:${tid}:`));
+      const press2 = tap(step.custom_id, id, panel(tid));
+      await bot.onButton(press2);
+      assert.deepEqual(Object.keys(formFields(press2.modal)), ["proof"]);
+      if (n === 0) {
+        // Not a picture: refused, nothing signed up.
+        const bad = signUpForm(press2.modal.custom_id, id, {}, {}, { name: "rank.txt", contentType: "text/plain" });
+        await bot.onModal(bad);
+        assert.match(text(last(bad.replies)), /png, jpg, webp หรือ gif/);
+        assert.equal((await api.get<any>(`/tournaments/${tid}/solo`)).signups.length, 0);
+      }
+      const proof = signUpForm(press2.modal.custom_id, id, {}, {});
+      await bot.onModal(proof);
+      assert.match(text(last(proof.replies)), new RegExp(`ลงชื่อแล้ว: \\*\\*Solo${n + 1}\\*\\* · .* · ${ranks[n % 4]}`), JSON.stringify(proof.replies));
     }
+    const pics = await rankPictures();
+    assert.equal(pics.length, 6);
+    assert.ok(pics.every((u) => u && /^\/uploads\//.test(u)), "every sign-up keeps its rank picture on the website");
     assert.match(panel(tid).embed.fields[0].name, /ลงชื่อแล้ว \(6 คน · ได้ 2 ทีม\)/);
 
     // Pressing again opens the form for the one character, filled in.
     const again = tap(`tr:tso:${tid}`, SOLO[5], panel(tid));
     await bot.onButton(again);
-    assert.deepEqual(Object.keys(formFields(again.modal)), ["rename", "position", "rank"]);
+    assert.deepEqual(Object.keys(formFields(again.modal)), ["rename", "position", "rank", "proof"]);
+    assert.equal(again.modal.components.at(-1).component.required, false, "changing a sign-up needs a new picture only with a new rank");
+    const noPic = signUpForm(again.modal.custom_id, SOLO[5], { rename: "Solo6" }, { position: "CENTER", rank: "เจ้าแห่ง ZONE" }, null);
+    await bot.onModal(noPic);
+    assert.match(text(last(noPic.replies)), /แนบรูปหน้าแรงค์/, "a new rank without a picture is refused");
     assert.equal(again.modal.custom_id, `tr:tsu:${tid}:${(await api.get<any>(`/tournaments/${tid}/solo`)).signups[5].playerId}`);
     const change = signUpForm(again.modal.custom_id, SOLO[5], { rename: "Solo6 Renamed" }, { position: "CENTER", rank: "เจ้าแห่ง ZONE" });
     await bot.onModal(change);

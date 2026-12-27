@@ -5,7 +5,8 @@ import { api } from "@/lib/api";
 import { getMember } from "@/lib/member";
 import { explain } from "@/lib/explain";
 
-export type JoinState = { error?: string; ok?: string; left?: boolean } | undefined;
+/** values: what was typed, so a refused edit keeps it (React clears the form after an action). */
+export type JoinState = { error?: string; ok?: string; left?: boolean; values?: { name: string; position: string; rank: string } } | undefined;
 
 export async function joinTournament(id: string, solo: boolean, _: JoinState, form: FormData): Promise<JoinState> {
   const member = await getMember();
@@ -22,7 +23,12 @@ export async function joinTournament(id: string, solo: boolean, _: JoinState, fo
     await api(`/members/${member.id}/contact`, { method: "PUT", json: { facebook } });
     await api(`/members/${member.id}/${solo ? `solo/${encodeURIComponent(id)}` : `tournaments/${encodeURIComponent(id)}`}/join`, {
       method: "POST",
-      json: { playerId: String(form.get("playerId") ?? ""), ...(form.has("playerIds") ? { playerIds: form.getAll("playerIds").map(String) } : {}) },
+      json: {
+        playerId: String(form.get("playerId") ?? ""),
+        ...(form.has("playerIds") ? { playerIds: form.getAll("playerIds").map(String) } : {}),
+        // Solo: the rank is picked again with a screenshot on every sign-up, never taken from an old one.
+        ...(solo ? { rank: String(form.get("rank") ?? ""), rankProofUrl: String(form.get("rankProofUrl") ?? "") || undefined, ...(form.get("position") ? { position: String(form.get("position")) } : {}) } : {}),
+      },
     });
   } catch (e) {
     revalidatePath(`/tournaments/${id}`);
@@ -40,10 +46,10 @@ export async function editSoloSignup(id: string, _: JoinState, form: FormData): 
   try {
     await api(`/members/${member.id}/solo/${encodeURIComponent(id)}`, {
       method: "POST",
-      json: { playerId: text("playerId"), position: text("position"), rank: text("rank"), name: text("name") || undefined },
+      json: { playerId: text("playerId"), position: text("position"), rank: text("rank"), name: text("name") || undefined, rankProofUrl: text("rankProofUrl") || undefined },
     });
   } catch (e) {
-    return { error: explain(e) };
+    return { error: explain(e), values: { name: text("name"), position: text("position"), rank: text("rank") } };
   }
   revalidatePath("/", "layout");
   return { ok: "บันทึกการแก้ไขแล้ว" };

@@ -566,6 +566,8 @@ export interface SoloSignup {
   discordId: string | null;
   position: SoloPosition;
   rank: string;
+  /** The rank screenshot given with the sign-up (organizers check it); null for old or organizer-typed sign-ups. */
+  rankProofUrl?: string | null;
   signedUpAt: string;
   /** Plays on a drawn team of this tournament. */
   onTeam?: boolean;

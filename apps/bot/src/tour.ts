@@ -58,7 +58,7 @@ import {
 import type { Bracket, BracketMatch, Entry, Format } from "./types.js";
 import type { Leaders } from "./tourFormat.js";
 import { walkoverBlacklistLine } from "./blacklist.js";
-import { drawnButtons, drawnPanel, drawView, positionLabel, soloButtons, soloModal, soloPanel, type Character, type SoloDraw, type SoloView } from "./solo.js";
+import { drawnButtons, drawnPanel, drawView, POSITIONS, positionLabel, rankProofButton, rankProofModal, soloButtons, soloModal, soloPanel, type Character, type SoloDraw, type SoloView } from "./solo.js";
 /** Results within this time of the last new bracket post are shown by editing it; then posted anew once. */
 const REPOST_GAP_MS = 60_000;
 
@@ -466,7 +466,7 @@ export interface TourOptions {
   siteUrl?: string;
   log?: (...args: unknown[]) => void;
   now?: () => Date;
-  /** Fetches a picture from Discord (to keep a match room's pictures on the website before the room goes). */
+  /** Fetches a picture from Discord: one a member attached, or one kept from a match room before it is deleted (tests pass a fake). */
   download?: Download;
 }
 
@@ -1041,6 +1041,7 @@ export class TourManager {
     try {
       if (action === "treg" || action === "tmy" || action === "ted" || action === "tcp" || action === "twd") return await this.teamButton(i, tour, action, ref, extra, organizer);
       if (action === "tso" || action === "tsx" || action === "tdw" || action === "tdc") return await this.soloButton(i, tour, action, ref, organizer);
+      if (action === "tsp") return void (await i.showModal(rankProofModal(tid, ref, Number(extra), Number(force))));
       if (action === "tba" || action === "tbs") return await this.onBuilder(i, action, tid, ref);
       if (action === "tls") {
         const [b, solo] = await Promise.all([this.bracket(tid), this.soloView(tid).catch(() => null)]);
@@ -1144,6 +1145,7 @@ export class TourManager {
     if (action === "trm" || action === "tcm") return this.teamModal(i, action, tid, ref);
     if (action === "tbm") return this.onBuilder(i, action, tid, ref, i.customId.split(":")[4]);
     if (action === "tsu") return this.soloSubmit(i, tid, ref);
+    if (action === "tsq") return this.soloSubmit(i, tid, ref, i.customId.split(":").slice(4).map(Number) as [number, number]);
     if (action !== "tdm") return;
     const tour = this.tours.get(tid);
     if (!tour) return void (await i.reply({ ephemeral: true, content: "ไม่พบทัวร์นาเมนต์นี้" }));
@@ -1252,7 +1254,29 @@ export class TourManager {
   }
 
   /** The sign-up form: links a new character first when needed, then signs up with position and rank. */
-  private async soloSubmit(i: ModalSubmitInteraction, tid: string, playerId: string | undefined) {
+  /** Copies the rank screenshot attached to the form to the website; null when none was attached. */
+  private async rankProof(i: ModalSubmitInteraction): Promise<string | null> {
+    let files;
+    try {
+      files = i.fields.getUploadedFiles("proof");
+    } catch {
+      return null;
+    }
+    const all = [...(files ?? new Map()).values()];
+    const [img] = imageAttachments(all.map((a) => ({ url: a.url, name: a.name, contentType: a.contentType, size: a.size })));
+    if (!img) {
+      if (all.length) throw new ApiError(400, "Not an image", { th: "รูปแรงค์ต้องเป็นไฟล์ png, jpg, webp หรือ gif" });
+      return null;
+    }
+    if (img.size > 8 * 1024 * 1024) throw new ApiError(413, "Image is too large (max 8 MB)", { th: "รูปแรงค์ใหญ่เกิน 8 MB" });
+    return this.api.upload(await this.download(img.url), img.name, img.mediaType);
+  }
+
+  /**
+   * The sign-up form (tsu), or its second step with only the rank picture (tsq, for a new member whose first
+   * form was full: then picked carries the position and rank picked in step one, by their place in the lists).
+   */
+  private async soloSubmit(i: ModalSubmitInteraction, tid: string, playerId: string | undefined, picked?: [number, number]) {
     const tour = this.tours.get(tid);
     if (!tour) return void (await i.reply({ ephemeral: true, content: "ไม่พบทัวร์นาเมนต์นี้" }));
     const text = (id: string) => {
@@ -1280,7 +1304,22 @@ export class TourManager {
         id = p.id;
       }
       if (!id) return void (await i.editReply("เลือกตัวละครที่จะลงก่อน"));
-      const v = await this.api.post<SoloView>(`/members/${i.user.id}/solo/${tid}`, { playerId: id, position: pick("position"), rank: pick("rank"), name: text("rename") || undefined });
+      let position = pick("position");
+      let rank = pick("rank");
+      if (picked) {
+        position = POSITIONS[picked[0]]?.value ?? null;
+        rank = (await this.soloView(tid)).ranks[picked[1]]?.name ?? null;
+        if (!position || !rank) return void (await i.editReply("ข้อมูลตำแหน่งหรือแรงค์เปลี่ยนไปแล้ว กด 🙋 ลงชื่ออีกครั้ง"));
+      }
+      const proof = await this.rankProof(i);
+      if (!proof && uid && !picked) {
+        // The first form had no room for the picture: one more step, with the position and rank kept on the button.
+        const ranks = (await this.soloView(tid)).ranks;
+        const p = POSITIONS.findIndex((x) => x.value === position);
+        const r = ranks.findIndex((x) => x.name === rank);
+        return void (await i.editReply({ content: "📷 ขั้นสุดท้าย: กดปุ่มด้านล่างแล้วแนบรูปหน้าแรงค์ในเกมตอนนี้ (ผู้จัดใช้ตรวจตอนสุ่มทีม)", components: [rankProofButton(tid, id, p, r)] }));
+      }
+      const v = await this.api.post<SoloView>(`/members/${i.user.id}/solo/${tid}`, { playerId: id, position, rank, name: text("rename") || undefined, ...(proof ? { rankProofUrl: proof } : {}) });
       const me = v.signups.find((s) => s.playerId === id);
       await this.refreshPanel(i.client, tour);
       const asSub = v.drawn ? " เป็นตัวสำรอง (ถ้ามีคนในทีมถอนตัว ผู้จัดจะเรียกเข้าทีม)" : "";

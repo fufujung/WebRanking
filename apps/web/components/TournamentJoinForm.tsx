@@ -6,6 +6,7 @@ import { joinTournament } from "@/app/tournaments/[id]/joinActions";
 import { defaultPositions } from "@/lib/solo";
 import type { GamePosition, MyCharacter, SoloSignup } from "@/lib/types";
 import { SoloSignupEdit } from "./SoloSignupEdit";
+import { RankProofField } from "./RankProofField";
 
 type JoinCharacter = Pick<MyCharacter, "id" | "name" | "role" | "inGameRank" | "team">;
 
@@ -22,7 +23,9 @@ export function TournamentJoinForm({ id, solo, characters, ranks, positions = de
   const members = team?.members ?? [];
   const needsSelection = !solo && members.length > rosterMax;
   const picked = needsSelection ? [playerId, ...selected.filter((v) => v !== playerId)] : members.map((p) => p.id);
-  const readyProfile = player && (!positions.length || positions.some((p) => p.id === player.role)) && ranks.includes(player.inGameRank ?? "");
+  // Solo: the rank is picked again with a screenshot every time (ranks change between tournaments); the position starts from the saved one.
+  const [proof, setProof] = useState<string | null>(null);
+  const savedPosition = positions.some((p) => p.id === player?.role) ? player!.role! : "";
   const params = new URLSearchParams({ next: `/tournaments/${id}` });
   if (gameId) params.set("gameId", gameId);
   if (playerId) params.set("playerId", playerId);
@@ -48,12 +51,26 @@ export function TournamentJoinForm({ id, solo, characters, ranks, positions = de
         </div>}
         {substitute && <p className="notice small">ผู้จัดสุ่มทีมแล้ว ตอนนี้รับสมัครตัวสำรอง ถ้ามีคนในทีมถอนตัว ผู้จัดจะเรียกตัวสำรองเข้าทีม</p>}
         {state?.error && <p role="alert" className="error">{state.error}</p>}
-        {solo && !readyProfile ? <div><p>กรอกตำแหน่งและแรงค์ในเกมก่อน แล้วกลับมากด Join ได้เลย</p><Link className="btn btn-primary" href={setup}>กรอกข้อมูลผู้เล่น</Link></div> : !solo && !team ? <div><p>คุณยังไม่มีทีม สร้างทีมและเชิญเพื่อนเพื่อสมัครรายการนี้</p><Link href={`/teams/new?tournamentId=${id}`} className="btn btn-primary">สร้างทีม</Link></div> : !solo && !team?.isCaptain ? <p className="notice">ให้หัวหน้าทีมกด Join Tournament เพื่อสมัครทั้งทีม</p> : <>
+        {solo && !ranks.length ? <p className="notice">ผู้จัดยังไม่ได้ตั้งแรงค์ของเกมนี้</p> : !solo && !team ? <div><p>คุณยังไม่มีทีม สร้างทีมและเชิญเพื่อนเพื่อสมัครรายการนี้</p><Link href={`/teams/new?tournamentId=${id}`} className="btn btn-primary">สร้างทีม</Link></div> : !solo && !team?.isCaptain ? <p className="notice">ให้หัวหน้าทีมกด Join Tournament เพื่อสมัครทั้งทีม</p> : <>
+          {solo && <>
+            {positions.length ? <label>ตำแหน่งที่เล่น *
+              <select key={playerId} name="position" required defaultValue={savedPosition}>
+                <option value="" disabled>เลือกตำแหน่ง</option>
+                {positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </label> : <input type="hidden" name="position" value="ALL" />}
+            <fieldset className="rank-field">
+              <legend>แรงค์ในเกมตอนนี้ *</legend>
+              <p className="muted small">เลือกใหม่ทุกครั้งที่สมัคร{player?.inGameRank ? ` (ครั้งก่อน: ${player.inGameRank})` : ""}</p>
+              <div className="rank-pick">{ranks.map((r) => <label key={r}><input type="radio" name="rank" value={r} required /><span>{r}</span></label>)}</div>
+            </fieldset>
+            <RankProofField onChange={setProof} />
+          </>}
           <label className="join-facebook">ลิงก์ Facebook ของคุณ *
             <input name="facebook" type="text" inputMode="url" autoComplete="url" required maxLength={300} defaultValue={facebook} placeholder="https://www.facebook.com/ชื่อของคุณ" />
             <span className="muted small">เพื่อนร่วมทีมจะเห็นลิงก์นี้ไว้ทักคุยกัน คนอื่นไม่เห็น (ซ่อนได้ที่หน้า &quot;ของฉัน&quot;)</span>
           </label>
-          <button className="btn btn-primary" disabled={pending || Boolean(closed) || tooSmall || (!solo && !validSelection)}>{pending ? "กำลังสมัคร…" : substitute ? "สมัครเป็นตัวสำรอง" : "Join Tournament"}</button>
+          <button className="btn btn-primary" disabled={pending || Boolean(closed) || tooSmall || (!solo && !validSelection) || (solo && !proof)}>{pending ? "กำลังสมัคร…" : substitute ? "สมัครเป็นตัวสำรอง" : "Join Tournament"}</button>
         </>}
       </form>}
     </>}

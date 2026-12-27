@@ -7,12 +7,17 @@ import type { GamePosition, GameRank, MemberContact, SoloDraw, SoloSignup, SoloV
 import { FacebookMark } from "../FacebookMark";
 import { RankBadge } from "../RankBadge";
 
+/** The rank screenshot the player attached, opened in a new tab so organizers can check the rank before the draw. */
+const RankProof = ({ url }: { url?: string | null }) => url
+  ? <a href={url} target="_blank" rel="noopener" className="rank-proof-link small" title="รูปหน้าแรงค์ที่ผู้เล่นแนบตอนสมัคร">📷 ดูรูปแรงค์</a>
+  : <span className="muted small">ไม่มีรูปแรงค์</span>;
+
 const Player = ({ p, ranks, positions }: { p: SoloSignup; ranks: GameRank[]; positions?: GamePosition[] }) => (
   <li className="solo-player">
     <strong className="solo-player-name"><a href={`/admin/players/${encodeURIComponent(p.playerId)}`} target="_blank" rel="noopener" className="solo-name-link" title="เปิดข้อมูลนักกีฬา (Facebook, เบอร์โทร, Discord)">{p.nickname || p.name}</a></strong>
     <div className="solo-player-details">
       {positions?.length !== 0 && <span className="solo-player-detail"><span className="solo-player-label">ตำแหน่ง</span><span>{gamePositionText(p.position, positions) || "—"}</span></span>}
-      <span className="solo-player-detail"><span className="solo-player-label">แรงค์</span><RankBadge rank={p.rank} ranks={ranks} /></span>
+      <span className="solo-player-detail"><span className="solo-player-label">แรงค์</span><RankBadge rank={p.rank} ranks={ranks} /> <RankProof url={p.rankProofUrl} /></span>
       <span className="solo-player-detail"><span className="solo-player-label">MMR</span><span>{p.mmr.toLocaleString()}</span></span>
     </div>
   </li>
@@ -126,7 +131,7 @@ export function SoloAdmin({ tournamentId, view, started, finished = false, conta
                   <tr key={s.playerId}>
                     <td><a href={`/admin/players/${encodeURIComponent(s.playerId)}`} target="_blank" rel="noopener" className="solo-name-link" title="เปิดข้อมูลนักกีฬา (Facebook, เบอร์โทร, Discord)">{s.nickname || s.name}</a>{s.uid ? <span className="muted small"> · UID {s.uid}</span> : null}<br /><Reach s={s} contacts={contacts} /></td>
                     <td>{view.positions?.length === 0 ? "—" : gamePositionText(s.position, view.positions)}</td>
-                    <td><RankBadge rank={s.rank} ranks={view.ranks} /></td>
+                    <td><RankBadge rank={s.rank} ranks={view.ranks} /><br /><RankProof url={s.rankProofUrl} /></td>
                     <td className="num">{s.mmr}</td>
                     <td className="right">
                       {(!view.drawn || (!s.onTeam && !finished)) && (
@@ -232,7 +237,7 @@ function Substitutes({ tournamentId, view, contacts }: { tournamentId: string; v
                 <tr key={s.playerId}>
                   <td><a href={`/admin/players/${encodeURIComponent(s.playerId)}`} target="_blank" rel="noopener" className="solo-name-link" title="เปิดข้อมูลนักกีฬา (Facebook, เบอร์โทร, Discord)">{s.nickname || s.name}</a>{s.uid ? <span className="muted small"> · UID {s.uid}</span> : null}{s.discordId ? null : <span className="muted small"> · ไม่มี Discord</span>}<br /><Reach s={s} contacts={contacts} /></td>
                   <td>{view.positions?.length === 0 ? "—" : gamePositionText(s.position, view.positions)}</td>
-                  <td><RankBadge rank={s.rank} ranks={view.ranks} /></td>
+                  <td><RankBadge rank={s.rank} ranks={view.ranks} /><br /><RankProof url={s.rankProofUrl} /></td>
                   <td className="right">
                     <button
                       type="button"

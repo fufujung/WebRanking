@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState, useTransition } from "react"
 import { soloLeave, soloSignUp, type SoloState } from "./actions";
 import { defaultPositions } from "@/lib/solo";
 import type { GamePosition, GameRank, SoloPosition } from "@/lib/types";
+import { RankProofField } from "@/components/RankProofField";
 
 /** Sign-up for a SOLO tournament: character, position and in-game rank. */
 export function SoloForm({
@@ -17,7 +18,7 @@ export function SoloForm({
   characters: { id: string; label: string }[];
   ranks: GameRank[];
   positions?: GamePosition[];
-  current: { playerId: string; position: SoloPosition; rank: string } | null;
+  current: { playerId: string; position: SoloPosition; rank: string; rankProofUrl?: string | null } | null;
 }) {
   const [state, dispatch, pending] = useActionState<SoloState, FormData>(soloSignUp.bind(null, tournamentId), undefined);
   const [left, setLeft] = useState<SoloState>(undefined);
@@ -70,6 +71,7 @@ export function SoloForm({
           ))}
         </div>
       </fieldset>
+      <RankProofField editing={Boolean(current)} current={current?.rankProofUrl} />
       {shown?.error && <div className="error">{shown.error}</div>}
       {shown?.ok && <div className="success">{shown.ok}</div>}
       <div className="row">

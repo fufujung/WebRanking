@@ -819,6 +819,8 @@ h4 { font-size: 15px; font-weight: 700; }
 .rank-pick label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
 .rank-pick input { position: absolute; opacity: 0; pointer-events: none; }
 .rank-pick img { width: 44px; height: 44px; object-fit: contain; }
+.rank-proof-field { display: grid; gap: 6px; }
+.rank-pick label { position: relative; }
 .rank-editor { display: grid; gap: 10px; }
 .rank-editor-row { display: grid; grid-template-columns: 32px 220px 1fr auto; gap: 10px; align-items: center; }
 @media (max-width: 640px) { .rank-editor-row { grid-template-columns: 28px 1fr; } }
