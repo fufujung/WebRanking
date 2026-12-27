@@ -26,7 +26,7 @@ export interface Pending {
   matchId: string | null;
   createdAt: number;
   /** Set when the post was made in a bracket match room. */
-  bracket?: { tournamentId: string; slotId: string; posterTeamId: string | null; size?: { A: number; B: number } };
+  bracket?: { tournamentId: string; slotId: string; posterTeamId: string | null; size?: { A: number; B: number }; bestOf?: number };
   /** Who sent the result, when the bot posted it for them (the result form). */
   posterId?: string;
   /** The series score the team typed in the result form (bracket order); it wins over what is read from the screenshots. */
@@ -155,6 +155,35 @@ export function missingStats(d: Draft, size: { A: number; B: number } = { A: TEA
   });
   if (d.unreadGames?.length) out.push(`เกม ${d.unreadGames.join(", ")}: มีตัวเลขที่อ่านไม่ออก`);
   return out;
+}
+
+/**
+ * Bank (2026-12-28): a result a team posts in its match room is saved at once, no one has to confirm it, even
+ * when its player stats are incomplete; a team that disagrees presses ⚠️ and an organizer corrects it on the website.
+ * Returns why it still can't go in by itself (the result itself is not a finished series), in Thai; empty = save it.
+ */
+export function autoSaveBlockers(d: Draft, opts: { bestOf?: number; declared?: boolean }): string[] {
+  const out: string[] = [];
+  // A typed score from the result form counts on its own; a plain post needs its scoreboards read.
+  const blocking = opts.declared ? null : blockingProblem(d);
+  if (blocking) out.push(blocking);
+  if (!d.teamAId || !d.teamBId) out.push("ยังไม่รู้ว่าเป็นทีมไหน");
+  const bestOf = opts.bestOf ?? 1;
+  const need = Math.ceil(bestOf / 2);
+  if (Math.max(d.scoreA, d.scoreB) !== need || Math.min(d.scoreA, d.scoreB) >= need) out.push(`สกอร์ ${d.scoreA}-${d.scoreB} ยังไม่จบ BO${bestOf}`);
+  return out;
+}
+
+/** What an organizer should still check on the website after a result went in by itself, in Thai; empty = nothing. */
+export function autoSaveFollowUps(d: Draft, size?: { A: number; B: number }): string[] {
+  const out = [...missingStats(d, size)];
+  const wonA = d.games.filter((g) => g.scoreA > g.scoreB).length;
+  const wonB = d.games.filter((g) => g.scoreB > g.scoreA).length;
+  if (d.games.length && (wonA !== d.scoreA || wonB !== d.scoreB)) out.push(`ผลรายเกม ${wonA}-${wonB} ไม่ตรงกับสกอร์ ${d.scoreA}-${d.scoreB}`);
+  const doubtful = d.games.flatMap((g, i) => g.players.filter((p) => !p.playerId || (p.unsure && !p.picked)).map((p) => `เกม ${i + 1} ${p.name}`));
+  if (doubtful.length) out.push(`ชื่อที่ยังไม่ชัวร์: ${doubtful.join(", ")}`);
+  out.push(...d.warnings);
+  return [...new Set(out)];
 }
 
 /** Discord member check: Manage Server, Administrator, or the admin role from /setup. */
