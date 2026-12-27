@@ -20,6 +20,12 @@ export interface DraftPlayer {
   lbr: number;
   rating: number | null;
   award: "MVP" | "SVP" | null;
+  /** The name as read off the scoreboard (often unlike the sign-up name); kept so a person's fix can be remembered. */
+  readName: string;
+  /** Every reading of the row's name, for remembering it under the player a person picked. */
+  readings: string[];
+  /** The reader wasn't sure this row is this player: a person should check it. */
+  unsure: boolean;
 }
 export interface Draft {
   teamAId: string | null;
@@ -106,14 +112,25 @@ export interface RosterName {
   playerId: string;
   name: string;
   uid: string | null;
+  /** In-game names this player was confirmed under before (they often differ from the sign-up name). */
+  aliases?: string[];
+}
+
+/** How unlike a roster player a row is: its closest reading against the player's name or any in-game name they used. */
+export function rowDistance(read: string | string[], p: RosterName) {
+  const readings = (Array.isArray(read) ? read : [read]).filter(Boolean);
+  const names = [p.name, ...(p.aliases ?? [])];
+  let best = 1;
+  for (const r of readings.length ? readings : [""]) for (const n of names) best = Math.min(best, nameDistance(r, n));
+  return best;
 }
 
 /**
  * Gives each name read off the scoreboard a different player of the roster, the pairing
  * whose names are most alike overall. Rows beyond the roster's size get -1.
  */
-export function assignRoster(read: string[], roster: RosterName[]): { picks: number[]; cost: number } {
-  const dist = read.map((r) => roster.map((p) => nameDistance(r, p.name)));
+export function assignRoster(read: (string | string[])[], roster: RosterName[]): { picks: number[]; cost: number } {
+  const dist = read.map((r) => roster.map((p) => rowDistance(r, p)));
   let best = { picks: read.map(() => -1), cost: Infinity };
   const used = new Array<boolean>(roster.length).fill(false);
   const picks: number[] = [];
@@ -143,6 +160,9 @@ export function assignRoster(read: string[], roster: RosterName[]): { picks: num
   walk(0, 0);
   return best;
 }
+
+/** Every reading of a row's name (the free reader keeps several), else the one name. */
+const readingsOf = (p: ReadGame["players"][number]) => (p.readings?.length ? p.readings : [p.name]);
 
 /** Above this, a row's name is too unlike the roster player it was given to pass without a look. */
 const DOUBTFUL = 0.5;
@@ -189,7 +209,7 @@ export async function buildDraft(
   const rosterOf = (side: Side) => hint.rosters?.[side] ?? [];
   // In a bracket match the two rosters are known: every row is one of those players, never a new name.
   const locked = Boolean(teamA && teamB && rosterOf("A").length && rosterOf("B").length);
-  const rowNames = (g: ReadGame, s: "ally" | "rival") => g.players.filter((p) => p.side === s).map((p) => p.name);
+  const rowNames = (g: ReadGame, s: "ally" | "rival") => g.players.filter((p) => p.side === s).map(readingsOf);
   const fit = (g: ReadGame, allySide: Side) =>
     assignRoster(rowNames(g, "ally"), rosterOf(allySide)).cost + assignRoster(rowNames(g, "rival"), rosterOf(flip(allySide))).cost;
   let { sides, confident } = allySides(read.games, roster(teamA?.id), roster(teamB?.id), series);
@@ -224,13 +244,14 @@ export async function buildDraft(
       for (const s of ["ally", "rival"] as const) {
         const rows = g.players.filter((p) => p.side === s);
         const team = rosterOf(s === "ally" ? allySide : flip(allySide));
-        const { picks } = assignRoster(rows.map((p) => p.name), team);
+        const { picks } = assignRoster(rows.map(readingsOf), team);
         rows.forEach((p, k) => {
-          if (picks[k] >= 0 && nameDistance(p.name, team[picks[k]].name) > DOUBTFUL) strangers++;
           const who = picks[k] >= 0 ? team[picks[k]] : null;
+          const unsure = who !== null && rowDistance(readingsOf(p), who) > DOUBTFUL;
+          if (unsure) strangers++;
           chosen.set(p, who);
           if (!who) doubtful.push(`เกม ${i + 1}: แถว "${p.name}" เกินจำนวนคนในรายชื่อทีม ไม่ได้ใส่`);
-          else if (nameDistance(p.name, who.name) > DOUBTFUL) doubtful.push(`เกม ${i + 1}: อ่านได้ "${p.name}" ใส่เป็น ${who.name}${who.uid ? ` (UID ${who.uid})` : ""}`);
+          else if (unsure) doubtful.push(`เกม ${i + 1}: อ่านได้ "${p.name}" ใส่เป็น ${who.name}${who.uid ? ` (UID ${who.uid})` : ""}`);
         });
       }
     }
@@ -246,6 +267,9 @@ export async function buildDraft(
           playerId: who.playerId,
           name: who.name,
           uid: who.uid,
+          readName: p.name,
+          readings: readingsOf(p),
+          unsure: rowDistance(readingsOf(p), who) > DOUBTFUL,
           side,
           pts: num(p.pts),
           reb: num(p.reb),
@@ -269,6 +293,9 @@ export async function buildDraft(
         playerId: found?.id ?? null,
         name: found?.name ?? p.name,
         uid: null,
+        readName: p.name,
+        readings: readingsOf(p),
+        unsure: !found,
         side,
         pts: num(p.pts),
         reb: num(p.reb),

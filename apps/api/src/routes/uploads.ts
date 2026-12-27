@@ -6,6 +6,7 @@ import { requireAdmin } from "../lib/apiKeys.js";
 import { imageUpload, mediaTypeOf, uploadedFilePath } from "../lib/uploads.js";
 import { imageReader } from "../lib/extract.js";
 import { buildDraft, type RosterName } from "../lib/draft.js";
+import { normaliseName } from "../lib/validate.js";
 
 export const uploads = Router();
 
@@ -53,16 +54,52 @@ uploads.post("/extract/series", requireAdmin, async (req, res) => {
 });
 
 /**
+ * Remembers how the reader read players' names, after a person picked who each scoreboard row is
+ * (the bot's "👤 ใครเป็นใคร"). The next scoreboard with the same reading then finds the right player.
+ */
+uploads.post("/read-names", requireAdmin, async (req, res) => {
+  const input = z
+    .object({ names: z.array(z.object({ playerId: z.string().min(1), readings: z.array(z.string().max(100)).max(8) })).max(60) })
+    .parse(req.body);
+  let saved = 0;
+  for (const { playerId, readings } of input.names) {
+    const player = await prisma.player.findUnique({ where: { id: playerId }, select: { id: true } });
+    if (!player) continue;
+    for (const text of new Set(readings.map(normaliseName).filter((t) => t.length >= 2))) {
+      await prisma.readName.upsert({ where: { playerId_text: { playerId, text } }, create: { playerId, text }, update: {} });
+      saved++;
+    }
+  }
+  res.json({ saved });
+});
+
+/**
  * The players a team is registered with in a tournament (that tournament's entry, else the
  * team's latest), with their UIDs; a team with no roster falls back to its own members.
  */
+const playerFields = {
+  id: true,
+  name: true,
+  uid: true,
+  nickname: true,
+  names: { select: { name: true }, orderBy: { lastSeen: "desc" as const }, take: 10 },
+  readNames: { select: { text: true }, orderBy: { createdAt: "desc" as const }, take: 20 },
+};
+
 async function rosterOf(teamId: string, tournamentId?: string): Promise<RosterName[]> {
   const entry = await prisma.tournamentEntry.findFirst({
     where: { teamId, ...(tournamentId ? { tournamentId } : {}) },
     orderBy: { createdAt: "desc" },
-    select: { roster: { orderBy: { order: "asc" }, select: { uid: true, player: { select: { id: true, name: true, uid: true } } } } },
+    select: { roster: { orderBy: { order: "asc" }, select: { uid: true, player: { select: playerFields } } } },
   });
-  if (entry?.roster.length) return entry.roster.map((r) => ({ playerId: r.player.id, name: r.player.name, uid: r.uid ?? r.player.uid }));
-  const members = await prisma.player.findMany({ where: { teamId }, select: { id: true, name: true, uid: true } });
-  return members.map((p) => ({ playerId: p.id, name: p.name, uid: p.uid }));
+  const named = (p: { id: string; name: string; uid: string | null; nickname: string | null; names: { name: string }[]; readNames: { text: string }[] }, uid: string | null) => ({
+    playerId: p.id,
+    name: p.name,
+    uid,
+    // Earlier in-game names and how the reader read them before (picked by a person) also count.
+    aliases: [...new Set([p.nickname, ...p.names.map((n) => n.name), ...p.readNames.map((n) => n.text)].filter((n): n is string => Boolean(n)))],
+  });
+  if (entry?.roster.length) return entry.roster.map((r) => named(r.player, r.uid ?? r.player.uid));
+  const members = await prisma.player.findMany({ where: { teamId }, select: playerFields });
+  return members.map((p) => named(p, p.uid));
 }

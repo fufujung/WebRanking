@@ -21,20 +21,31 @@ type Row = { side: "ally" | "rival"; y0: number; y1: number };
 const require = createRequire(import.meta.url);
 const LANG_PATH = path.join(path.dirname(require.resolve("@tesseract.js-data/eng/package.json")), "4.0.0_best_int");
 const WHITE = { r: 255, g: 255, b: 255 };
+/** At least two Thai consonants or vowels. */
+const THAI_LETTERS = /[\u0E01-\u0E4E].*[\u0E01-\u0E4E]/u;
+
+// Thai letters, for player names (Kuroko players often use Thai names); free, like the English model.
+const THAI_PATH = path.join(path.dirname(require.resolve("@tesseract.js-data/tha/package.json")), "4.0.0_best_int");
 
 let worker: Promise<Tesseract.Worker> | null = null;
+let thai: Promise<Tesseract.Worker> | null = null;
 let idle: NodeJS.Timeout | undefined;
 function getWorker() {
   worker ??= Tesseract.createWorker("eng", Tesseract.OEM.LSTM_ONLY, { langPath: LANG_PATH, cacheMethod: "none", gzip: true });
   return worker;
 }
+function getThai() {
+  thai ??= Tesseract.createWorker("tha", Tesseract.OEM.LSTM_ONLY, { langPath: THAI_PATH, cacheMethod: "none", gzip: true });
+  return thai;
+}
 
-/** Stops the reader (it starts again when needed), freeing its memory between result reports. */
+/** Stops the readers (they start again when needed), freeing their memory between result reports. */
 export async function closeReader() {
   clearTimeout(idle);
-  const w = worker;
+  const ws = [worker, thai];
   worker = null;
-  if (w) await (await w).terminate();
+  thai = null;
+  for (const w of ws) if (w) await (await w).terminate();
 }
 
 /** One reader at a time: Tesseract keeps parameters on the worker. */
@@ -45,13 +56,13 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   queue = next.catch(() => undefined);
   void queue.then(() => {
     clearTimeout(idle);
-    if (worker) idle = setTimeout(() => void serial(closeReader), 60_000).unref();
+    if (worker || thai) idle = setTimeout(() => void serial(closeReader), 60_000).unref();
   });
   return next;
 }
 
-async function recognize(img: Buffer, params: Partial<Tesseract.WorkerParams>) {
-  const w = await getWorker();
+async function recognize(img: Buffer, params: Partial<Tesseract.WorkerParams>, lang: "eng" | "tha" = "eng") {
+  const w = await (lang === "tha" ? getThai() : getWorker());
   await w.setParameters({ user_defined_dpi: "300", ...params });
   const r = await w.recognize(img, {}, { text: true, blocks: true });
   return r.data;
@@ -211,15 +222,24 @@ export async function readScoreboard(file: string, knownNames: string[]): Promis
     // Some rows (the viewer's own) have light letters instead; whichever reading matches a registered player wins.
     const bgSum = bg[0] + bg[1] + bg[2];
     const readings: string[] = [];
+    const sure: { text: string; confidence: number }[] = [];
     for (const ink of [(r: number, g: number, b: number) => r + g + b < bgSum - 70, (r: number, g: number, b: number) => r + g + b > bgSum + 90]) {
       const pic = await inkImage(img, nameBox, ink, 40);
-      if (pic) readings.push((await recognize(pic, { tessedit_char_whitelist: "", tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE })).text.trim());
+      if (!pic) continue;
+      const line = { tessedit_char_whitelist: "", tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE };
+      const en = await recognize(pic, line);
+      sure.push({ text: en.text.trim(), confidence: en.confidence });
+      // The Thai model also reads Latin letters, worse than the English one: its reading only counts when it found Thai.
+      const th = await recognize(pic, line, "tha");
+      if (THAI_LETTERS.test(th.text)) sure.push({ text: th.text.trim(), confidence: th.confidence });
     }
+    const all = sure.filter((r) => normaliseName(r.text));
+    readings.push(...all.map((r) => r.text));
     const matched = readings.map((r) => closestName(r, knownNames)).find(Boolean);
-    const clean = (t: string) => t.replace(/[^\p{L}\p{N}]/gu, "").length;
-    name = matched ?? readings.sort((a, b) => clean(b) - clean(a))[0] ?? "";
+    // Shown when no registered name fits: the reading the reader is most sure of.
+    name = matched ?? all.sort((a, b) => b.confidence - a.confidence)[0]?.text ?? "";
 
-    players.push({ name, side: row.side, rating, award: null, pts: stats[0], reb: stats[1], blk: stats[2], stl: stats[3], ast: stats[4], lbr: stats[5] });
+    players.push({ name, readings, side: row.side, rating, award: null, pts: stats[0], reb: stats[1], blk: stats[2], stl: stats[3], ast: stats[4], lbr: stats[5] });
   }
 
   // 4. The game score: a team's score is its players' points, which read far better than the big digits
