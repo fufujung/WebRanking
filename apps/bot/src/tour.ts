@@ -157,6 +157,31 @@ export function channelSlug(s: string) {
   return s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "team";
 }
 
+/** A team's name without the tournament's name in front ("Street Rivals Showdown ทีม 3" → "ทีม 3"), for short room names. */
+export function shortTeamName(team: string, tournament: string) {
+  const t = team.trim();
+  const prefix = tournament.trim();
+  if (!prefix || t.length <= prefix.length || t.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return t;
+  const rest = t.slice(prefix.length).replace(/^[\s\-·:|]+/, "").trim();
+  return rest || t;
+}
+
+/** Match room names: just the match number and the two teams, e.g. "แมตช์23-ทีม-3-vs-ทีม-8" and "🔊 แมตช์ 23 ทีม 3 vs ทีม 8". */
+export function matchRoomNames(tournament: string, number: number, teamA: string, teamB: string) {
+  const a = shortTeamName(teamA, tournament);
+  const b = shortTeamName(teamB, tournament);
+  return {
+    text: `แมตช์${number}-${channelSlug(a)}-vs-${channelSlug(b)}`.slice(0, 100),
+    voice: `🔊 แมตช์ ${number} ${a} vs ${b}`.slice(0, 100),
+  };
+}
+
+/** A team's private room name: "ทีม-3", not "ทีม-ทีม-3". */
+export function teamRoomName(team: string, tournament: string) {
+  const slug = channelSlug(shortTeamName(team, tournament));
+  return slug.startsWith("ทีม") ? slug : `ทีม-${slug}`;
+}
+
 export function roomButtons(tid: string, m: BracketMatch, disabled = false) {
   const id = (action: string) => `tr:${action}:${tid}:${m.id}`;
   return [
@@ -1728,12 +1753,17 @@ export class TourManager {
       if (room.closed) continue;
       const m = b.matches.find((x) => x.id === slotId);
       if (!m?.teamA || !m.teamB) continue;
-      const name = `m${m.number}-${channelSlug(m.teamA.name)}-vs-${channelSlug(m.teamB.name)}`;
+      const names = matchRoomNames(b.name, m.number, m.teamA.name, m.teamB.name);
+      const name = names.text;
       const channel = await client.channels.fetch(room.channelId).catch(() => null);
       if (channel && "edit" in channel && "name" in channel && channel.name !== name) {
         await (channel as { edit(o: { name: string; topic: string }): Promise<unknown> })
           .edit({ name, topic: `${b.name} · M${m.number} ${m.label} · ${m.teamA.name} vs ${m.teamB.name}`.slice(0, 1024) })
           .catch((e) => this.log("room rename failed:", e?.message));
+      }
+      const voice = room.voiceChannelId ? await client.channels.fetch(room.voiceChannelId).catch(() => null) : null;
+      if (voice && "edit" in voice && "name" in voice && voice.name !== names.voice) {
+        await (voice as { edit(o: { name: string }): Promise<unknown> }).edit({ name: names.voice }).catch((e) => this.log("voice rename failed:", e?.message));
       }
       await this.refreshHeader(client, tour, b, m);
     }
@@ -1820,8 +1850,9 @@ export class TourManager {
         ...this.roleIdsOf(tour.tournamentId, [m.teamA, m.teamB]).map((id) => ({ id, allow: ROOM_ALLOW, type: OverwriteType.Role })),
       ];
       parent = await this.categoryFor(guild, tour, b, ROOM_SLOTS);
+      const names = matchRoomNames(b.name, m.number, m.teamA!.name, m.teamB!.name);
       const channel = await guild.channels.create({
-        name: `m${m.number}-${channelSlug(m.teamA!.name)}-vs-${channelSlug(m.teamB!.name)}`,
+        name: names.text,
         type: ChannelType.GuildText,
         parent,
         topic: `${b.name} · M${m.number} ${m.label} · ${m.teamA!.name} vs ${m.teamB!.name}`.slice(0, 1024),
@@ -1831,7 +1862,7 @@ export class TourManager {
       // The voice room sits right under the text room; a failure here (no Connect/Speak permission) keeps the text room.
       const voice = await guild.channels
         .create({
-          name: `🔊 M${m.number} ${m.teamA!.name} vs ${m.teamB!.name}`.slice(0, 100),
+          name: names.voice,
           type: ChannelType.GuildVoice,
           parent,
           permissionOverwrites: [
@@ -1908,7 +1939,7 @@ export class TourManager {
     const memberIds = await this.presentMembers(client, guild, tour, team);
     const channel = await guild.channels
       .create({
-        name: `🔒 M${m.number} ${team.name}`.slice(0, 100),
+        name: `🔒 แมตช์ ${m.number} ${shortTeamName(team.name, tour.name ?? "")}`.slice(0, 100),
         type: ChannelType.GuildVoice,
         parent,
         permissionOverwrites: [
@@ -2192,7 +2223,7 @@ export class TourManager {
         const memberIds = await this.presentMembers(client, guild, tour, team);
         parent = await this.categoryFor(guild, tour, b, 1);
         const channel = await guild.channels.create({
-          name: `ทีม-${channelSlug(team.name)}`,
+          name: teamRoomName(team.name, b.name),
           type: ChannelType.GuildText,
           parent,
           topic: `${b.name} · ห้องส่วนตัวของทีม ${team.name} (เห็นเฉพาะทีมนี้และผู้จัด)`.slice(0, 1024),
@@ -2290,7 +2321,7 @@ export class TourManager {
       const team = b.teams.find((t) => t.id === teamId);
       const channel = await client.channels.fetch(v.id).catch(() => null);
       if (!team || !channel || !("permissionOverwrites" in channel)) continue;
-      const name = `ทีม-${channelSlug(team.name)}`;
+      const name = teamRoomName(team.name, b.name);
       if ("name" in channel && channel.name !== name && "edit" in channel) await (channel as { edit(o: { name: string }): Promise<unknown> }).edit({ name }).catch(() => null);
       const wanted = await this.presentMembers(client, guild, tour, team);
       if (wanted.join() === v.memberIds.join()) continue;

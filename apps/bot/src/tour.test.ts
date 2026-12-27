@@ -30,7 +30,7 @@ const { imageReader } = await import("../../api/src/lib/extract.js");
 const { createApi } = await import("./api.js");
 const { TournamentBot } = await import("./bot.js");
 const { parseThaiTime } = await import("./tourFormat.js");
-const { channelSlug, parseSeriesScore, TourManager } = await import("./tour.js");
+const { channelSlug, matchRoomNames, parseSeriesScore, shortTeamName, teamRoomName, TourManager } = await import("./tour.js");
 
 const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
 const GUILD = "900000000000000001";
@@ -485,6 +485,20 @@ describe("time and names", () => {
     assert.equal(channelSlug("EGOIST <1>"), "egoist-1");
     assert.equal(channelSlug("!!!"), "team");
   });
+
+  test("room names are short: match number and teams, without the tournament name", () => {
+    const tour = "Street Rivals Showdown";
+    assert.equal(shortTeamName("Street Rivals Showdown ทีม 3", tour), "ทีม 3");
+    assert.equal(shortTeamName("street rivals showdown - ทีม 12 (2)", tour), "ทีม 12 (2)");
+    assert.equal(shortTeamName("EGOIST", tour), "EGOIST");
+    assert.equal(shortTeamName("Street Rivals Showdown", tour), "Street Rivals Showdown", "a team named like the tour keeps its name");
+    const names = matchRoomNames(tour, 23, "Street Rivals Showdown ทีม 3", "Street Rivals Showdown ทีม 8");
+    assert.equal(names.text, "แมตช์23-ทีม-3-vs-ทีม-8");
+    assert.equal(names.voice, "🔊 แมตช์ 23 ทีม 3 vs ทีม 8");
+    assert.equal(matchRoomNames("Cup", 1, "Red", "Gold").text, "แมตช์1-red-vs-gold");
+    assert.equal(teamRoomName("Street Rivals Showdown ทีม 3", tour), "ทีม-3");
+    assert.equal(teamRoomName("EGOIST", tour), "ทีม-egoist");
+  });
 });
 
 describe("a whole tournament from Discord", () => {
@@ -812,7 +826,7 @@ describe("a whole tournament from Discord", () => {
     assert.ok([...announce().messages.values()].some((m) => /เริ่มแข่งแล้ว/.test(m.content ?? "")), "other posts stay");
     const m1 = b.matches.find((m: any) => m.code === "W1-0");
     const room = roomOf(m1.id);
-    assert.equal(room.name, "m1-red-vs-gold");
+    assert.equal(room.name, "แมตช์1-red-vs-gold");
     assert.equal(room.type, ChannelType.GuildText);
     assert.ok(channels.get(room.parentId!)?.name.includes("Kuroko Cup"), "inside the tournament's category");
     assert.deepEqual(room.overwrites.get(GUILD)!.deny, [PermissionFlagsBits.ViewChannel], "hidden from everyone else");
@@ -836,7 +850,7 @@ describe("a whole tournament from Discord", () => {
     // Each match also gets a private voice room in the same category.
     const voice = channels.get(rooms[m1.id].voiceChannelId!)!;
     assert.equal(voice.type, ChannelType.GuildVoice);
-    assert.equal(voice.name, "🔊 M1 Red vs Gold");
+    assert.equal(voice.name, "🔊 แมตช์ 1 Red vs Gold");
     assert.equal(voice.parentId, room.parentId);
     assert.deepEqual(voice.overwrites.get(GUILD)!.deny, [PermissionFlagsBits.ViewChannel]);
     for (const id of [...roster(0), person(98), ...roster(3)]) assert.ok(voice.canSee(id), `${id} can join the voice room`);
@@ -847,7 +861,7 @@ describe("a whole tournament from Discord", () => {
     const tv = rooms[m1.id].teamVoice!;
     const redVoice = channels.get(tv.A!.id)!;
     const goldVoice = channels.get(tv.B!.id)!;
-    assert.deepEqual([redVoice.name, goldVoice.name, redVoice.type, redVoice.parentId], ["🔒 M1 Red", "🔒 M1 Gold", ChannelType.GuildVoice, room.parentId]);
+    assert.deepEqual([redVoice.name, goldVoice.name, redVoice.type, redVoice.parentId], ["🔒 แมตช์ 1 Red", "🔒 แมตช์ 1 Gold", ChannelType.GuildVoice, room.parentId]);
     for (const id of [...roster(0), person(98)]) assert.ok(redVoice.canSee(id) && !goldVoice.canSee(id), `${id} only in Red's room`);
     for (const id of roster(3)) assert.ok(goldVoice.canSee(id) && !redVoice.canSee(id), `${id} only in Gold's room`);
     assert.ok(redVoice.overwrites.has(ORG_ROLE) && goldVoice.overwrites.has(OWNER), "organizers can join both");
@@ -977,7 +991,7 @@ describe("a whole tournament from Discord", () => {
     const w2 = after.matches.find((x: any) => x.code === "W2-0");
     const l1 = after.matches.find((x: any) => x.code === "L1-0");
     assert.ok(rooms[w2.id] && rooms[l1.id], "rooms for the next matches");
-    assert.equal(roomOf(l1.id).name, "m3-gold-vs-green");
+    assert.equal(roomOf(l1.id).name, "แมตช์3-gold-vs-green");
   });
 
   test("the other team disputes; the organizer overturns it and the bracket follows", async () => {
@@ -1013,10 +1027,10 @@ describe("a whole tournament from Discord", () => {
     assert.equal(w2.teamB.name, "Green");
     const rooms = bot.tour.tours.get(tid)!.rooms;
     const w2room = roomOf(w2.id);
-    assert.equal(w2room.name, "m4-red-vs-green", "a fresh room for the teams that really meet");
+    assert.equal(w2room.name, "แมตช์4-red-vs-green", "a fresh room for the teams that really meet");
     assert.ok(Object.values(rooms).every((r) => channels.get(r.channelId)), "the cancelled rooms are forgotten");
-    assert.ok([...channels.values()].some((c) => c.name === "m4-red-vs-blue" && c.texts.some((t) => /ถูกยกเลิก/.test(t))), [...channels.values()].map((c) => `${c.name}: ${c.texts.join(" | ")}`).join("\n"));
-    assert.ok(![...channels.values()].some((c) => c.name === "🔒 M4 Blue"), "the cancelled match's team voice rooms go too");
+    assert.ok([...channels.values()].some((c) => c.name === "แมตช์4-red-vs-blue" && c.texts.some((t) => /ถูกยกเลิก/.test(t))), [...channels.values()].map((c) => `${c.name}: ${c.texts.join(" | ")}`).join("\n"));
+    assert.ok(![...channels.values()].some((c) => c.name === "🔒 แมตช์ 4 Blue"), "the cancelled match's team voice rooms go too");
 
     // A room made before team voice rooms existed gets them on the next sync.
     const w2id = w2.id;
@@ -1027,7 +1041,7 @@ describe("a whole tournament from Discord", () => {
     bot.tour.tours.set(tid, { ...cur, rooms: { ...cur.rooms, [w2id]: old } });
     await bot.tour.sync(fakeClient, tid);
     const upgraded = bot.tour.tours.get(tid)!.rooms[w2id].teamVoice!;
-    assert.ok(upgraded.A && upgraded.B && channels.get(upgraded.A.id)!.name === "🔒 M4 Red");
+    assert.ok(upgraded.A && upgraded.B && channels.get(upgraded.A.id)!.name === "🔒 แมตช์ 4 Red");
     assert.match(last(w2room.texts), /ห้องเสียงทีม Red[\s\S]*ห้องเสียงทีม Green/);
 
     // Reopening M2: its teams get their own voice rooms back; then the organizer decides it again.
