@@ -40,6 +40,8 @@ import {
 import {
   AnnounceTracker,
   blockingProblem,
+  missingStats,
+  TEAM_SIZE,
   canSave,
   defaultSettings,
   downloadWithFetch,
@@ -232,7 +234,13 @@ export class TournamentBot {
       if (slot.status === "DONE") return "แมตช์นี้มีผลแล้ว ถ้าผลผิดกด ⚠️ แจ้งผู้จัด";
       if (b.status === "DONE") return "ทัวร์นาเมนต์จบแล้ว แมตช์นี้ไม่ได้แข่ง";
       const poster = TourManager.teamOf(b, posterId);
-      bracket = { tournamentId: b.tournamentId, slotId: slot.id, posterTeamId: poster && (poster.id === slot.teamA.id || poster.id === slot.teamB.id) ? poster.id : null };
+      const rosterSize = (id: string) => Math.min(TEAM_SIZE, b.teams.find((t) => t.id === id)?.roster.length || TEAM_SIZE);
+      bracket = {
+        tournamentId: b.tournamentId,
+        slotId: slot.id,
+        posterTeamId: poster && (poster.id === slot.teamA.id || poster.id === slot.teamB.id) ? poster.id : null,
+        size: { A: rosterSize(slot.teamA.id), B: rosterSize(slot.teamB.id) },
+      };
       label = `${b.name} · M${slot.number} ${slot.label}`;
     }
     const reacting = message.react("👀").catch(() => null);
@@ -268,7 +276,14 @@ export class TournamentBot {
       }
       const tournament = label ? { name: label } : await pickTournament(this.api, this.settingsFor(guildId)).catch(() => null);
       const embed = previewEmbed(draft, { tournament: tournament?.name ?? null });
-      if (bracket) embed.description = `${embed.description?.split("\n")[0]}\nอีกทีม (หรือผู้จัด) ตรวจตัวเลขแล้วกด ✅ ยืนยันผล ถ้าไม่ถูกต้องกด ⚠️ แย้งผล`;
+      if (bracket) {
+        const gaps = missingStats(draft, bracket.size);
+        embed.description = `${embed.description?.split("\n")[0]}\n${
+          gaps.length
+            ? `⛔ สถิติผู้เล่นยังไม่ครบ ทีมยืนยันไม่ได้: ${gaps.join(" · ")}\nส่งผลใหม่พร้อมรูปครบทุกเกม หรือให้ผู้จัดกด ✅ ยืนยันผล`
+            : "อีกทีม (หรือผู้จัด) ตรวจตัวเลขแล้วกด ✅ ยืนยันผล ถ้าไม่ถูกต้องกด ⚠️ แย้งผล"
+        }`;
+      }
       const payload = { embeds: [embed], components: previewButtons(message.id, false, bracket) };
       const preview = existingPreview ? await existingPreview.edit(payload) : await message.reply({ ...payload, allowedMentions: { repliedUser: false } });
       this.pending.set(message.id, {
@@ -311,6 +326,12 @@ export class TournamentBot {
     // A typed score from the result form is enough in a match room, even without stats.
     const problem = pending.bracket && pending.declared ? null : blockingProblem(pending.draft);
     if (problem) return { ok: false, text: problem };
+    // Bank (2026-12-28): per-player stats count, so a bracket result without all of them needs an organizer.
+    const gaps = pending.bracket ? missingStats(pending.draft, pending.bracket.size) : [];
+    const organizer = pending.bracket ? this.tour.isOrganizerOf(pending.bracket.tournamentId, by.id, by.info) : false;
+    if (gaps.length && !organizer) {
+      return { ok: false, text: `ยืนยันไม่ได้: สถิติผู้เล่นยังไม่ครบ (${gaps.join(" · ")})\nให้ทีมกด 📸 ส่งผลการแข่ง ใหม่พร้อมรูปสกอร์บอร์ดครบทุกเกม หรือเรียกผู้จัดมายืนยัน` };
+    }
     if (this.busy.has(sourceMessageId)) return { ok: false, text: "กำลังบันทึกอยู่ รอสักครู่" };
     this.busy.add(sourceMessageId);
     try {
@@ -341,6 +362,12 @@ export class TournamentBot {
       if (preview) {
         const embed = preview.embeds[0]?.toJSON() ?? previewEmbed(pending.draft, { tournament: tournamentName });
         await preview.edit({ content: null, embeds: [savedEmbed(embed, `<@${by.id}>`, match, this.siteUrl)], components: linkButton(siteLink(this.siteUrl, `/matches/${match.id}`)) });
+      }
+      if (gaps.length && preview) {
+        const link = siteLink(this.siteUrl, `/admin/matches/${match.id}`);
+        await preview
+          .reply({ content: `📝 <@${by.id}> ผลนี้บันทึกโดยสถิติยังไม่ครบ (${gaps.join(" · ")}) กรอกเพิ่มได้ที่${link ? ` ${link}` : "หน้าแอดมินบนเว็บ"}`, allowedMentions: { users: [by.id] } })
+          .catch(() => null);
       }
       if (pending.bracket && preview) await this.tour.sync(preview.client, pending.bracket.tournamentId);
       return { ok: true, text: `บันทึกแล้ว: ${match.teamA.name} ${match.scoreA} - ${match.scoreB} ${match.teamB.name}` };

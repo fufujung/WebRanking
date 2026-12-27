@@ -21,6 +21,8 @@ export interface Draft {
   scoreB: number;
   games: { scoreA: number; scoreB: number; imageUrl: string | null; players: DraftPlayer[] }[];
   warnings: string[];
+  /** Game numbers (from 1) where a stat box couldn't be read and became 0. */
+  unreadGames?: number[];
   notes: string;
 }
 

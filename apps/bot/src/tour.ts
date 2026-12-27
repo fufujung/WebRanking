@@ -499,6 +499,12 @@ export class TourManager {
     );
   }
 
+  /** Is this user an organizer of the tournament (by its Discord setup)? */
+  isOrganizerOf(tournamentId: string, userId: string, info: MemberInfo) {
+    const tour = this.tours.get(tournamentId);
+    return Boolean(tour && this.isOrganizer(tour, userId, info));
+  }
+
   /** Can this user confirm a result posted by `posterTeamId`? The other team, or an organizer. */
   async canConfirm(p: { tournamentId: string; slotId: string; posterTeamId: string | null }, userId: string, info: MemberInfo) {
     const tour = this.tours.get(p.tournamentId);

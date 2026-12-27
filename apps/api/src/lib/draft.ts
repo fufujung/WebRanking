@@ -31,6 +31,8 @@ export interface Draft {
   games: { scoreA: number; scoreB: number; imageUrl: string | null; players: DraftPlayer[] }[];
   /** Things a person should check before saving, in Thai. */
   warnings: string[];
+  /** Game numbers (from 1) with a stat box that could not be read and was saved as 0. */
+  unreadGames: number[];
   notes: string;
 }
 
@@ -202,15 +204,17 @@ export async function buildDraft(
   }
   if (read.games.length > 1 && !confident) warnings.push("ไม่แน่ใจว่าทีมไหนเป็นฝั่ง Ally ในแต่ละเกม กรุณาตรวจฝั่งทีม");
 
-  let unreadable = false;
+  const unreadGames = new Set<number>();
+  let current = 0;
   const num = (n: number | null) => {
-    if (n === null) unreadable = true;
+    if (n === null) unreadGames.add(current);
     return n ?? 0;
   };
   const newPlayers = new Set<string>();
   const doubtful: string[] = [];
   const wrongGames: number[] = [];
   const games = read.games.map((g, i) => {
+    current = i + 1;
     const allySide = sides[i];
     const teamIdOf = (side: Side) => (side === "A" ? teamA?.id : teamB?.id);
     // Locked to the rosters: which roster player each row is.
@@ -292,7 +296,7 @@ export async function buildDraft(
       players: gamePlayers,
     };
   });
-  if (unreadable) warnings.push("มีตัวเลขบางช่องที่อ่านไม่ออก ใส่เป็น 0 ไว้ กรุณาตรวจ");
+  if (unreadGames.size) warnings.push(`เกม ${[...unreadGames].join(", ")}: มีตัวเลขบางช่องที่อ่านไม่ออก ใส่เป็น 0 ไว้ กรุณาตรวจ`);
   if (wrongGames.length) warnings.unshift(`รูปเกม ${wrongGames.join(", ")} ชื่อผู้เล่นแทบไม่ตรงกับทั้งสองทีม อาจเป็นรูปของเกมอื่น ตรวจหรือลบเกมนั้นก่อนบันทึก`);
   if (doubtful.length) warnings.push(`ชื่อในรูปไม่ชัด ใช้ชื่อจากรายชื่อทีมแทน กรุณาตรวจ: ${doubtful.join(" · ")}`);
   if (newPlayers.size) warnings.push(`ผู้เล่นใหม่ (จะสร้างให้ตอนบันทึก): ${[...newPlayers].join(", ")}`);
@@ -313,6 +317,7 @@ export async function buildDraft(
     scoreB: series?.scoreB ?? winsB,
     games,
     warnings,
+    unreadGames: [...unreadGames],
     notes: read.notes,
   };
 }
