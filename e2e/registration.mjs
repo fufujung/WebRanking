@@ -345,6 +345,18 @@ if (process.argv[2] === "--fixture-api") {
     assert.equal(await competition.locator(".me-competition-self").count(), 1);
     await competition.locator('a[href^="https://discord.com/users/"]').waitFor();
     assert.ok(await soloProfile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "solo team card fits mobile");
+    // The drawn team's captain names it from the team card; other members see no form.
+    const regs = await (await fetch(`${f.api}/api/v1/members/${users.captain}/registrations`, { headers: { "X-API-Key": f.key } })).json();
+    const reg = regs.data.find((r) => r.id === soloId);
+    assert.equal(await competition.locator(".me-team-name").count(), reg.isCaptain ? 1 : 0, "only the captain gets the team name form");
+    if (reg.isCaptain) {
+      await competition.locator('.me-team-name input[name="teamName"]').fill("Browser Sharks");
+      await competition.getByRole("button", { name: "บันทึกชื่อทีม" }).click();
+      await competition.getByRole("status").filter({ hasText: "ตั้งชื่อทีมเป็น Browser Sharks แล้ว" }).waitFor();
+      await competition.locator(".me-competition-subtitle", { hasText: "Browser Sharks" }).waitFor();
+      await soloProfile.screenshot({ path: path.join(out, "solo-team-name-mobile.png"), fullPage: true });
+      console.log("PASS The drawn team's captain names the team on /me");
+    } else console.log("SKIP team name form: the logged-in member is not this team's captain");
     await soloProfile.goto(base + "/notifications");
     const teamAlert = soloProfile.locator(".match-alert.is-unread", { hasText: "Solo Admin Browser Cup" });
     await teamAlert.getByRole("button", { name: "ดูสมาชิกในทีม" }).click();

@@ -254,6 +254,25 @@ paths:
       responses:
         "200": { description: "{ data: { tournament, team, members } }" }
         "403": { description: Not on a team in this tournament }
+  /api/v1/members/{discordId}/tournaments/{tournamentId}/team-name:
+    parameters:
+      - { $ref: "#/components/parameters/discordId" }
+      - { name: tournamentId, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Members]
+      summary: The captain of a drawn SOLO team names it, until the first match starts (admin)
+      description: Only the entry's captain (captainDiscordId). 1-30 characters, no @ ` < >, not used by another team (any case) and not looking like another team of the tournament in Discord. Registrations show isCaptain and canNameTeam.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 30 } } }
+      responses:
+        "200": { description: "{ data: { teamId, name, before } }" }
+        "400": { description: Invalid name }
+        "403": { description: Not the team's captain }
+        "404": { description: Tournament not found }
+        "409": { description: Not a SOLO tournament, the name is taken, or the first match has started }
   /api/v1/members/{discordId}/notifications:
     parameters:
       - { $ref: "#/components/parameters/discordId" }

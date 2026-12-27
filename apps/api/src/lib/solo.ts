@@ -11,7 +11,7 @@ import { prisma } from "./db.js";
 import { fail, notFound } from "./errors.js";
 import { normaliseName, POSITIONS, type Position } from "./validate.js";
 import { activeRanks, configFor, DEFAULT_POSITIONS, DEFAULT_SOLO_RANKS, positionAllowed, rankForName, type GameConfig, type GamePosition, type GameRank } from "./games.js";
-import { serial } from "./competition.js";
+import { rosterLock, serial } from "./competition.js";
 import { assertOneCharacterPerGame } from "./members.js";
 import { findByUid, renamePlayer } from "./players.js";
 import { notifyDraw, safely } from "./notifications.js";
@@ -444,4 +444,50 @@ export async function confirmTeams(tournamentId: string, body: unknown) {
     await safely("draw", () => prisma.$transaction((tx) => notifyDraw(tx, tournamentId), { timeout: 15000 }));
   });
   return soloView(tournamentId);
+}
+
+/** A team's name without the tournament's name in front ("Street Rivals ทีม 3" → "ทีม 3"), as Discord shows it. */
+function shortName(team: string, tournament: string) {
+  const t = team.trim();
+  const prefix = tournament.trim();
+  if (!prefix || t.length <= prefix.length || t.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return t;
+  return t.slice(prefix.length).replace(/^[\s\-·:|]+/, "").trim() || t;
+}
+
+export const teamNameInput = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "ใส่ชื่อทีม")
+    .max(30, "ชื่อทีมยาวได้ไม่เกิน 30 ตัวอักษร")
+    .refine((s) => !/[\p{Cc}@`<>]/u.test(s), "ชื่อทีมใช้ตัว @ ` < > ไม่ได้"),
+});
+
+/**
+ * The captain of a drawn SOLO team names it ("ทีม 3" → "Blue Sharks"), until the first match starts, the
+ * same time the rosters lock. Only drawn SOLO teams: they belong to this tournament alone, so the rename
+ * touches no other tournament's history. Organizers can still rename any team on the website.
+ */
+export async function nameOwnTeam(discordId: string, tournamentId: string, body: unknown) {
+  const { name } = teamNameInput.parse(body);
+  return serial(async () => {
+    const t = await prisma.tournament.findUnique({ where: { id: tournamentId } });
+    if (!t) throw notFound("Tournament");
+    if (t.entryMode !== "SOLO") throw fail(409, "Only drawn teams are named here", "ตั้งชื่อทีมแบบนี้ได้เฉพาะทัวร์ลงชื่อเดี่ยว ทีมที่สมัครเองตั้งชื่อตอนสมัคร");
+    const entries = await prisma.tournamentEntry.findMany({ where: { tournamentId }, include: { team: true } });
+    const mine = entries.find((e) => e.captainDiscordId === discordId);
+    if (!mine) throw fail(403, "Only the captain can name the team", "เฉพาะหัวหน้าทีมเท่านั้นที่ตั้งชื่อทีมได้");
+    const rows = await prisma.bracketMatch.findMany({ where: { tournamentId }, select: { scheduledAt: true, outcome: true } });
+    if (rosterLock(t, rows).locked) throw fail(409, "Team names are locked: the first match has started", "แมตช์แรกเริ่มแล้ว ตั้งชื่อทีมไม่ได้แล้ว ถ้าต้องเปลี่ยนให้ติดต่อผู้จัด");
+    const key = normaliseName(name);
+    if (!key) throw fail(400, "Team names must contain letters or numbers", "ชื่อทีมต้องมีตัวอักษรหรือตัวเลข");
+    // "ทีม 5" for team 3 would be confusing: no other team of this tournament may look the same in Discord.
+    const lookalike = entries.find((e) => e.id !== mine.id && normaliseName(shortName(e.team.name, t.name)) === key);
+    if (lookalike) throw fail(409, "Another team has this name", `มีทีมชื่อ ${shortName(lookalike.team.name, t.name)} ในทัวร์นี้แล้ว ลองชื่ออื่น`);
+    const taken = (await prisma.team.findMany({ where: { id: { not: mine.teamId } }, select: { name: true } })).some((x) => normaliseName(x.name) === key);
+    if (taken) throw fail(409, "A team with this name exists", `มีทีมชื่อ ${name} ในระบบแล้ว ลองชื่ออื่น`);
+    const before = mine.team.name;
+    const team = await prisma.team.update({ where: { id: mine.teamId }, data: { name } });
+    return { teamId: team.id, name: team.name, before };
+  });
 }

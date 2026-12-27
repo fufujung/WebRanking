@@ -3,10 +3,10 @@ import { z } from "zod";
 import { requireAdmin } from "../lib/apiKeys.js";
 import { discordId } from "../lib/members.js";
 import { notFound } from "../lib/errors.js";
-import { leaveSolo, signUp, ranksOf } from "../lib/solo.js";
+import { leaveSolo, nameOwnTeam, signUp, ranksOf } from "../lib/solo.js";
 import { setOwnPosition } from "../lib/players.js";
 import { saveRegistrationProfile } from "../lib/playerRegistration.js";
-import { register } from "../lib/competition.js";
+import { register, rosterLock } from "../lib/competition.js";
 import { adoptGame } from "../lib/games.js";
 import { syncPredictions } from "../lib/predict.js";
 import { checkReserve, joinReserve, leaveReserve, myReserve, myReserves } from "../lib/special.js";
@@ -38,13 +38,13 @@ members.get("/:discordId/registrations", async (req, res) => {
   const select = { id: true, name: true, status: true, startDate: true, gameId: true, entryMode: true } as const;
   const [signups, entries] = await Promise.all([
     prisma.soloSignup.findMany({ where: { tournament, OR: [{ discordId: id }, { player: { discordId: id } }] }, select: { tournament: { select: { ...select, _count: { select: { entries: true } } } } } }),
-    prisma.tournamentEntry.findMany({ where: { tournament, OR: [{ captainDiscordId: id }, { roster: { some: { OR: [{ discordId: id }, { player: { discordId: id } }] } } }] }, select: { tournament: { select }, team: { select: { name: true } }, placement: true, roster: { orderBy: { order: "asc" }, select: { discordId: true, player: { select: { id: true, name: true, nickname: true, avatarUrl: true, role: true, inGameRank: true, discordId: true } } } } } }),
+    prisma.tournamentEntry.findMany({ where: { tournament, OR: [{ captainDiscordId: id }, { roster: { some: { OR: [{ discordId: id }, { player: { discordId: id } }] } } }] }, select: { tournament: { select: { ...select, bracketStatus: true } }, team: { select: { name: true } }, placement: true, captainDiscordId: true, roster: { orderBy: { order: "asc" }, select: { discordId: true, player: { select: { id: true, name: true, nickname: true, avatarUrl: true, role: true, inGameRank: true, discordId: true } } } } } }),
   ]);
   type RosterMember = { id: string; name: string; nickname: string | null; avatarUrl: string | null; role: string | null; inGameRank: string | null; discordId: string | null; isMe: boolean; facebook: string | null; facebookUrl: string | null };
-  type Registration = (typeof entries)[number]["tournament"] & { teamName: string | null; placement: number | null; assignment: "WAITING" | "ASSIGNED" | "RESERVE" | null; roster: RosterMember[] };
+  type Registration = Omit<(typeof entries)[number]["tournament"], "bracketStatus"> & { isCaptain: boolean; canNameTeam: boolean; teamName: string | null; placement: number | null; assignment: "WAITING" | "ASSIGNED" | "RESERVE" | null; roster: RosterMember[] };
   const data = new Map<string, Registration>();
   for (const { tournament: { _count, ...t } } of signups) {
-    data.set(t.id, { ...t, teamName: null, placement: null, assignment: _count.entries ? "RESERVE" : "WAITING", roster: [] });
+    data.set(t.id, { ...t, isCaptain: false, canNameTeam: false, teamName: null, placement: null, assignment: _count.entries ? "RESERVE" : "WAITING", roster: [] });
   }
   // Solo signups are the competition-specific position/rank snapshots, not the mutable profile.
   const soloIds = entries.filter((e) => e.tournament.entryMode === "SOLO").map((e) => e.tournament.id);
@@ -62,7 +62,11 @@ members.get("/:discordId/registrations", async (req, res) => {
       const c = contacts.get(r.player.id);
       return { ...r.player, role: snapshot?.position ?? r.player.role, inGameRank: snapshot?.rank ?? r.player.inGameRank, discordId: r.discordId ?? r.player.discordId, isMe: r.discordId === id || r.player.discordId === id, facebook: c?.facebook ?? null, facebookUrl: c?.facebookUrl ?? null };
     });
-    data.set(t.id, { ...t, teamName: entry.team.name, placement: entry.placement, assignment: solo ? "ASSIGNED" : null, roster });
+    const { bracketStatus, ...shown } = t;
+    const isCaptain = entry.captainDiscordId === id;
+    // Drawn SOLO teams are named by their captain until the first match starts (the roster lock).
+    const canNameTeam = solo && isCaptain && !rosterLock({ bracketStatus }, await prisma.bracketMatch.findMany({ where: { tournamentId: t.id }, select: { scheduledAt: true, outcome: true } })).locked;
+    data.set(t.id, { ...shown, isCaptain, canNameTeam, teamName: entry.team.name, placement: entry.placement, assignment: solo ? "ASSIGNED" : null, roster });
   }
   res.json({ data: [...data.values()].sort((a, b) => b.startDate.getTime() - a.startDate.getTime()) });
 });
@@ -141,6 +145,11 @@ members.get("/:discordId/tournaments/:tournamentId/team", async (req, res) => {
 });
 
 /** The member's website alerts about their matches (newest first, at most 50) and the unread count. */
+/** The captain of a drawn SOLO team gives it a name, until the first match starts. */
+members.put("/:discordId/tournaments/:tournamentId/team-name", async (req, res) => {
+  res.json({ data: await nameOwnTeam(who(req.params.discordId), String(req.params.tournamentId), req.body) });
+});
+
 members.get("/:discordId/notifications", async (req, res) => {
   res.json(await listFor(who(req.params.discordId)));
 });

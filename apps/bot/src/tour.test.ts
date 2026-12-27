@@ -1647,13 +1647,40 @@ describe("a SOLO tournament from Discord", () => {
     assert.ok(news, "the teams are announced");
     assert.equal(news!.allowedMentions.users.length, 6);
     assert.match(panel(tid).embed.title, /สุ่มทีมแล้ว: Solo Cup/);
-    assert.deepEqual(controls(panel(tid)), [[`tr:tls:${tid}`, `tr:tdw:${tid}`]]);
+    assert.deepEqual(controls(panel(tid)), [[`tr:ttn:${tid}`, `tr:tls:${tid}`, `tr:tdw:${tid}`]]);
+    assert.match(panel(tid).embed.description, /หัวหน้าทีม.*ตั้งชื่อทีม/);
+    assert.ok(panel(tid).embed.fields.some((f: any) => /👑 <@/.test(f.value)), "the captain is marked");
     // A drawn player is on a team for the match rooms.
     assert.ok(TourManager.teamOf(b, SOLO[2]));
 
     const late = tap(`tr:tso:${tid}`, person(61), panel(tid));
     await bot.onButton(late);
     assert.match(text(last(late.replies)), /สุ่มทีมแล้ว/);
+  });
+
+  test("the captain names the drawn team from the panel; teammates cannot", async () => {
+    const b = await api.get<any>(`/tournaments/${tid}/bracket`);
+    const team = b.teams[0];
+    const lead = team.captainDiscordId as string;
+    const mate = team.roster.map((r: any) => r.discordId).find((id: string) => id && id !== lead);
+    const no = tap(`tr:ttn:${tid}`, mate, panel(tid));
+    await bot.onButton(no);
+    assert.match(text(last(no.replies)), /สำหรับหัวหน้าทีม/);
+    assert.equal(no.modal, null);
+    const open = tap(`tr:ttn:${tid}`, lead, panel(tid));
+    await bot.onButton(open);
+    assert.equal(open.modal.custom_id, `tr:ttm:${tid}`);
+    assert.equal(formFields(open.modal).name.value, team.name.replace("Solo Cup", "").trim(), "starts from the short name");
+    // A name like the other team's is refused with the reason.
+    const other = b.teams[1].name.replace("Solo Cup", "").trim();
+    const clash = submitForm(`tr:ttm:${tid}`, lead, ANNOUNCE, { name: other });
+    await bot.onModal(clash);
+    assert.match(text(last(clash.replies)), /❌ มีทีมชื่อ/);
+    const save = submitForm(`tr:ttm:${tid}`, lead, ANNOUNCE, { name: "Blue Sharks" });
+    await bot.onModal(save);
+    assert.match(text(last(save.replies)), /ตั้งชื่อทีมเป็น \*\*Blue Sharks\*\* แล้ว/);
+    assert.equal((await api.get<any>(`/tournaments/${tid}/bracket`)).teams.find((t: any) => t.id === team.id).name, "Blue Sharks");
+    assert.ok(panel(tid).embed.fields.some((f: any) => f.name === "Blue Sharks"), "the panel shows the new name");
   });
 
   test("drawing again after saving asks before replacing the teams", async () => {

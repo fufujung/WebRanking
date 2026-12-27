@@ -100,10 +100,11 @@ export function drawnPanel(b: Bracket, siteUrl?: string, v?: Pick<SoloView, "sub
       ...(v?.substitutesOpen
         ? ["", `📝 **เปิดรับสมัครตัวสำรอง** (ตอนนี้ ${subs.length} คน) กดปุ่ม 🙋 **สมัครตัวสำรอง** ด้านล่าง`, "ถ้ามีคนในทีมถอนตัว ผู้จัดจะเรียกตัวสำรองเข้าทีมแทน"]
         : subs.length ? ["", `ตัวสำรอง ${subs.length} คน`] : []),
+      ...(b.rosterLocked ? [] : ["", "✏️ **หัวหน้าทีม** (👑) กด **ตั้งชื่อทีม** ด้านล่างได้จนกว่าแมตช์แรกจะเริ่ม ชื่อห้องและยศในดิสคอร์ดจะเปลี่ยนตาม"]),
     ].join("\n"),
     fields: b.teams.map((t) => ({
       name: t.name,
-      value: t.roster.map((r) => `${r.discordId ? `<@${r.discordId}> ` : ""}${r.name}`).join("\n") || "-",
+      value: t.roster.map((r) => `${r.discordId && r.discordId === t.captainDiscordId ? "👑 " : ""}${r.discordId ? `<@${r.discordId}> ` : ""}${r.name}`).join("\n") || "-",
       inline: true,
     })),
   });
@@ -119,9 +120,27 @@ export function soloButtons(tid: string, open: boolean, canWithdraw = open) {
   ];
 }
 
-export function drawnButtons(tid: string, substitutesOpen = false) {
+/** A drawn team's captain names it (tr:ttn opens the form, tr:ttm saves it). */
+export function teamNameButton(tid: string) {
+  return new ButtonBuilder().setCustomId(`tr:ttn:${tid}`).setLabel("ตั้งชื่อทีม (หัวหน้าทีม)").setEmoji("✏️").setStyle(ButtonStyle.Primary);
+}
+
+export function teamNameModal(tid: string, current: string) {
+  return new ModalBuilder()
+    .setCustomId(`tr:ttm:${tid}`)
+    .setTitle("ตั้งชื่อทีม")
+    .addLabelComponents(
+      new LabelBuilder()
+        .setLabel("ชื่อทีม")
+        .setDescription("ไม่เกิน 30 ตัว ห้ามซ้ำทีมอื่น เปลี่ยนได้จนกว่าแมตช์แรกจะเริ่ม")
+        .setTextInputComponent(new TextInputBuilder().setCustomId("name").setStyle(TextInputStyle.Short).setRequired(true).setMinLength(1).setMaxLength(30).setPlaceholder("เช่น Blue Sharks").setValue(current.slice(0, 30))),
+    );
+}
+
+export function drawnButtons(tid: string, substitutesOpen = false, canName = false) {
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
+      ...(canName ? [teamNameButton(tid)] : []),
       ...(substitutesOpen
         ? [
             new ButtonBuilder().setCustomId(`tr:tso:${tid}`).setLabel("สมัครตัวสำรอง").setEmoji("🙋").setStyle(ButtonStyle.Success),

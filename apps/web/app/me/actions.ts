@@ -240,3 +240,17 @@ export async function confirmMyContact(): Promise<void> {
   const c = await api<{ data: MemberContact }>(`/members/${m.id}/contact`).catch(() => null);
   if (c?.data.reachable) await rememberContact(m.id);
 }
+
+/** The captain of a drawn SOLO team gives it a name (until the first match starts). */
+export async function nameMyTeam(tournamentId: string, _: MeState, form: FormData): Promise<MeState> {
+  const m = await member();
+  const name = text(form, "teamName");
+  if (!name) return { error: "ใส่ชื่อทีม" };
+  try {
+    const saved = await api<{ data: { name: string } }>(`/members/${m.id}/tournaments/${encodeURIComponent(tournamentId)}/team-name`, { method: "PUT", json: { name } });
+    revalidatePath("/", "layout");
+    return { ok: `ตั้งชื่อทีมเป็น ${saved.data.name} แล้ว ห้องและยศใน Discord จะเปลี่ยนตามในไม่กี่นาที` };
+  } catch (e) {
+    return { error: explain(e) };
+  }
+}

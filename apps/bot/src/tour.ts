@@ -58,7 +58,7 @@ import {
 import type { Bracket, BracketMatch, Entry, Format } from "./types.js";
 import type { Leaders } from "./tourFormat.js";
 import { walkoverBlacklistLine } from "./blacklist.js";
-import { drawnButtons, drawnPanel, drawView, POSITIONS, positionLabel, rankProofButton, rankProofModal, soloButtons, soloModal, soloPanel, type Character, type SoloDraw, type SoloView } from "./solo.js";
+import { drawnButtons, drawnPanel, drawView, POSITIONS, positionLabel, rankProofButton, rankProofModal, soloButtons, teamNameButton, teamNameModal, soloModal, soloPanel, type Character, type SoloDraw, type SoloView } from "./solo.js";
 /** Results within this time of the last new bracket post are shown by editing it; then posted anew once. */
 const REPOST_GAP_MS = 60_000;
 
@@ -1042,6 +1042,13 @@ export class TourManager {
       if (action === "treg" || action === "tmy" || action === "ted" || action === "tcp" || action === "twd") return await this.teamButton(i, tour, action, ref, extra, organizer);
       if (action === "tso" || action === "tsx" || action === "tdw" || action === "tdc") return await this.soloButton(i, tour, action, ref, organizer);
       if (action === "tsp") return void (await i.showModal(rankProofModal(tid, ref, Number(extra), Number(force))));
+      if (action === "ttn") {
+        const b = await this.bracket(tid);
+        const team = b.teams.find((t) => t.captainDiscordId === i.user.id);
+        if (!team) return void (await i.reply({ ephemeral: true, content: "ปุ่มนี้สำหรับหัวหน้าทีม (👑 ในรายชื่อทีม) เท่านั้น ถ้าอยากเปลี่ยนชื่อให้บอกหัวหน้าทีมของคุณ" }));
+        if (b.rosterLocked || b.status === "DONE") return void (await i.reply({ ephemeral: true, content: "🔒 แมตช์แรกเริ่มแล้ว ตั้งชื่อทีมไม่ได้แล้ว ถ้าต้องเปลี่ยนให้ติดต่อผู้จัด" }));
+        return void (await i.showModal(teamNameModal(tid, shortTeamName(team.name, b.name))));
+      }
       if (action === "tba" || action === "tbs") return await this.onBuilder(i, action, tid, ref);
       if (action === "tls") {
         const [b, solo] = await Promise.all([this.bracket(tid), this.soloView(tid).catch(() => null)]);
@@ -1146,6 +1153,7 @@ export class TourManager {
     if (action === "tbm") return this.onBuilder(i, action, tid, ref, i.customId.split(":")[4]);
     if (action === "tsu") return this.soloSubmit(i, tid, ref);
     if (action === "tsq") return this.soloSubmit(i, tid, ref, i.customId.split(":").slice(4).map(Number) as [number, number]);
+    if (action === "ttm") return this.nameTeam(i, tid);
     if (action !== "tdm") return;
     const tour = this.tours.get(tid);
     if (!tour) return void (await i.reply({ ephemeral: true, content: "ไม่พบทัวร์นาเมนต์นี้" }));
@@ -1167,6 +1175,26 @@ export class TourManager {
   }
 
   // ---------- SOLO: players sign up alone, organizers draw the teams ----------
+
+  /** The captain's new team name: saved on the website; rooms, roles and posts follow on the next sync. */
+  private async nameTeam(i: ModalSubmitInteraction, tid: string) {
+    const tour = this.tours.get(tid);
+    if (!tour) return void (await i.reply({ ephemeral: true, content: "ไม่พบทัวร์นาเมนต์นี้" }));
+    await i.deferReply({ ephemeral: true });
+    try {
+      const name = i.fields.getTextInputValue("name").trim();
+      const saved = await this.api.put<{ data: { teamId: string; name: string; before: string } }>(`/members/${i.user.id}/tournaments/${tid}/team-name`, { name });
+      const { teamId, before } = saved.data;
+      await i.editReply({ content: `✅ ตั้งชื่อทีมเป็น **${saved.data.name}** แล้ว ชื่อห้องและยศในดิสคอร์ดจะเปลี่ยนตามในไม่กี่นาที`, allowedMentions: { parse: [] } });
+      const room = this.tours.get(tid)?.teamRooms?.[teamId];
+      const channel = room ? await i.client.channels.fetch(room.id).catch(() => null) : null;
+      if (channel?.isSendable()) await channel.send({ content: `✏️ <@${i.user.id}> ตั้งชื่อทีมใหม่: **${shortTeamName(before, tour.name ?? "")}** → **${saved.data.name}**`, allowedMentions: { parse: [] } }).catch(() => null);
+      await this.refreshPanel(i.client, this.tours.get(tid)!).catch((e) => this.log("panel after team name failed:", e?.message));
+      await this.sync(i.client, tid).catch((e) => this.log("sync after team name failed:", e?.message));
+    } catch (e) {
+      await i.editReply({ content: `❌ ${thaiError(e)}`, allowedMentions: { parse: [] } }).catch(() => null);
+    }
+  }
 
   private soloView(tid: string) {
     return this.api.get<SoloView>(`/tournaments/${tid}/solo`);
@@ -2405,6 +2433,8 @@ export class TourManager {
     if (!missing.length) return;
     const guild = await this.guild(client, tour);
     if (!guild) return;
+    // Drawn SOLO teams: the captain can still name the team from its room until the first match starts.
+    const canName = !b.rosterLocked && (await this.soloView(tour.tournamentId).catch(() => null))?.entryMode === "SOLO";
     for (const team of missing) {
       const key = `${tour.tournamentId}:team:${team.id}`;
       let parent: string | null = null;
@@ -2433,7 +2463,7 @@ export class TourManager {
             .send({
               content: `${WELCOME_MARK} **${team.name}** ใน ${b.name} (เห็นเฉพาะทีมนี้และผู้จัด) ${memberIds.map((id) => `<@${id}>`).join(" ")}\nกด **ใส่ Facebook ของฉัน** ให้เพื่อนทักได้ แล้วกด **Facebook เพื่อนร่วมทีม** เพื่อดูของเพื่อน (เห็นคนเดียว)`,
               allowedMentions: { users: memberIds },
-              components: [teammatesButton(tour.tournamentId)],
+              components: [teammatesButton(tour.tournamentId), ...(canName && team.captainDiscordId ? [new ActionRowBuilder<ButtonBuilder>().addComponents(teamNameButton(tour.tournamentId))] : [])],
             })
             .catch(() => null);
           if (sent) this.markContactPosted(tour.tournamentId, team.id); // the welcome carries the buttons; it is never removed
@@ -2591,7 +2621,7 @@ export class TourManager {
     const payload =
       solo?.entryMode === "SOLO"
         ? solo.drawn
-          ? { embeds: [drawnPanel(b, this.siteUrl, solo)], components: drawnButtons(tour.tournamentId, Boolean(solo.substitutesOpen)), allowedMentions: { parse: [] } }
+          ? { embeds: [drawnPanel(b, this.siteUrl, solo)], components: drawnButtons(tour.tournamentId, Boolean(solo.substitutesOpen), !b.rosterLocked && b.status !== "DONE"), allowedMentions: { parse: [] } }
           : { embeds: [soloPanel(b, solo, this.siteUrl)], components: soloButtons(tour.tournamentId, open && solo.registrationOpen, b.status !== "LIVE" && b.status !== "DONE"), allowedMentions: { parse: [] } }
         : { embeds: [registrationPanel(b, this.siteUrl)], components: panelButtons(tour.tournamentId, open), allowedMentions: { parse: [] } };
     if (tour.name !== b.name) this.save(tour.tournamentId, { name: b.name });
