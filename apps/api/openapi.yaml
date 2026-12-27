@@ -10,7 +10,7 @@ info:
     header (or `Authorization: Bearer <key>`). Keys with scope `read` can only call
     `GET` endpoints, so they are safe for a public website's server. Keys with scope
     `admin` can also create, edit and delete. Keys with scope `draft` can read, and send
-    pick/ban drafts (`PUT`/`DELETE /api/v1/tournaments/{id}/drafts/{ref}`) for a broadcast bot. Create keys with `POST /api/v1/keys`
+    pick/ban drafts (`PUT`/`DELETE /api/v1/tournaments/{id}/drafts/{ref}`) and game results (`PUT`/`DELETE /api/v1/tournaments/{id}/game-results/{ref}`) for a broadcast bot. Create keys with `POST /api/v1/keys`
     or `npm run key:create -- "Name" read`.
 
     **Browser calls:** add your site's origin to `CORS_ORIGINS` on the API server.
@@ -1552,6 +1552,95 @@ paths:
       responses:
         "204": { description: Removed }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/tournaments/{id}/game-results:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: status, in: query, schema: { type: string, enum: [PENDING, SAVED, DISCARDED] } }
+    get:
+      tags: [Tournaments]
+      summary: Game results sent by the broadcast bot, grouped by bracket match, with the live score and why a match still waits (admin or draft key)
+      responses:
+        "200": { description: "{ data: [{ slot: { id, number, label, bestOf, status, teamA, teamB, matchId } | null, live: { scoreA, scoreB, games } | null, waiting: [Thai reasons], games: [{ id, ref, teamA, teamB, gameNo, scoreA, scoreB, flipped, players, imageUrl, status, note, matchId, playedAt }] }], pending }" }
+  /api/v1/tournaments/{id}/game-results/{ref}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: ref, in: path, required: true, description: "The bot's id of the game (1-80 letters, digits, . _ : -). Sending the same ref again replaces that game.", schema: { type: string } }
+    put:
+      tags: [Tournaments]
+      summary: Create or replace one game's result (admin or draft key). Never moves ratings by itself.
+      description: >
+        The game is matched to the READY bracket match of its two teams (by name or tag, either order; or by `match`),
+        each row to that team's tournament roster (by `uid` first, then by name). The bracket shows the series so far as a
+        live score. When the games finish the series for its best of and every row is a sure roster player, the series is
+        recorded as the match's result by itself (source "vmix"); otherwise it waits for an organizer
+        (POST /game-results-confirm). Send JSON, or multipart/form-data with the JSON in the field `data` and the
+        scoreboard picture (PNG/JPEG/WebP/GIF, up to 8 MB) in `image`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [teamA, teamB, scoreA, scoreB]
+              properties:
+                teamA: { type: string, maxLength: 100 }
+                teamB: { type: string, maxLength: 100 }
+                gameNo: { type: integer, minimum: 1, maximum: 15, default: 1 }
+                scoreA: { type: integer, minimum: 0 }
+                scoreB: { type: integer, minimum: 0 }
+                match: { type: integer, nullable: true, description: "Bracket match number (M3 = 3); optional" }
+                imageUrl: { type: string, nullable: true, description: "https URL of the scoreboard picture" }
+                playedAt: { type: string, format: date-time }
+                players:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [side, name]
+                    properties:
+                      side: { type: string, enum: [A, B] }
+                      name: { type: string, maxLength: 100 }
+                      uid: { type: string, nullable: true }
+                      pts: { type: integer }
+                      reb: { type: integer }
+                      blk: { type: integer }
+                      stl: { type: integer }
+                      ast: { type: integer }
+                      lbr: { type: integer }
+                      rating: { type: number, nullable: true }
+                      award: { type: string, enum: [MVP, SVP], nullable: true }
+      responses:
+        "200": { description: "The saved game with its matched players, and `series` (the recorded bracket match) when this game finished a sure series, else null" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: The game is already part of a recorded result (change it on the website) }
+    delete:
+      tags: [Tournaments]
+      summary: Leave out one game (admin or draft key); not possible once it is part of a recorded result
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Already part of a recorded result }
+  /api/v1/tournaments/{id}/game-results-confirm:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Tournaments]
+      summary: An organizer turns a match's waiting games from the bot into its result (admin key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slotId]
+              properties:
+                slotId: { type: string }
+                replace: { type: boolean, default: false, description: Replace a result the match already has }
+      responses:
+        "200": { description: The bracket match }
+        "404": { description: No waiting games for this match }
+        "409": { description: The series is not finished for its best of }
   /api/v1/tournaments/{id}/bracket:
     parameters: [{ $ref: "#/components/parameters/id" }]
     get:
@@ -1843,7 +1932,7 @@ paths:
               required: [name]
               properties:
                 name: { type: string, example: My main website }
-                scope: { type: string, enum: [read, admin, draft], default: read, description: "draft = read, plus sending pick/ban drafts" }
+                scope: { type: string, enum: [read, admin, draft], default: read, description: "draft = read, plus sending pick/ban drafts and game results" }
       responses:
         "201": { description: Created }
   /api/v1/keys/{id}:

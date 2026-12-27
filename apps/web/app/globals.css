@@ -362,6 +362,7 @@ h4 { font-size: 15px; font-weight: 700; }
 .bm-win { font-weight: 700; }
 .bm-win .bm-score { background: var(--accent); color: var(--accent-ink); border-left-color: var(--accent); }
 .bm-score-empty, .bm-win .bm-score-empty { background: transparent; border-left-color: transparent; }
+.bm-score-live { color: var(--accent); border-left-color: var(--accent); }
 .bm-lose { color: var(--muted); }
 .bm-lose .avatar { opacity: .6; }
 .bm-hot .bm-label { color: var(--accent); }

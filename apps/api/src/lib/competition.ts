@@ -3,6 +3,7 @@
  * walkovers, disputes and results. Bracket rules live in bracket.ts; this file loads
  * and saves them.
  */
+import { liveScores } from "./botGames.js";
 import { assertOnSeason } from "./seasons.js";
 import { randomInt } from "node:crypto";
 import type { BracketMatch, Prisma, Tournament } from "@prisma/client";
@@ -814,7 +815,7 @@ function shapeSlot(t: Tournament, r: BracketMatch, rows: BracketMatch[], teams: 
 
 export async function bracketView(tournamentId: string) {
   const t = await tournamentOr404(tournamentId);
-  const [rows, entries, blacklist] = await Promise.all([
+  const [rows, entries, blacklist, live] = await Promise.all([
     loadRows(tournamentId),
     entriesView(tournamentId),
     prisma.blacklistEntry.findMany({
@@ -822,6 +823,7 @@ export async function bracketView(tournamentId: string) {
       orderBy: { createdAt: "asc" },
       select: { id: true, slotCode: true, matchNumber: true, teamName: true, penalty: true, reason: true, player: { select: { id: true, name: true, nickname: true, discordId: true } } },
     }),
+    liveScores(tournamentId),
   ]);
   const teams = new Map(entries.map((e) => [e.id, e]));
   const lock = rosterLock(t, rows);
@@ -843,7 +845,8 @@ export async function bracketView(tournamentId: string) {
     rosterLockAt: lock.lockAt,
     teams: entries,
     positions: t.format && t.format !== "ROUND_ROBIN" && rows.length ? firstRoundPositions(slots) : null,
-    matches: rows.map((r) => shapeSlot(t, r, rows, teams)),
+    // A match being played shows the games the broadcast bot has sent so far (not recorded yet, no rating change).
+    matches: rows.map((r) => ({ ...shapeSlot(t, r, rows, teams), live: r.status === "READY" ? (live.get(r.id) ?? null) : null })),
     standings:
       t.format === "ROUND_ROBIN" && rows.length
         ? roundRobinTable(slots, entries.map((e) => e.id)).map((s, i) => ({ position: i + 1, ...s, team: teams.get(s.teamId) ?? null }))

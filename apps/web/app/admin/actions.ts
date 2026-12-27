@@ -801,3 +801,18 @@ export async function setPairRounds(tournamentId: string, marketId: string, best
 export async function deletePair(tournamentId: string, marketId: string) {
   return predictRun(tournamentId, () => api(`/predict/markets/${encodeURIComponent(marketId)}`, { method: "DELETE" }), "ลบแล้ว คืนเหรียญแล้ว");
 }
+
+// Game results from the broadcast bot (vMix)
+/** Turns a bracket match's waiting games from the bot into its result. */
+export async function confirmBotGames(tournamentId: string, slotId: string, replace = false) {
+  return bracketRun(
+    tournamentId,
+    () => api(`/tournaments/${encodeURIComponent(tournamentId)}/game-results-confirm`, { method: "POST", json: { slotId, replace } }),
+    "บันทึกเป็นผลแมตช์แล้ว",
+  );
+}
+
+/** Leaves out a game the bot sent by mistake. */
+export async function discardBotGame(tournamentId: string, ref: string) {
+  return bracketRun(tournamentId, () => api(`/tournaments/${encodeURIComponent(tournamentId)}/game-results/${encodeURIComponent(ref)}`, { method: "DELETE" }), "ลบเกมนี้ออกแล้ว");
+}

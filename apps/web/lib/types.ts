@@ -203,6 +203,39 @@ export interface BracketSlot {
   winnerTo: string | null;
   loserTo: string | null;
   completedAt: string | null;
+  /** While it is played: the games the broadcast bot has sent so far (not recorded yet, no rating change). */
+  live?: LiveSeries | null;
+}
+
+export interface LiveSeries {
+  scoreA: number;
+  scoreB: number;
+  games: { number: number; scoreA: number; scoreB: number }[];
+}
+
+/** One game's result from the broadcast bot (vMix), as the organizer page lists it. */
+export interface BotGame {
+  id: string;
+  ref: string;
+  teamA: string;
+  teamB: string;
+  gameNo: number;
+  scoreA: number;
+  scoreB: number;
+  flipped: boolean;
+  imageUrl: string | null;
+  status: "PENDING" | "SAVED" | "DISCARDED";
+  note: string | null;
+  matchId: string | null;
+  playedAt: string;
+  players: { side: "A" | "B"; name: string; uid: string | null; pts: number; reb: number; blk: number; stl: number; ast: number; lbr: number; rating: number | null; award: "MVP" | "SVP" | null; playerId: string | null; unsure: boolean }[];
+}
+
+export interface BotGameGroup {
+  slot: { id: string; number: number; label: string; bestOf: number; status: string; teamA: string | null; teamB: string | null; matchId: string | null } | null;
+  live: LiveSeries | null;
+  waiting: string[];
+  games: BotGame[];
 }
 
 export interface Bracket {

@@ -48,7 +48,9 @@ function TeamLine({ slot, side, hover }: { slot: BracketSlot; side: "A" | "B"; h
   const done = slot.status === "DONE" && slot.outcome !== "BYE";
   const won = Boolean(team && slot.winnerId === team.id);
   const lost = Boolean(team && done && slot.winnerId && slot.winnerId !== team.id);
-  const shown = done ? (slot.outcome === "WALKOVER" ? (won ? "W" : "–") : (score ?? "")) : "";
+  // While it is played, the games the broadcast bot has sent so far.
+  const liveScore = !done && slot.status === "READY" && slot.live ? (side === "A" ? slot.live.scoreA : slot.live.scoreB) : null;
+  const shown = done ? (slot.outcome === "WALKOVER" ? (won ? "W" : "–") : (score ?? "")) : (liveScore ?? "");
   const cls = `bm-team${won ? " bm-win" : ""}${lost ? " bm-lose" : ""}${team && hover?.teamId === team.id ? " bm-hot" : ""}`;
   return (
     <div className={cls} onMouseEnter={team && hover ? () => hover.set(team.id) : undefined} onMouseLeave={team && hover ? () => hover.set(null) : undefined}>
@@ -63,14 +65,14 @@ function TeamLine({ slot, side, hover }: { slot: BracketSlot; side: "A" | "B"; h
           <span className="muted bm-label">{bye ? "บาย" : (source ?? "รอทีม")}</span>
         )}
       </span>
-      <span className={`bm-score${shown === "" ? " bm-score-empty" : ""}`}>{shown}</span>
+      <span className={`bm-score${shown === "" ? " bm-score-empty" : ""}${liveScore !== null ? " bm-score-live" : ""}`}>{shown}</span>
     </div>
   );
 }
 
 /** One match box. Links to the recorded series, or calls onSelect (admin). */
 export function MatchBox({ slot, onSelect, selected, hover, now }: { slot: BracketSlot; onSelect?: (slot: BracketSlot) => void; selected?: boolean; hover?: Hover; now?: number | null }) {
-  const live = slot.status === "READY" && slot.scheduledAt && now != null && now >= new Date(slot.scheduledAt).getTime();
+  const live = slot.status === "READY" && ((slot.live?.games.length ?? 0) > 0 || (slot.scheduledAt && now != null && now >= new Date(slot.scheduledAt).getTime()));
   const right = slot.disputed ? (
     <span className="bm-flag" title="มีการแย้งผล"> แย้งผล</span>
   ) : slot.outcome === "WALKOVER" ? (
@@ -78,7 +80,9 @@ export function MatchBox({ slot, onSelect, selected, hover, now }: { slot: Brack
   ) : slot.outcome === "BYE" ? (
     <span>ได้บาย</span>
   ) : live ? (
-    <span className="bm-live">LIVE</span>
+    <span className="bm-live" title={slot.live?.games.length ? slot.live.games.map((g) => `เกม ${g.number}: ${g.scoreA}-${g.scoreB}`).join(" · ") : undefined}>
+      LIVE{slot.live?.games.length ? ` · เกม ${slot.live.games.length}` : ""}
+    </span>
   ) : slot.status === "READY" && slot.scheduledAt ? (
     <span>{fmtThaiTime(slot.scheduledAt)}</span>
   ) : slot.status === "DONE" ? (

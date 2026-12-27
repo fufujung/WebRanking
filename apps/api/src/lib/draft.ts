@@ -165,7 +165,7 @@ export function assignRoster(read: (string | string[])[], roster: RosterName[]):
 const readingsOf = (p: ReadGame["players"][number]) => (p.readings?.length ? p.readings : [p.name]);
 
 /** Above this, a row's name is too unlike the roster player it was given to pass without a look. */
-const DOUBTFUL = 0.5;
+export const DOUBTFUL = 0.5;
 
 /** Matches the read result against the database and returns a reviewable draft. */
 export async function buildDraft(
