@@ -10,8 +10,8 @@ import { RankProofField } from "./RankProofField";
 
 type JoinCharacter = Pick<MyCharacter, "id" | "name" | "role" | "inGameRank" | "team">;
 
-export function TournamentJoinForm({ id, solo, characters, ranks, positions = defaultPositions, registered, drawn, substitute = false, canWithdraw, closed, rosterMin, rosterMax, gameId, mySignup, canEdit, facebook = "" }: {
-  id: string; solo: boolean; characters: JoinCharacter[]; ranks: string[]; positions?: GamePosition[]; registered: boolean; drawn: boolean; substitute?: boolean; canWithdraw: boolean; closed: string | null; rosterMin: number; rosterMax: number; gameId?: string | null; mySignup?: SoloSignup | null; canEdit?: boolean; facebook?: string;
+export function TournamentJoinForm({ id, solo, characters, ranks, positions = defaultPositions, registered, drawn, substitute = false, canWithdraw, closed, rosterMin, rosterMax, gameId, mySignup, canEdit, facebook = "", hasPhone = false }: {
+  id: string; solo: boolean; characters: JoinCharacter[]; ranks: string[]; positions?: GamePosition[]; registered: boolean; drawn: boolean; substitute?: boolean; canWithdraw: boolean; closed: string | null; rosterMin: number; rosterMax: number; gameId?: string | null; mySignup?: SoloSignup | null; canEdit?: boolean; facebook?: string; hasPhone?: boolean;
 }) {
   const [playerId, setPlayerId] = useState(characters[0]?.id ?? "");
   const [state, action, pending] = useActionState(joinTournament.bind(null, id, solo), undefined);
@@ -70,6 +70,10 @@ export function TournamentJoinForm({ id, solo, characters, ranks, positions = de
             <input name="facebook" type="text" inputMode="url" autoComplete="url" required maxLength={300} defaultValue={facebook} placeholder="https://www.facebook.com/ชื่อของคุณ" />
             <span className="muted small">เพื่อนร่วมทีมจะเห็นลิงก์นี้ไว้ทักคุยกัน คนอื่นไม่เห็น (ซ่อนได้ที่หน้า &quot;ของฉัน&quot;)</span>
           </label>
+          {hasPhone ? <p className="muted small">เบอร์โทรที่บันทึกไว้ใช้ติดต่อคุณได้ (แก้ได้ที่หน้า &quot;ของฉัน&quot;)</p> : <label className="join-phone">เบอร์โทรของคุณ *
+            <input name="phone" type="tel" inputMode="tel" autoComplete="tel" required maxLength={30} placeholder="เช่น 0812345678" />
+            <span className="muted small">ผู้จัดใช้ติดต่อคุณ เพื่อนร่วมทีมและคนอื่นไม่เห็น ใส่ครั้งเดียว ครั้งหน้าไม่ต้องใส่ใหม่</span>
+          </label>}
           <button className="btn btn-primary" disabled={pending || Boolean(closed) || tooSmall || (!solo && !validSelection) || (solo && !proof)}>{pending ? "กำลังสมัคร…" : substitute ? "สมัครเป็นตัวสำรอง" : "Join Tournament"}</button>
         </>}
       </form>}

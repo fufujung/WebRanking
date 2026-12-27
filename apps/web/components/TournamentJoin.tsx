@@ -75,6 +75,7 @@ export async function TournamentJoin({
           mySignup={mySignup}
           canEdit={Boolean(solo && ((view?.registrationOpen && !view.drawn) || (substitute && mySignup && !mySignup.onTeam)))}
           facebook={contact?.facebookUrl ?? ""}
+          hasPhone={Boolean(contact?.phone)}
         />
       )}
     </div>

@@ -67,8 +67,14 @@ function command(sub: string, options: Record<string, unknown>, userId: string) 
   } as any;
 }
 const press = (customId: string, userId: string) => ({ ...base(userId), customId, modal: null as any, async showModal(m: any) { this.modal = m.toJSON(); } }) as any;
-function submit(customId: string, facebook: string, userId: string) {
-  return { ...base(userId), customId, fields: { getTextInputValue: () => facebook } } as any;
+/** A filled-in contact form: the Facebook box, and the phone box when the form has one. */
+function submit(customId: string, facebook: string | undefined, userId: string, phone?: string) {
+  const values: Record<string, string | undefined> = { facebook, phone };
+  const getTextInputValue = (id: string) => {
+    if (values[id] === undefined) throw new Error(`no field ${id}`);
+    return values[id];
+  };
+  return { ...base(userId), customId, fields: { getTextInputValue } } as any;
 }
 const last = (i: any) => i.replies.at(-1);
 const said = (p: any) => (typeof p === "string" ? p : (p?.content ?? ""));
@@ -245,13 +251,37 @@ describe("putting in your own Facebook from Discord", () => {
     const pressed = press(`tr:treg:${tid}`, NEW);
     assert.equal(await tour.facebookGate(pressed, `tr:treg:${tid}`), false, "no own link yet: the form opens instead");
     assert.equal(pressed.modal.custom_id, `fb:save:tr:treg:${tid}`);
-    const done = submit(`fb:save:tr:treg:${tid}`, "facebook.com/new.player", NEW);
+    assert.deepEqual(pressed.modal.components.map((c: any) => c.component.custom_id), ["facebook", "phone"], "Facebook and phone in one form");
+    // A wrong phone: nothing breaks, pressing the sign-up button again asks for what is still missing.
+    const badPhone = submit(`fb:save:tr:treg:${tid}`, "facebook.com/new.player", NEW, "12");
+    await bot.onModal(badPhone);
+    assert.match(said(last(badPhone)), /❌ .*เบอร์โทร/);
+    assert.equal(last(badPhone).components[0].toJSON().components[0].custom_id, `tr:treg:${tid}`);
+    const done = submit(`fb:save:tr:treg:${tid}`, "facebook.com/new.player", NEW, "081-234-5678");
     await bot.onModal(done);
+    assert.match(said(last(done)), /บันทึกเบอร์โทรแล้ว \(เห็นแค่ผู้จัด\)/);
+    assert.equal(await prisma.memberContact.findUnique({ where: { discordId: NEW } }).then((c) => c?.phone), "0812345678");
     const next = last(done).components[0].toJSON().components[0];
     assert.deepEqual([next.custom_id, next.label], [`tr:treg:${tid}`, "สมัครทีมต่อ"]);
     const again = press(`tr:treg:${tid}`, NEW);
     if (await tour.facebookGate(again, `tr:treg:${tid}`)) gated++;
     assert.equal(gated, 1, "with a saved link the sign-up goes straight on");
     assert.equal(again.modal, null);
+  });
+
+  test("someone with a saved Facebook is asked only for the phone, once", async () => {
+    const tour = bot.tour as any;
+    await prisma.memberContact.update({ where: { discordId: NEW }, data: { phone: null } });
+    const pressed = press(`tr:tso:${tid}`, NEW);
+    assert.equal(await tour.facebookGate(pressed, `tr:tso:${tid}`), false);
+    assert.deepEqual(pressed.modal.components.map((c: any) => c.component.custom_id), ["phone"]);
+    assert.equal(pressed.modal.title, "เบอร์โทรของคุณ");
+    const done = submit(`fb:save:tr:tso:${tid}`, undefined, NEW, "0899999999");
+    await bot.onModal(done);
+    const contact = await prisma.memberContact.findUnique({ where: { discordId: NEW } });
+    assert.equal(contact?.phone, "0899999999");
+    assert.equal(contact?.facebook, "https://facebook.com/new.player", "the Facebook link is kept");
+    assert.equal(last(done).components[0].toJSON().components[0].label, "ลงชื่อต่อ");
+    assert.equal(await tour.facebookGate(press(`tr:tso:${tid}`, NEW), `tr:tso:${tid}`), true);
   });
 });

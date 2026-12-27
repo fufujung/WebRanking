@@ -206,6 +206,8 @@ if (process.argv[2] === "--fixture-api") {
     await join.locator('select[name="position"]').selectOption("GUARD");
     await join.locator(".rank-pick label", { hasText: "Gold" }).click();
     await join.locator('input[name="facebook"]').fill("https://www.facebook.com/e2e.player");
+    // A phone is required once; organizers see it, teammates don't.
+    await join.locator('input[name="phone"]').fill("081-234-5678");
     assert.equal(await join.getByRole("button", { name: "Join Tournament", exact: true }).isDisabled(), true, "no rank picture, no Join");
     await join.locator('.rank-proof-field input[type="file"]').setInputFiles(rankPng);
     await join.locator('.rank-proof-field img').waitFor();
@@ -254,6 +256,8 @@ if (process.argv[2] === "--fixture-api") {
     await page.reload();
     await page.locator(".tournament-join-action .join-team-summary").waitFor();
     await page.screenshot({ path: path.join(out, "registration-team-desktop.png"), fullPage: true });
+    assert.equal(await page.locator('.tournament-join-action input[name="phone"]').count(), 0, "a saved phone is not asked again");
+    await page.locator(".tournament-join-action").getByText("เบอร์โทรที่บันทึกไว้ใช้ติดต่อคุณได้", { exact: false }).waitFor();
     await page.locator('.tournament-join-action input[name="facebook"]').fill("https://www.facebook.com/e2e.player");
     await page.locator(".tournament-join-action").getByRole("button", { name: "Join Tournament", exact: true }).click();
     await page.locator(".tournament-join-action .success").waitFor(); await page.reload(); await page.locator(".tournament-join-action .success").waitFor();
