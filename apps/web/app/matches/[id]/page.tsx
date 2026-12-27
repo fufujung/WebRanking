@@ -20,7 +20,8 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   // A score-only result keeps its extra screenshots as /uploads/ links in the notes: show them as pictures.
   const noteShots = (m.notes ?? "").match(/\/uploads\/[\w.-]+/g) ?? [];
   const noteText = (m.notes ?? "").replace(/\/uploads\/[\w.-]+/g, "").replace("รูปสกอร์บอร์ดเพิ่มเติม:", "").trim();
-  const shots = [m.imageUrl, ...noteShots].filter((u): u is string => Boolean(u));
+  // Plus the pictures kept from the Discord room when it was deleted; one picture shows once.
+  const shots = [...new Set([m.imageUrl, ...noteShots, ...(m.pictures ?? []).map((p) => p.url)])].filter((u): u is string => Boolean(u));
 
   return (
     <>

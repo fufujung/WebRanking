@@ -432,6 +432,35 @@ describe("images", () => {
     assert.equal((await call("POST", "/api/v1/uploads", ro, reader)).status, 403);
   });
 
+  test("a match keeps pictures from its Discord room, each picture once", async () => {
+    const up = async (bytes: Buffer) => {
+      const form = new FormData();
+      form.append("image", new Blob([bytes], { type: "image/png" }), "room.png");
+      return (await call("POST", "/api/v1/uploads", form)).body.url as string;
+    };
+    const shot = await up(png);
+    const t = await call("POST", "/api/v1/tournaments", { name: "Picture Cup", startDate: "2026-05-01" });
+    const m = await call("POST", "/api/v1/matches", { tournamentId: t.body.id, teamAName: "Pic A", teamBName: "Pic B", scoreA: 2, scoreB: 0, games: [{ number: 1, scoreA: 30, scoreB: 20, imageUrl: shot, players: [] }] });
+    assert.equal(m.status, 201, JSON.stringify(m.body));
+    // The same picture as the game screenshot (a new upload of it) is not kept again, and its copy is removed.
+    const copy = await up(png);
+    const dup = await call("POST", `/api/v1/matches/${m.body.id}/pictures`, { url: copy });
+    assert.deepEqual(dup.body, { kept: false, duplicate: true });
+    assert.equal((await fetch(base + copy)).status, 404);
+    assert.equal((await fetch(base + shot)).status, 200, "the game's own picture stays");
+    // A new picture is kept once.
+    const other = Buffer.concat([png, Buffer.from([1, 2, 3])]);
+    assert.deepEqual((await call("POST", `/api/v1/matches/${m.body.id}/pictures`, { url: await up(other) })).body, { kept: true, duplicate: false });
+    assert.deepEqual((await call("POST", `/api/v1/matches/${m.body.id}/pictures`, { url: await up(other) })).body, { kept: false, duplicate: true });
+    const got = await call("GET", `/api/v1/matches/${m.body.id}`);
+    assert.equal(got.body.pictures.length, 1);
+    // Only /uploads addresses, only with the admin key, only for a real match.
+    assert.equal((await call("POST", `/api/v1/matches/${m.body.id}/pictures`, { url: "https://evil.test/x.png" })).status, 400);
+    assert.equal((await call("POST", `/api/v1/matches/${m.body.id}/pictures`, { url: "/uploads/../secret" })).status, 400);
+    assert.equal((await call("POST", `/api/v1/matches/${m.body.id}/pictures`, { url: shot }, reader)).status, 403);
+    assert.equal((await call("POST", `/api/v1/matches/nope/pictures`, { url: shot })).status, 404);
+  });
+
   test("reject oversized images", async () => {
     const form = new FormData();
     form.append("image", new Blob([Buffer.alloc(9 * 1024 * 1024)], { type: "image/png" }), "big.png");

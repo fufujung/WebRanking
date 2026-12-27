@@ -459,11 +459,13 @@ before(async () => {
     api,
     dataDir: path.join(tmp, "data"),
     siteUrl: "http://localhost:3000",
-    download: async () => PNG,
+    download: async (url) => fetchPicture(url),
     log: (...a) => logs.push(a),
     now: () => new Date(Date.now() + clockOffset),
   });
 });
+/** What "Discord" sends back for a picture's address; a test swaps it to give or refuse other pictures. */
+let fetchPicture = async (_url: string): Promise<Uint8Array<ArrayBuffer>> => PNG;
 
 after(async () => {
   server.close();
@@ -1140,8 +1142,36 @@ describe("a whole tournament from Discord", () => {
       .filter((x): x is string => Boolean(x));
     assert.ok(roomIds.length >= 4);
     assert.ok(voiceIds.length >= 3);
-    const i = command("tour", "cleanup", {}, OWNER);
-    await bot.onCommand(i);
+    // The bracket post carries the organizers' button to clear the rooms.
+    assert.ok(announce().sent.some((m) => m.buttons.some((b: any) => b.custom_id === `tr:tep:${tid}` && /ลบห้องแข่ง/.test(b.label))), "🏁 on the bracket post");
+    // Before the rooms go, their pictures go onto the website. A picture already there (the game screenshots)
+    // is kept once; a new one is added; one that can't be fetched stops the delete until the organizer says so.
+    const slot = Object.entries(bot.tour.tours.get(tid)!.rooms).find(([id]) => true)!;
+    const matchId = (await bracket()).matches.find((m: any) => m.id === slot[0]).matchId;
+    assert.ok(matchId, "the first room's match was played");
+    const extra = new FakeMessage(slot[1].channelId, "อีกรูปของเกม 2", 2, undefined, captain(0));
+    const other = new Uint8Array([...PNG, 1, 2, 3]);
+    fetchPicture = async (url) => {
+      if (url.endsWith(`${extra.id}/1.png`)) throw new Error("HTTP 404");
+      return url.endsWith(`${extra.id}/0.png`) ? other : PNG;
+    };
+    const blocked = command("tour", "cleanup", {}, OWNER);
+    await bot.onCommand(blocked);
+    assert.match(text(last(blocked.replies)), /เก็บรูปขึ้นเว็บไม่ได้ 1 รูป \(M\d+\), เก็บรูปขึ้นเว็บเพิ่ม 1 รูป ห้องยังไม่ถูกลบ/);
+    assert.ok(roomIds.every((id) => channels.has(id)), "nothing is deleted while a picture is missing");
+    const kept = await prisma.matchPicture.findMany({ where: { matchId } });
+    assert.equal(kept.length, 1, "the new picture is kept; the copies of the game screenshots are not");
+    assert.equal((await api.get<any>(`/matches/${matchId}`)).pictures.length, 1);
+    // Asked again with the picture still failing, the new one is not kept twice.
+    const again = command("tour", "cleanup", {}, OWNER);
+    await bot.onCommand(again);
+    assert.match(text(last(again.replies)), /ไม่ได้ 1 รูป/);
+    assert.equal(await prisma.matchPicture.count({ where: { matchId } }), 1);
+    // The organizer deletes anyway with the button.
+    assert.match(JSON.stringify(last(again.replies)), new RegExp(`tr:ten:${tid}:force`));
+    const i = press(`tr:ten:${tid}:force`, OWNER, announce().sent[0]);
+    await bot.onButton(i);
+    fetchPicture = async () => PNG;
     assert.match(text(last(i.replies)), new RegExp(`ลบห้องแข่งแล้ว ${roomIds.length} ห้อง`));
     assert.ok(roomIds.every((id) => !channels.has(id)));
     assert.ok(voiceIds.every((id) => !channels.has(id)), "voice rooms go too");

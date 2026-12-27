@@ -281,6 +281,8 @@ export interface MatchDetail extends Match {
   sourceRef: string | null;
   games: MatchGame[];
   players: SeriesTotals[];
+  /** Pictures copied from the Discord room before it was deleted. */
+  pictures?: { url: string }[];
 }
 
 export interface TeamDetail extends Team, Movement {
