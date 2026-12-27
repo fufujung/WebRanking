@@ -3,6 +3,7 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  MessageFlags,
   PermissionFlagsBits,
   type APIEmbed,
   type AutocompleteInteraction,
@@ -65,6 +66,7 @@ import { positionLabel } from "./positions.js";
 import { LadderCommands } from "./ladder.js";
 import { MemberManager } from "./me.js";
 import { ContactManager } from "./contact.js";
+import { applyPick, MAX_GAMES_SHOWN, oneGameMenu, pickedReadings, whoMenus } from "./whoiswho.js";
 import { ManageCommands } from "./manage.js";
 import type { BracketMatch, Draft, Match, MatchDetail, Page, PlayerDetail, RankedPlayer, RankedTeam, TeamDetail, Tournament } from "./types.js";
 
@@ -93,7 +95,11 @@ export function previewButtons(sourceMessageId: string, disabled = false, bracke
     new ButtonBuilder().setCustomId(`tr:reread:${sourceMessageId}`).setLabel("อ่านใหม่").setEmoji("🔄").setStyle(ButtonStyle.Secondary).setDisabled(disabled),
     new ButtonBuilder().setCustomId(`tr:discard:${sourceMessageId}`).setLabel("ไม่บันทึก").setEmoji("❌").setStyle(ButtonStyle.Danger).setDisabled(disabled),
   );
-  if (bracket) row.addComponents(new ButtonBuilder().setCustomId(`tr:tdp:${bracket.tournamentId}:${bracket.slotId}`).setLabel("แย้งผล").setEmoji("⚠️").setStyle(ButtonStyle.Secondary));
+  if (bracket) {
+    row.addComponents(new ButtonBuilder().setCustomId(`tr:tdp:${bracket.tournamentId}:${bracket.slotId}`).setLabel("แย้งผล").setEmoji("⚠️").setStyle(ButtonStyle.Secondary));
+    // The reader guesses who each row is when it can't read a name: the teams put it right before confirming.
+    row.addComponents(new ButtonBuilder().setCustomId(`tr:who:${sourceMessageId}`).setLabel("ใครเป็นใคร").setEmoji("👤").setStyle(ButtonStyle.Secondary).setDisabled(disabled));
+  }
   return [row];
 }
 
@@ -359,6 +365,9 @@ export class TournamentBot {
         tournamentName = tournament.name;
       }
       this.pending.set(sourceMessageId, { ...pending, status: "saved", matchId: match.id });
+      // Readings a person matched to a player: the next scoreboard finds them by it.
+      const learned = pickedReadings(pending.draft);
+      if (learned.length) await this.api.post("/read-names", { names: learned }).catch((e) => this.log("remembering names failed:", e instanceof Error ? e.message : e));
       if (preview) {
         const embed = preview.embeds[0]?.toJSON() ?? previewEmbed(pending.draft, { tournament: tournamentName });
         await preview.edit({ content: null, embeds: [savedEmbed(embed, `<@${by.id}>`, match, this.siteUrl)], components: linkButton(siteLink(this.siteUrl, `/matches/${match.id}`)) });
@@ -404,6 +413,7 @@ export class TournamentBot {
     if (!pending) return void (await i.reply({ ephemeral: true, content: "ไม่พบผลที่อ่านไว้ (อาจเก่าเกินไป)" }));
     const allowed = pending.bracket ? await this.canHandleBracketPost(pending, i.user.id, info) : canSave(info, this.settingsFor(pending.guildId));
     if (!allowed) return void (await i.reply({ ephemeral: true, content: pending.bracket ? "เฉพาะผู้เล่นของสองทีมนี้หรือผู้จัด" : "เฉพาะแอดมินที่ทำได้" }));
+    if (action === "who") return this.whoIsWho(i, pending, info);
     if (action === "discard") {
       this.pending.set(sourceId, { ...pending, status: "discarded" });
       const embed = i.message.embeds[0]?.toJSON() ?? {};
@@ -419,6 +429,67 @@ export class TournamentBot {
       const err = await this.readAndPreview(source, i.message);
       await i.followUp({ ephemeral: true, content: err ?? "อ่านใหม่แล้ว" });
     }
+  }
+
+  /** Which team's rows this person may match to players: their own team's, or either for an organizer. */
+  private async whoSide(pending: Pending, userId: string, info: { roleIds: string[]; manageGuild: boolean }, asked?: string) {
+    const p = pending.bracket;
+    if (!p) return { error: "ใช้ได้เฉพาะผลในห้องแข่ง" } as const;
+    const b = await this.tour.bracket(p.tournamentId);
+    const slot = b.matches.find((m) => m.id === p.slotId);
+    if (!slot?.teamA || !slot.teamB) return { error: "แมตช์นี้ไม่อยู่ในสายแล้ว" } as const;
+    const organizer = this.tour.isOrganizerOf(p.tournamentId, userId, info);
+    const team = TourManager.teamOf(b, userId);
+    const own = team?.id === slot.teamA.id ? "A" : team?.id === slot.teamB.id ? "B" : null;
+    const side = asked === "A" || asked === "B" ? asked : (own ?? "A");
+    if (!organizer && !own) return { error: "เฉพาะผู้เล่นของสองทีมนี้หรือผู้จัด" } as const;
+    if (!organizer && side !== own) return { error: "แก้ได้เฉพาะแถวของทีมตัวเอง อีกทีมแก้ของทีมเขาเอง" } as const;
+    const entry = b.teams.find((t) => t.id === (side === "A" ? slot.teamA!.id : slot.teamB!.id));
+    return { side, roster: entry?.roster ?? [], organizer } as const;
+  }
+
+  /** 👤 ใครเป็นใคร: one menu per game to say which roster player each scoreboard row is. */
+  private async whoIsWho(i: ButtonInteraction, pending: Pending, info: { roleIds: string[]; manageGuild: boolean }) {
+    const [, , sourceId, asked, gameText] = i.customId.split(":");
+    if (pending.status !== "pending") return void (await i.reply({ ephemeral: true, content: "ผลนี้บันทึกแล้ว แก้ไขได้ในเว็บ" }));
+    const who = await this.whoSide(pending, i.user.id, info, asked);
+    if ("error" in who) return void (await i.reply({ ephemeral: true, content: who.error }));
+    if (!pending.draft.games.length) return void (await i.reply({ ephemeral: true, content: "ผลนี้ไม่มีสถิติผู้เล่นจากรูป ส่งผลใหม่พร้อมรูปสกอร์บอร์ด" }));
+    const name = who.side === "A" ? pending.draft.teamAName : pending.draft.teamBName;
+    const game = gameText === undefined ? null : Number(gameText);
+    const components = game === null ? whoMenus(sourceId, pending.draft, who.side, who.roster, who.organizer) : oneGameMenu(sourceId, pending.draft, who.side, who.roster, game);
+    const payload = {
+      content: `👤 **${name}**: แต่ละเกม เลือกว่าแถวในรูป (บนลงล่าง) คือใคร ดูจากแต้มของแต่ละแถว\nแถวที่มี ? คือบอทไม่แน่ใจ เลือกแล้วบอทจะจำชื่อในเกมไว้ใช้แมตช์หน้า`,
+      components,
+    };
+    // Pressed inside the private menu (switching team): replace it. Pressed on the result: a private reply.
+    if (i.message.flags.has(MessageFlags.Ephemeral)) await i.update(payload);
+    else await i.reply({ ...payload, ephemeral: true });
+  }
+
+  /** A pick from 👤 ใครเป็นใคร: the rows of that game get those players; the result post is redrawn. */
+  private async onWhoPick(i: StringSelectMenuInteraction, sourceId: string, side: string, gameText: string) {
+    const pending = this.pending.get(sourceId);
+    if (!pending || pending.status !== "pending") return void (await i.reply({ ephemeral: true, content: "ผลนี้บันทึกแล้วหรือหมดอายุ แก้ไขได้ในเว็บ" }));
+    const info = memberInfo(i.member as MemberLike, i.memberPermissions);
+    const who = await this.whoSide(pending, i.user.id, info, side);
+    if ("error" in who) return void (await i.reply({ ephemeral: true, content: who.error }));
+    const game = Number(gameText);
+    const next = applyPick(pending.draft, game, who.side, (i.values[0] ?? "").split(","), who.roster);
+    if (!next) return void (await i.reply({ ephemeral: true, content: "เลือกแบบนี้ไม่ได้ ลองกด 👤 ใครเป็นใคร ใหม่" }));
+    this.pending.set(sourceId, { ...pending, draft: next });
+    const channel = await i.client.channels.fetch(pending.channelId).catch(() => null);
+    const preview = channel?.isTextBased() && pending.previewMessageId ? await channel.messages.fetch(pending.previewMessageId).catch(() => null) : null;
+    if (preview) {
+      const old = preview.embeds[0]?.toJSON();
+      const embed = previewEmbed(next, { tournament: null });
+      await preview.edit({ embeds: [{ ...embed, description: old?.description ?? embed.description }] }).catch(() => null);
+    }
+    const names = next.games[game].players.filter((p) => p.side === who.side).map((p) => p.name).join(", ");
+    await i.update({
+      content: `✅ เกม ${game + 1}: ${names} แล้ว (อัปเดตในผลที่ส่งแล้ว) อีกทีมหรือผู้จัดตรวจแล้วกด ✅ ยืนยันผล`,
+      components: game >= MAX_GAMES_SHOWN ? oneGameMenu(sourceId, next, who.side, who.roster, game) : whoMenus(sourceId, next, who.side, who.roster, who.organizer),
+    });
   }
 
   /** Reading again or dropping a match-room result: the poster, either team, or an organizer. */
@@ -437,6 +508,7 @@ export class TournamentBot {
     const [prefix, action, tid, key] = i.customId.split(":");
     if (prefix === "tp") return this.pool.onSelect(i, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (prefix === "me") return this.members.onSelect(i);
+    if (prefix === "tr" && action === "whs") return this.onWhoPick(i as StringSelectMenuInteraction, tid, key, i.customId.split(":")[4]);
     if (prefix === "tr" && (action === "tbe" || action === "tbr" || action === "tbu") && tid && key) await this.tour.onBuilder(i, action, tid, key);
   }
 

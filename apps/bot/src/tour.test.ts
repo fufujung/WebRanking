@@ -887,7 +887,7 @@ describe("a whole tournament from Discord", () => {
     assert.ok(preview, "preview posted");
     assert.equal(preview.embed.title, "📋 Red 2 - 0 Gold", "turned around to the bracket's order");
     assert.match(preview.embed.description, /Kuroko Cup · M1 สายบน รอบ 1/);
-    assert.deepEqual(preview.buttons.map((x: any) => x.custom_id.split(":")[1]), ["save", "reread", "discard", "tdp"]);
+    assert.deepEqual(preview.buttons.map((x: any) => x.custom_id.split(":")[1]), ["save", "reread", "discard", "tdp", "who"]);
 
     const own = press(`tr:save:${post.id}`, roster(3)[1], preview);
     await bot.onButton(own);
@@ -1300,6 +1300,76 @@ describe("the result form in a match room", () => {
     await bot.onButton(confirm);
     assert.match(text(last(confirm.replies)), /บันทึกแล้ว/, JSON.stringify(confirm.replies));
     assert.equal((await api.get<any>(`/tournaments/${tid}/bracket`)).status, "DONE");
+  });
+});
+
+describe("👤 ใครเป็นใคร: teams say which scoreboard row is which player", () => {
+  test("a team fixes its own rows, the other team confirms, and the bot remembers the readings", async () => {
+    await bot.onCommand(command("tour", "create", { name: "Who Cup", format: "SINGLE_ELIMINATION", start: bkk(60 * 24), roster_min: 1, roster_max: 3 }));
+    const tid = bot.tour.toursIn(GUILD)[0].tournamentId;
+    for (const t of [0, 1, 2, 3]) await bot.onCommand(command("register", null, { team: `${TEAMS[t]} W`, player1: roster(t)[0], player2: roster(t)[1], player3: roster(t)[2], tournament: tid }, captain(t)));
+    await bot.onCommand(command("tour", "seed", { method: "rating", tournament: tid }, OWNER));
+    await bot.onCommand(command("tour", "start", { tournament: tid }, OWNER));
+    const b = await api.get<any>(`/tournaments/${tid}/bracket`);
+    const m = b.matches.find((x: any) => x.code === "W1-0");
+    const room = channels.get(bot.tour.tours.get(tid)!.rooms[m.id].channelId)!;
+    const idx = (team: any) => TEAMS.findIndex((n) => `${n} W` === team.name);
+    const [a, z] = [m.teamA, m.teamB];
+    const aNames = roster(idx(a)).map((u) => members.get(u)!.name);
+    const zNames = roster(idx(z)).map((u) => members.get(u)!.name);
+    // Team A's first two names are unreadable (Thai in the game): the reader can only guess them.
+    const junk = ["KHMI.", "olJsno"];
+    readerReturns([
+      { ally: [...junk, aNames[2]], rival: zNames, a: 27, r: 12 },
+      { ally: [...junk, aNames[2]], rival: zNames, a: 27, r: 12 },
+    ]);
+    const zMember = roster(idx(z))[1];
+    const aMember = roster(idx(a))[1];
+    await bot.onModal(submitResult(`tr:tsm:${tid}:${m.id}`, zMember, room.id, "A", "2-0", [{ name: "g1.png", contentType: "image/png" }, { name: "g2.png", contentType: "image/png" }]));
+    const post = last(room.sent);
+    const preview = post.replies[0];
+    assert.ok(preview.buttons.some((x: any) => x.custom_id === `tr:who:${post.id}`), "the result has a 👤 ใครเป็นใคร button");
+    assert.match(JSON.stringify(preview.embed), /\?/, "unsure rows are marked");
+
+    // Team Z may only fix its own rows.
+    const sneaky = press(`tr:who:${post.id}:A`, zMember, preview);
+    await bot.onButton(sneaky);
+    assert.match(text(last(sneaky.replies)), /เฉพาะแถวของทีมตัวเอง/);
+    assert.equal((await api.get<any>(`/tournaments/${tid}/bracket`)).matches.find((x: any) => x.code === "W1-0").status, "READY");
+    const outsider = press(`tr:who:${post.id}`, person(98), preview);
+    await bot.onButton(outsider);
+    assert.match(text(last(outsider.replies)), /เฉพาะผู้เล่นของสองทีมนี้/);
+
+    const open = press(`tr:who:${post.id}`, aMember, preview);
+    await bot.onButton(open);
+    const menu = privateMessage(last(open.replies));
+    assert.deepEqual(controls(menu), [[`tr:whs:${post.id}:A:0`], [`tr:whs:${post.id}:A:1`]], "one menu per game, no switching for a team member");
+    const options = menu.components[0].components[0].options;
+    assert.equal(options.length, 6, "every way to give 3 rows to 3 players");
+    assert.equal(options.filter((o: any) => o.default).length, 1, "the bot's guess is picked to start with");
+    assert.match(options[0].description, /แถวในรูป: KHMI\. \/ olJsno/);
+    const right = options.find((o: any) => o.label.startsWith(`${aNames[0]} 10แต้ม · ${aNames[1]} 9แต้ม · ${aNames[2]} 8แต้ม`));
+    assert.ok(right, JSON.stringify(options.map((o: any) => o.label)));
+    for (const g of [0, 1]) {
+      const pick = choose(`tr:whs:${post.id}:A:${g}`, aMember, menu, [right.value]);
+      await bot.onSelect(pick);
+      assert.match(menu.content!, new RegExp(`เกม ${g + 1}: ${aNames.join(", ")}`));
+    }
+    const field = preview.embed.fields.find((f: any) => f.name.startsWith("เกม 1"));
+    assert.ok(field.value.indexOf(aNames[0]) < field.value.indexOf(aNames[1]), "the result shows the picked order");
+    assert.doesNotMatch(JSON.stringify(preview.embed.fields), /\?Red|\?Blue|\?Green|\?Gold/, "no row is in doubt any more");
+
+    // The other team (Z sent it, so A) confirms; the readings are remembered for these players.
+    const confirm = press(`tr:save:${post.id}`, aMember, preview);
+    await bot.onButton(confirm);
+    assert.match(text(last(confirm.replies)), /บันทึกแล้ว/, JSON.stringify(confirm.replies));
+    const done = (await api.get<any>(`/tournaments/${tid}/bracket`)).matches.find((x: any) => x.code === "W1-0");
+    const saved = await api.get<any>(`/matches/${done.matchId}`);
+    const pts = (name: string) => saved.games[0].playerStats.find((x: any) => x.player.name === name)?.pts;
+    assert.deepEqual(aNames.map(pts), [10, 9, 8], "each player keeps the stats of the row the team picked");
+    const entryA = (await api.get<any>(`/tournaments/${tid}/bracket`)).teams.find((t: any) => t.id === a.id);
+    const learned = await prisma.readName.findMany({ where: { playerId: { in: entryA.roster.map((r: any) => r.playerId) } }, include: { player: true } });
+    assert.deepEqual(learned.map((r: any) => `${r.player.name}=${r.text}`).sort(), [`${aNames[0]}=khmi`, `${aNames[1]}=oljsno`, `${aNames[2]}=${aNames[2].toLowerCase()}`].sort());
   });
 });
 
