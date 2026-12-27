@@ -189,6 +189,7 @@ model Tournament {
   markets        Market[]
   stories        TournamentStory[]
   drafts         Draft[]
+  botGames       BotGame[]
   notifications  Notification[]
   gameRef        Game?             @relation(fields: [gameId], references: [id], onDelete: SetNull)
   season         SpecialSeason?    @relation(fields: [seasonId], references: [id], onDelete: SetNull)
@@ -482,12 +483,47 @@ model Draft {
   @@index([tournamentId, playedAt])
 }
 
+/// One game's result sent live by the broadcast bot (vMix): team score, each player's line and the scoreboard picture.
+/// It never moves ratings by itself. It shows as a live score on the bracket, and becomes a real series result
+/// (Match) when the series is finished and every row is a sure roster player, or when an organizer confirms it.
+model BotGame {
+  id           String   @id @default(cuid())
+  tournamentId String
+  ref          String // the bot's own id of the game, so sending it again updates it
+  teamA        String // as the bot names them
+  teamB        String
+  teamAId      String?
+  teamBId      String?
+  /// The bracket match it belongs to, oriented so scoreA is that match's team A (null = no match found).
+  slotId       String?
+  flipped      Boolean  @default(false) // the bot's team A is the match's team B
+  gameNo       Int      @default(1)
+  scoreA       Int // the bot's own sides
+  scoreB       Int
+  /// JSON [{ side, name, uid, pts, reb, blk, stl, ast, lbr, rating, award, playerId, unsure }], sides as the bot sent them.
+  players      String   @default("[]")
+  imageUrl     String?
+  status       String   @default("PENDING") // PENDING | SAVED | DISCARDED
+  /// Why it is still waiting for an organizer, in Thai (null = nothing wrong yet).
+  note         String?
+  matchId      String?
+  playedAt     DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, ref])
+  @@index([tournamentId, status])
+  @@index([slotId])
+}
+
 model ApiKey {
   id         String    @id @default(cuid())
   name       String
   prefix     String
   keyHash    String    @unique
-  scope      String    @default("read") // read | admin | draft (read, plus sending pick/ban drafts)
+  scope      String    @default("read") // read | admin | draft (read, plus sending pick/ban drafts and game results)
   createdAt  DateTime  @default(now())
   lastUsedAt DateTime?
   revokedAt  DateTime?

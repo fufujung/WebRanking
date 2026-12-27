@@ -1,8 +1,12 @@
+import fs from "node:fs";
+import type { RequestHandler } from "express";
+import { botGameRef, confirmBotGames, discardBotGame, saveBotGame, tournamentBotGames } from "../lib/botGames.js";
+import { imageUpload } from "../lib/uploads.js";
 import { Router } from "express";
 import { adoptGame, tournamentGame } from "../lib/games.js";
 import { z } from "zod";
 import { prisma } from "../lib/db.js";
-import { fail, notFound } from "../lib/errors.js";
+import { fail, HttpError, notFound } from "../lib/errors.js";
 import { recomputeRatings } from "../lib/elo.js";
 import { standings } from "../lib/stats.js";
 import { datesInOrder, entryInput, rosterSizeOk, searchQuery, tournamentInput, tournamentStatus } from "../lib/validate.js";
@@ -317,6 +321,62 @@ tournaments.put("/:id/drafts/:ref", async (req, res) => {
 tournaments.delete("/:id/drafts/:ref", async (req, res) => {
   await deleteDraft(String(req.params.id), draftRef.parse(req.params.ref));
   res.status(204).end();
+});
+
+/** The broadcast bot's per-game results: admin keys and the bot's own "draft" key may read them. */
+const adminOrBot: RequestHandler = (_req, res, next) => {
+  const scope = res.locals.apiKey?.scope;
+  if (scope !== "admin" && scope !== "draft") throw new HttpError(403, "Admin API key required");
+  next();
+};
+
+tournaments.get("/:id/game-results", adminOrBot, async (req, res) => {
+  const status = z.enum(["PENDING", "SAVED", "DISCARDED"]).optional().parse(req.query.status || undefined);
+  res.json(await tournamentBotGames(String(req.params.id), status));
+});
+
+/**
+ * One game's result from the broadcast bot (vMix): JSON, or multipart/form-data with the JSON in the field "data"
+ * and the scoreboard picture in "image". Sending the same ref again updates it. Never moves ratings by itself.
+ */
+tournaments.put(
+  "/:id/game-results/:ref",
+  (req, res, next) => (req.is("multipart/form-data") ? imageUpload.single("image")(req, res, next) : next()),
+  async (req, res) => {
+    const ref = botGameRef.parse(req.params.ref);
+    let body: unknown = req.body;
+    if (req.is("multipart/form-data")) {
+      try {
+        body = JSON.parse(String(req.body?.data ?? "{}"));
+      } catch {
+        throw new HttpError(400, 'Send the game as JSON in the multipart field "data"');
+      }
+    }
+    const saved = await saveBotGame(String(req.params.id), ref, body, req.file ? `/uploads/${req.file.filename}` : null).catch((e) => {
+      // A refused game leaves no stray picture behind.
+      if (req.file) fs.unlink(req.file.path, () => {});
+      throw e;
+    });
+    if (saved.series) {
+      // The series was finished and sure: it is now the bracket match's result.
+      await adoptGame(String(req.params.id));
+      await bracketChanged(String(req.params.id));
+    }
+    res.json(saved);
+  },
+);
+
+tournaments.delete("/:id/game-results/:ref", async (req, res) => {
+  await discardBotGame(String(req.params.id), botGameRef.parse(req.params.ref));
+  res.status(204).end();
+});
+
+/** An organizer turns a match's waiting games from the bot into its result. */
+tournaments.post("/:id/game-results-confirm", requireAdmin, async (req, res) => {
+  const slot = await confirmBotGames(String(req.params.id), req.body);
+  await adoptGame(String(req.params.id));
+  await bracketChanged(String(req.params.id));
+  res.json(slot);
 });
 
 tournaments.get("/:id/bracket", async (req, res) => {

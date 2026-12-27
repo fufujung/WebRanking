@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { api, apiOrNull, qs } from "@/lib/api";
 import { fetchAll } from "@/lib/fetchAll";
 import type {
+  BotGameGroup,
   Bracket,
   GameRank,
   Market,
@@ -23,6 +24,7 @@ import { TournamentForm } from "@/components/admin/TournamentForm";
 import { EntryManager } from "@/components/admin/EntryManager";
 import { DeleteButton } from "@/components/admin/DeleteButton";
 import { BracketAdmin } from "@/components/admin/BracketAdmin";
+import { BotGamesAdmin } from "@/components/admin/BotGamesAdmin";
 import { RosterManager } from "@/components/admin/RosterManager";
 import { allGames } from "@/lib/games";
 import { allSeasons } from "@/lib/seasons";
@@ -57,11 +59,13 @@ export default async function EditTournament({
   if (!t) notFound();
   const positions = games.find((g) => g.id === t.gameId)?.positions;
   const specialTeams = t.special ? await api<SpecialTeamsView>(`/tournaments/${t.id}/special-teams`) : null;
-  const [bracket, solo] = await Promise.all([
+  const [bracket, solo, botGames] = await Promise.all([
     t.format ? apiOrNull<Bracket>(`/tournaments/${t.id}/bracket`) : null,
     t.entryMode === "SOLO"
       ? apiOrNull<SoloView>(`/tournaments/${t.id}/solo`)
       : null,
+    // Game results from the broadcast bot (vMix) still waiting for an organizer.
+    t.format ? apiOrNull<{ data: BotGameGroup[]; pending: number }>(`/tournaments/${t.id}/game-results?status=PENDING`) : null,
   ]);
   // Organizers only: every solo applicant's and substitute's Facebook and phone, shown on their rows.
   const soloIds = solo ? [...new Set([...solo.signups, ...(solo.substitutes ?? [])].map((x) => x.discordId).filter((x): x is string => Boolean(x && /^\d{5,25}$/.test(x))))] : [];
@@ -254,6 +258,17 @@ export default async function EditTournament({
                   bracket={bracket}
                   entries={entries}
                 />
+              </>
+            ),
+          },
+          {
+            key: "vmix",
+            label: "ผลจากบอท vMix",
+            count: botGames?.pending ?? 0,
+            content: (
+              <>
+                <h2 id="vmix">ผลจากบอท vMix</h2>
+                <BotGamesAdmin tournamentId={t.id} groups={botGames?.data ?? []} />
               </>
             ),
           },

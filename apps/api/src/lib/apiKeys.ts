@@ -6,8 +6,8 @@ import { clientIp, fromInternet, Limiter } from "./rateLimit.js";
 
 export type Scope = "read" | "admin" | "draft";
 
-/** What a "draft" key may change besides reading: a tournament's pick/ban drafts, and nothing else. */
-export const DRAFT_WRITE = /^\/tournaments\/[^/]+\/drafts\/[^/]+\/?$/;
+/** What a "draft" key (the broadcast bot's) may change besides reading: a tournament's pick/ban drafts and game results, nothing else. */
+export const DRAFT_WRITE = /^\/tournaments\/[^/]+\/(drafts|game-results)\/[^/]+\/?$/;
 
 export const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
 
@@ -54,7 +54,7 @@ export const requireApiKey: RequestHandler = async (req, res, next) => {
     throw new HttpError(401, "Invalid or revoked API key");
   }
   const isRead = req.method === "GET" || req.method === "HEAD";
-  if (!isRead && record.scope !== "admin" && !(record.scope === "draft" && DRAFT_WRITE.test(req.path))) {
+  if (!isRead && record.scope !== "admin" && !(record.scope === "draft" && (req.method === "PUT" || req.method === "DELETE") && DRAFT_WRITE.test(req.path))) {
     throw new HttpError(403, "This API key is read-only");
   }
   res.locals.apiKey = record;
