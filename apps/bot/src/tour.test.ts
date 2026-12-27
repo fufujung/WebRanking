@@ -150,6 +150,8 @@ class FakeChannel {
     },
   };
   children = { cache: { size: 0 } };
+  /** As Discord: a new channel goes to the end of its category. */
+  rawPosition = Number.isFinite(Number(this.id)) ? Number(this.id) : 0;
   constructor(public id: string, public name = id, public type = ChannelType.GuildText, public parentId: string | null = null, public topic: string | null = null) {
     channels.set(id, this);
   }
@@ -218,6 +220,10 @@ const fakeGuild: any = {
     },
   },
   channels: {
+    setPositions: async (moves: { channel: string; position: number }[]) => {
+      positionCalls++;
+      for (const m of moves) channels.get(m.channel)!.rawPosition = m.position;
+    },
     create: async (opts: any) => {
       if (opts.type === ChannelType.GuildVoice && voiceFails.test(opts.name)) throw new Error("Missing Permissions");
       if (textFails.test(opts.name)) throw new Error(textFailure);
@@ -232,6 +238,8 @@ const fakeGuild: any = {
     },
   },
 };
+/** How many times the bot reordered channels. */
+let positionCalls = 0;
 /** Private messages the bot sent, as [userId, text]. */
 const dms: [string, string][] = [];
 const fakeClient: any = {
@@ -827,6 +835,17 @@ describe("a whole tournament from Discord", () => {
     const m1 = b.matches.find((m: any) => m.code === "W1-0");
     const room = roomOf(m1.id);
     assert.equal(room.name, "แมตช์1-red-vs-gold");
+    // Rooms are in order: team rooms, then match rooms by number (M2's room was made after M1's retries and the team rooms).
+    const inCategory = (type: ChannelType) => [...channels.values()].filter((c) => c.parentId === room.parentId && c.type === type && !c.deleted).sort((x, y) => x.rawPosition - y.rawPosition).map((c) => c.name);
+    const texts = inCategory(ChannelType.GuildText);
+    const firstMatch = texts.findIndex((n) => n.startsWith("แมตช์"));
+    assert.ok(firstMatch > 0 && texts.slice(0, firstMatch).every((n) => n.startsWith("ทีม-")), texts.join(", "));
+    assert.deepEqual(texts.slice(firstMatch).map((n) => n.split("-")[0]), ["แมตช์1", "แมตช์2"], texts.join(", "));
+    assert.deepEqual(texts.slice(0, firstMatch), [...texts.slice(0, firstMatch)].sort((x, y) => x.localeCompare(y, "th", { numeric: true })), "team rooms by name");
+    assert.deepEqual(inCategory(ChannelType.GuildVoice).map((n) => n.split(" ").slice(0, 3).join(" ")), ["🔊 แมตช์ 1", "🔒 แมตช์ 1", "🔒 แมตช์ 1", "🔒 แมตช์ 2", "🔒 แมตช์ 2"], "M2's shared voice room was refused in this test");
+    const calls = positionCalls;
+    await bot.tour.sync(fakeClient, tid);
+    assert.equal(positionCalls, calls, "nothing changed: Discord isn't asked again");
     assert.equal(room.type, ChannelType.GuildText);
     assert.ok(channels.get(room.parentId!)?.name.includes("Kuroko Cup"), "inside the tournament's category");
     assert.deepEqual(room.overwrites.get(GUILD)!.deny, [PermissionFlagsBits.ViewChannel], "hidden from everyone else");

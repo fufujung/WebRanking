@@ -458,6 +458,8 @@ export class TourManager {
   private saidReopen = new Set<string>();
   /** When each running tournament's rooms were last checked for players who joined the server late. */
   private memberChecks = new Map<string, number>();
+  /** The room order last put in place per tournament, so Discord is only asked again when rooms change. */
+  private roomOrder = new Map<string, string>();
   /** When each tournament's team roles were last handed out, and to which teams. */
   private roleChecks = new Map<string, { at: number; sig: string }>();
   /** The bracket overview last drawn in each tournament's announcement post, to redraw it when the website changes. */
@@ -1643,6 +1645,7 @@ export class TourManager {
     // Players who joined the server after their room was made (or rejoined) are let in; the check is
     // light (one member lookup per player) but there is no need to run it on every 5-second nudge.
     if (b.status === "LIVE") await this.ensureTeamTextRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("team room create failed:", e?.message));
+    if (b.status === "LIVE") await this.sortRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room sort failed:", e?.message));
     if (b.status === "LIVE" && now - (this.memberChecks.get(tid) ?? 0) >= MEMBER_CHECK_MS) {
       this.memberChecks.set(tid, now);
       await this.refreshTeamRooms(client, this.tours.get(tid)!, b).catch((e) => this.log("room refresh failed:", e?.message));
@@ -1930,6 +1933,42 @@ export class TourManager {
       const channel = await client.channels.fetch(tour.announceChannelId).catch(() => null);
       if (channel?.isSendable()) await channel.send({ content: `⚠️ สร้างห้องแข่ง M${m.number} ไม่ได้: ${roomError(reason)}\nบอทจะลองใหม่เองทุก 30 วินาที`, allowedMentions: { parse: [] } }).catch(() => null);
     }
+  }
+
+  /**
+   * Puts the tournament's rooms in order: team rooms (ทีม 1, ทีม 2, ...), then match rooms by match number,
+   * and each match's voice rooms (shared, then each team's) by match number. Discord always lists a
+   * category's text channels above its voice channels, so a match's text and voice rooms can't sit side by side.
+   */
+  private async sortRooms(client: Client, tour: TourConfig, b: Bracket) {
+    const byName = (x: { name: string }, y: { name: string }) => x.name.localeCompare(y.name, "th", { numeric: true });
+    const teamTexts = [...b.teams].sort(byName).map((t) => tour.teamRooms?.[t.id]?.id);
+    const matches = Object.entries(tour.rooms)
+      .map(([slotId, room]) => ({ room, number: b.matches.find((x) => x.id === slotId)?.number ?? Number.MAX_SAFE_INTEGER }))
+      .sort((x, y) => x.number - y.number);
+    const order = [
+      ...teamTexts,
+      ...matches.map((x) => x.room.channelId),
+      ...matches.flatMap((x) => [x.room.voiceChannelId, x.room.teamVoice?.A?.id, x.room.teamVoice?.B?.id]),
+    ].filter((id): id is string => Boolean(id));
+    const key = order.join(",");
+    if (!order.length || this.roomOrder.get(tour.tournamentId) === key) return;
+    const guild = await this.guild(client, tour);
+    if (!guild) return;
+    const found: { id: string; parentId: string | null; rawPosition: number }[] = [];
+    for (const id of order) {
+      const c = await client.channels.fetch(id).catch(() => null);
+      if (c && "rawPosition" in c && "parentId" in c) found.push({ id, parentId: (c as { parentId: string | null }).parentId, rawPosition: (c as { rawPosition: number }).rawPosition });
+    }
+    // Each category on its own: its rooms take the positions 0, 1, 2, ... in the wanted order.
+    const moves: { channel: string; position: number }[] = [];
+    for (const parent of new Set(found.map((c) => c.parentId))) {
+      const list = found.filter((c) => c.parentId === parent);
+      const inOrder = list.every((c, n) => n === 0 || list[n - 1].rawPosition < c.rawPosition);
+      if (!inOrder) list.forEach((c, n) => moves.push({ channel: c.id, position: n }));
+    }
+    if (moves.length) await guild.channels.setPositions(moves);
+    this.roomOrder.set(tour.tournamentId, key);
   }
 
   /** One team's private voice room: that team, the organizers and the bot. Null when Discord refuses it. */
