@@ -49,6 +49,8 @@ interface Contact {
   facebookUrl: string | null;
   hideFacebook: boolean;
   source: "own" | "reserve" | null;
+  /** Only in the athlete's own contact (organizers see it too, teammates never). */
+  phone?: string | null;
 }
 interface TeamView {
   tournament: { id: string; name: string };
@@ -118,6 +120,31 @@ export function facebookModal(next?: string, current?: string | null) {
     .setCustomId((next ? `fb:save:${next}` : "fb:save").slice(0, 100))
     .setTitle("ลิงก์ Facebook ของคุณ")
     .addLabelComponents(new LabelBuilder().setLabel("ลิงก์โปรไฟล์ Facebook").setDescription("เพื่อนร่วมทีมจะเห็นไว้ทักคุยกัน คนอื่นไม่เห็น").setTextInputComponent(box));
+}
+
+/**
+ * The sign-up form for what is missing: the Facebook link (teammates see it) and/or the phone (only organizers).
+ * Saved ones are not asked again. Shares fb:save with the Facebook-only form.
+ */
+export function signupContactModal(next: string | undefined, current: string | null, needFacebook: boolean, needPhone: boolean) {
+  const labels: LabelBuilder[] = [];
+  if (needFacebook) {
+    const box = new TextInputBuilder().setCustomId("facebook").setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(300).setPlaceholder("https://www.facebook.com/ชื่อของคุณ");
+    if (current) box.setValue(current.slice(0, 300));
+    labels.push(new LabelBuilder().setLabel("ลิงก์โปรไฟล์ Facebook").setDescription("เพื่อนร่วมทีมจะเห็นไว้ทักคุยกัน คนอื่นไม่เห็น").setTextInputComponent(box));
+  }
+  if (needPhone) {
+    labels.push(
+      new LabelBuilder()
+        .setLabel("เบอร์โทรของคุณ")
+        .setDescription("ผู้จัดใช้ติดต่อ เพื่อนร่วมทีมและคนอื่นไม่เห็น ใส่ครั้งเดียว")
+        .setTextInputComponent(new TextInputBuilder().setCustomId("phone").setStyle(TextInputStyle.Short).setRequired(true).setMinLength(9).setMaxLength(30).setPlaceholder("เช่น 0812345678")),
+    );
+  }
+  return new ModalBuilder()
+    .setCustomId((next ? `fb:save:${next}` : "fb:save").slice(0, 100))
+    .setTitle(needFacebook && needPhone ? "ช่องทางติดต่อก่อนสมัคร" : needPhone ? "เบอร์โทรของคุณ" : "ลิงก์ Facebook ของคุณ")
+    .addLabelComponents(...labels);
 }
 
 /** What a sign-up button carries on with after the Facebook form, with its label. */
@@ -190,18 +217,18 @@ export class ContactManager {
   /** The athlete's own saved Facebook (a link given only for the substitute list does not count yet). */
   private async ownLink(userId: string) {
     const { data } = await this.api.get<{ data: Contact }>(`/members/${userId}/contact`);
-    return { saved: data.source === "own" && Boolean(data.facebookUrl), current: data.facebookUrl };
+    return { saved: data.source === "own" && Boolean(data.facebookUrl), current: data.facebookUrl, phone: Boolean(data.phone) };
   }
 
   /**
-   * Sign-ups need the athlete's own Facebook link. Returns true when it is there; otherwise opens the
-   * Facebook form right away (next = the button to press again after it) and returns false.
+   * Sign-ups need the athlete's own Facebook link and a phone number. Returns true when both are there; otherwise
+   * opens a form for what is missing right away (next = the button to press again after it) and returns false.
    */
   async gate(i: ButtonInteraction | ChatInputCommandInteraction, next?: string) {
     try {
-      const { saved, current } = await this.ownLink(i.user.id);
-      if (saved) return true;
-      await i.showModal(facebookModal(next, current));
+      const { saved, current, phone } = await this.ownLink(i.user.id);
+      if (saved && phone) return true;
+      await i.showModal(signupContactModal(next, current, !saved, !phone));
     } catch (e) {
       await i.reply({ ephemeral: true, content: `❌ ${thaiError(e)}` });
     }
@@ -212,14 +239,26 @@ export class ContactManager {
     if (!i.customId.startsWith("fb:save")) return;
     const next = i.customId.slice("fb:save:".length) || undefined;
     try {
-      const { data } = await this.api.put<{ data: Contact }>(`/members/${i.user.id}/contact`, { facebook: i.fields.getTextInputValue("facebook") });
+      const field = (id: string) => {
+        try {
+          return i.fields.getTextInputValue(id);
+        } catch {
+          return undefined;
+        }
+      };
+      const facebook = field("facebook");
+      const phone = field("phone");
+      const { data } = await this.api.put<{ data: Contact }>(`/members/${i.user.id}/contact`, { ...(facebook !== undefined ? { facebook } : {}), ...(phone !== undefined ? { phone } : {}) });
       const action = next?.split(":")[1] ?? "";
       const label = NEXT_LABELS[action];
       const go = next && label ? [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(next).setStyle(ButtonStyle.Success).setEmoji("📝").setLabel(label))] : [];
       const after = go.length ? "\nกดปุ่มด้านล่างเพื่อสมัครต่อ" : next ? "\nสั่งคำสั่งสมัครอีกครั้งได้เลย" : "";
-      await i.reply({ ephemeral: true, content: `✅ บันทึก Facebook แล้ว เพื่อนร่วมทีมจะเห็นลิงก์นี้\n${myText(data)}${after}`, components: go, allowedMentions: { parse: [] } });
+      const saved = [facebook !== undefined ? `✅ บันทึก Facebook แล้ว เพื่อนร่วมทีมจะเห็นลิงก์นี้\n${myText(data)}` : "", phone !== undefined ? "✅ บันทึกเบอร์โทรแล้ว (เห็นแค่ผู้จัด)" : ""].filter(Boolean).join("\n");
+      await i.reply({ ephemeral: true, content: `${saved}${after}`, components: go, allowedMentions: { parse: [] } });
     } catch (e) {
-      const retry = new ActionRowBuilder<ButtonBuilder>().addComponents(setFacebookButton(next));
+      // From a sign-up, pressing it again asks for what is still missing; otherwise the Facebook form.
+      const again = next && NEXT_LABELS[next.split(":")[1] ?? ""] ? new ButtonBuilder().setCustomId(next).setStyle(ButtonStyle.Success).setEmoji("📝").setLabel("ลองอีกครั้ง") : setFacebookButton(next);
+      const retry = new ActionRowBuilder<ButtonBuilder>().addComponents(again);
       await i.reply({ ephemeral: true, content: `❌ ${thaiError(e)}`, components: [retry] });
     }
   }

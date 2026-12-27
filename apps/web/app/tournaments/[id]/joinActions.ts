@@ -20,7 +20,10 @@ export async function joinTournament(id: string, solo: boolean, _: JoinState, fo
     // Teammates reach each other on Facebook: every new sign-up gives the athlete's own link (saved for next time).
     const facebook = String(form.get("facebook") ?? "").trim();
     if (!facebook) return { error: "ใส่ลิงก์ Facebook ของคุณก่อนสมัคร" };
-    await api(`/members/${member.id}/contact`, { method: "PUT", json: { facebook } });
+    // Organizers reach athletes by phone too: asked once, then the saved number is used (only organizers and the athlete see it).
+    const phone = String(form.get("phone") ?? "").trim();
+    const saved = await api<{ data: { phone: string | null } }>(`/members/${member.id}/contact`, { method: "PUT", json: { facebook, ...(phone ? { phone } : {}) } });
+    if (!saved.data.phone) return { error: "ใส่เบอร์โทรของคุณก่อนสมัคร" };
     await api(`/members/${member.id}/${solo ? `solo/${encodeURIComponent(id)}` : `tournaments/${encodeURIComponent(id)}`}/join`, {
       method: "POST",
       json: {
