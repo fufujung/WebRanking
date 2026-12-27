@@ -17,6 +17,7 @@ delete process.env.DISCORD_WEBHOOK_URL;
 execSync("npx prisma db push --skip-generate", { stdio: "ignore", env: process.env });
 
 const { createApp } = await import("./app.js");
+const { RANK_PROOF } = await import("./fixtures/rankProof.js");
 const { createApiKey } = await import("./lib/apiKeys.js");
 const { prisma } = await import("./lib/db.js");
 const { remindDueMatches, pruneRead, KEEP_READ_MS, backfillSoloDrawAlerts } = await import("./lib/notifications.js");
@@ -195,7 +196,7 @@ describe("solo draw", () => {
     for (let i = 0; i < 7; i++) {
       const id = discord();
       const player = (await ok("POST", `/players/discord/${id}/claim`, { uid: `7700${i}`, name: `Draw${i}` })).id;
-      await ok("POST", `/members/${id}/solo/${t.id}`, { playerId: player, position: positions[i], rank: ranks[i % ranks.length] });
+      await ok("POST", `/members/${id}/solo/${t.id}`, { playerId: player, position: positions[i], rank: ranks[i % ranks.length], rankProofUrl: RANK_PROOF });
       people.push(id);
     }
     const draw = await ok("POST", `/tournaments/${t.id}/solo/draw`);

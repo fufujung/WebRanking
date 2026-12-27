@@ -70,6 +70,17 @@ if (process.argv[2] === "--fixture-api") {
       await new Promise((r) => setTimeout(r, 100));
     }
     const f = JSON.parse(fs.readFileSync(fixtureFile, "utf8"));
+    // A rank screenshot: the browser attaches the file; API-made sign-ups upload it once and reuse the URL.
+    const rankPng = path.join(root, "e2e/fixture-logo.png");
+    let proofUrl;
+    const apiRankProof = async () => {
+      if (proofUrl) return proofUrl;
+      const form = new FormData();
+      form.append("image", new Blob([fs.readFileSync(rankPng)], { type: "image/png" }), "rank.png");
+      const res = await fetch(`${f.api}/api/v1/uploads`, { method: "POST", headers: { "X-API-Key": f.key }, body: form });
+      assert.equal(res.status, 201, await res.clone().text());
+      return (proofUrl = (await res.json()).url);
+    };
     const socket = net.createServer().listen(0, "127.0.0.1"); await once(socket, "listening");
     const port = socket.address().port; await new Promise((r) => socket.close(r));
     const base = `http://127.0.0.1:${port}`;
@@ -78,6 +89,9 @@ if (process.argv[2] === "--fixture-api") {
     browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
     const errors = [];
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    // /uploads is rewritten to the API address the web was built with, not this run's API: serve the uploaded rank picture here.
+    const servePictures = (ctx) => ctx.route("**/uploads/*", (route) => route.fulfill({ contentType: "image/png", body: fs.readFileSync(rankPng) }));
+    await servePictures(context);
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("response", (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
@@ -187,15 +201,20 @@ if (process.argv[2] === "--fixture-api") {
     }
     await page.goto(base + `/tournaments/${f.solo.id}`);
     await page.getByText(/Solo Tournament/).first().waitFor();
-    await page.locator(".tournament-join-action").getByRole("link", { name: "กรอกข้อมูลผู้เล่น" }).click();
-    await page.waitForURL(/\/me\/player/);
-    const profile = page.locator("form").filter({ has: page.locator('input[name="playerId"]') }).first();
-    await profile.locator('select[name="position"]').selectOption("GUARD");
-    await profile.locator('select[name="inGameRank"]').selectOption("Gold");
-    await profile.getByRole("button", { name: "บันทึกโปรไฟล์" }).click();
-    await page.waitForURL(base + `/tournaments/${f.solo.id}`);
-    await page.locator('.tournament-join-action input[name="facebook"]').fill("https://www.facebook.com/e2e.player");
-    await page.locator(".tournament-join-action").getByRole("button", { name: "Join Tournament", exact: true }).click();
+    // Solo sign-up asks the position, the rank again and a rank screenshot right on the tournament page.
+    const join = page.locator(".tournament-join-action");
+    await join.locator('select[name="position"]').selectOption("GUARD");
+    await join.locator(".rank-pick label", { hasText: "Gold" }).click();
+    await join.locator('input[name="facebook"]').fill("https://www.facebook.com/e2e.player");
+    assert.equal(await join.getByRole("button", { name: "Join Tournament", exact: true }).isDisabled(), true, "no rank picture, no Join");
+    await join.locator('.rank-proof-field input[type="file"]').setInputFiles(rankPng);
+    await join.locator('.rank-proof-field img').waitFor();
+    await join.screenshot({ path: path.join(out, "solo-join-rank-proof-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "the sign-up form fits a phone");
+    await join.screenshot({ path: path.join(out, "solo-join-rank-proof-mobile.png") });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await join.getByRole("button", { name: "Join Tournament", exact: true }).click();
     await page.locator(".tournament-join-action .success").waitFor();
     await page.reload(); await page.locator(".tournament-join-action .success").waitFor();
     // The player changes their own sign-up: in-game name and rank.
@@ -203,6 +222,10 @@ if (process.argv[2] === "--fixture-api") {
     await edit.locator("summary").click();
     await edit.locator('input[name="name"]').fill("Browser Captain Renamed");
     await edit.locator('select[name="rank"]').selectOption("Silver");
+    await edit.getByRole("button", { name: "บันทึก", exact: true }).click();
+    await edit.getByText("แนบรูปหน้าแรงค์ในเกมด้วย", { exact: false }).waitFor();
+    await edit.locator('.rank-proof-field input[type="file"]').setInputFiles(rankPng);
+    await edit.locator('.rank-proof-field img').waitFor();
     await edit.getByRole("button", { name: "บันทึก", exact: true }).click();
     await page.getByText("บันทึกการแก้ไขแล้ว").waitFor();
     await page.reload();
@@ -212,7 +235,7 @@ if (process.argv[2] === "--fixture-api") {
     console.log("PASS Solo: player edits own name and rank after joining");
     await page.locator(".tournament-join-action").getByRole("button", { name: "ถอนชื่อ", exact: true }).click();
     await page.locator(".tournament-join-action").getByRole("button", { name: "Join Tournament", exact: true }).waitFor();
-    console.log("PASS Solo: setup redirect, saved profile, one-click join, reload and withdrawal");
+    console.log("PASS Solo: join picks the rank again with a rank picture; reload and withdrawal");
     await page.goto(base + `/tournaments/${f.normal.id}`);
     await page.locator(".tournament-join-action").getByRole("link", { name: "สร้างทีม", exact: true }).click();
     await page.waitForURL(/\/teams\/new/);
@@ -255,6 +278,7 @@ if (process.argv[2] === "--fixture-api") {
     await page.getByRole("button", { name: "ค้นหา", exact: true }).waitFor();
     // Create the solo event through the same admin form as any tournament.
     const adminCtx = await browser.newContext();
+    await servePictures(adminCtx);
     const expires = String(Date.now() + 3600000);
     const signature = createHmac("sha256", secret).update(expires).digest("hex");
     await adminCtx.addCookies([{ name: "tr_admin", value: `${expires}.${signature}`, url: base }]);
@@ -275,7 +299,7 @@ if (process.argv[2] === "--fixture-api") {
     for (const [i, p] of f.soloPlayers.entries()) {
       const res = await fetch(`${f.api}/api/v1/members/${p.discordId}/solo/${soloId}`, {
         method: "POST", headers: { "X-API-Key": f.key, "Content-Type": "application/json" },
-        body: JSON.stringify({ playerId: p.id, position: i % 2 ? "CENTER" : "GUARD", rank: i % 2 ? "Gold" : "Silver" }),
+        body: JSON.stringify({ playerId: p.id, position: i % 2 ? "CENTER" : "GUARD", rank: i % 2 ? "Gold" : "Silver", rankProofUrl: await apiRankProof() }),
       });
       assert.equal(res.status, 200, await res.text());
     }
@@ -289,6 +313,11 @@ if (process.argv[2] === "--fixture-api") {
     const draw = admin.locator(".solo-admin");
     await draw.getByText("ลงทะเบียนเดี่ยว 6 คน", { exact: true }).waitFor();
     await draw.getByText(/สุ่มได้ 2 ทีม.*สำรอง 2 คน/).waitFor();
+    // Organizers open each player's rank picture from the sign-up list.
+    await draw.locator("summary", { hasText: "รายชื่อผู้ลงทะเบียน" }).click();
+    assert.equal(await draw.locator("table .rank-proof-link").count(), 6, "every sign-up shows its rank picture");
+    assert.match(await draw.locator("table .rank-proof-link").first().getAttribute("href"), /^\/uploads\//);
+    await admin.screenshot({ path: path.join(out, "solo-admin-rank-proof.png"), fullPage: true });
     await draw.getByRole("button", { name: /สุ่มทีม$/ }).click();
     await draw.locator(".solo-team").first().waitFor();
     assert.equal(await draw.locator(".solo-team").count(), 2);

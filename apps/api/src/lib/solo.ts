@@ -15,6 +15,7 @@ import { serial } from "./competition.js";
 import { assertOneCharacterPerGame } from "./members.js";
 import { findByUid, renamePlayer } from "./players.js";
 import { notifyDraw, safely } from "./notifications.js";
+import { uploadedFilePath } from "./uploads.js";
 
 /** Used while the tournament's game has no ranks set: Kuroko's season ranks, lowest first. */
 export { DEFAULT_SOLO_RANKS };
@@ -31,7 +32,16 @@ export const signupInput = z.object({
   rank: z.string().trim().min(1).max(30),
   /** The in-game name, when the member keeps the same character and the name changed in the game. */
   name: z.string().trim().min(1).max(100).optional(),
+  /** A screenshot of the rank in the game (an /uploads/... URL). Needed for a new sign-up and whenever the rank changes. */
+  rankProofUrl: z.string().trim().max(200).optional().nullable(),
 });
+
+/** The rank screenshot must be one of this site's uploaded images, so nobody links pictures from elsewhere. */
+function rankProof(url: string | null | undefined) {
+  if (!url) return null;
+  if (!uploadedFilePath(url)) throw fail(400, "Unknown rank picture", "ไม่พบรูปแรงค์ที่แนบมา อัปโหลดรูปใหม่อีกครั้ง");
+  return url;
+}
 
 const confirmInput = z.object({
   teams: z.array(z.array(z.string().min(1)).min(1)).min(1),
@@ -71,7 +81,7 @@ export async function soloView(tournamentId: string) {
   ]);
   const config = await configFor(t.gameId);
   const onTeam = new Set(rostered.map((r) => r.playerId));
-  const signups = rows.map((r) => ({ ...r.player, playerId: r.player.id, discordId: r.discordId, position: r.position, rank: r.rank, signedUpAt: r.createdAt, onTeam: onTeam.has(r.player.id) }));
+  const signups = rows.map((r) => ({ ...r.player, playerId: r.player.id, discordId: r.discordId, position: r.position, rank: r.rank, rankProofUrl: r.rankProofUrl, signedUpAt: r.createdAt, onTeam: onTeam.has(r.player.id) }));
   return {
     entryMode: t.entryMode,
     teamSize: t.teamSize,
@@ -111,7 +121,12 @@ export async function signUp(discordId: string, tournamentId: string, body: unkn
     if (savedProfileOnly && current) return;
     const config = await configFor(t.gameId, tx);
     if (!config.allowSolo) throw fail(409, "Solo disabled for this game", "เกมนี้ปิดรับสมัครเดี่ยว");
-    const input = signupInput.parse(savedProfileOnly ? { playerId, position: config.positions.length ? player.role : "ALL", rank: player.inGameRank } : body);
+    // A quick Join keeps the saved position, but the rank is always picked again: ranks change between tournaments.
+    const input = signupInput.parse(savedProfileOnly ? { position: config.positions.length ? player.role ?? "" : "ALL", ...(body as object), playerId } : body);
+    // Every sign-up shows the rank with a screenshot; a later edit keeps the picture unless the rank changes.
+    const proof = rankProof(input.rankProofUrl);
+    const sameRank = current?.playerId === player.id && current.rank === input.rank;
+    if (!proof && !sameRank) throw fail(400, "Attach a picture of your rank", "แนบรูปหน้าแรงค์ในเกมด้วย (ต้องแนบทุกครั้งที่สมัครหรือเปลี่ยนแรงค์)");
     if (t.status === "COMPLETED") throw fail(409, "Tournament completed", "รายการนี้สิ้นสุดแล้ว");
     if (!t.registrationOpen) throw fail(409, "Registration is closed", "ปิดรับสมัครแล้ว");
     if (await tx.tournamentEntry.count({ where: { tournamentId } })) {
@@ -127,7 +142,7 @@ export async function signUp(discordId: string, tournamentId: string, body: unkn
     await assertOnSeason(tx, t, [player.id]);
     // Switching character replaces the earlier sign-up of this account.
     await tx.soloSignup.deleteMany({ where: { tournamentId, discordId, playerId: { not: player.id } } });
-    const data = { position: input.position, rank: input.rank, discordId };
+    const data = { position: input.position, rank: input.rank, discordId, ...(proof ? { rankProofUrl: proof } : {}) };
     await tx.soloSignup.upsert({
       where: { tournamentId_playerId: { tournamentId, playerId: player.id } },
       create: { tournamentId, playerId: player.id, ...data },
@@ -178,6 +193,7 @@ const substituteInput = z.object({
   position: z.string().trim().min(1).max(60),
   rank: z.string().trim().min(1).max(30),
   discordId: z.string().trim().regex(/^\d{5,25}$/).optional().nullable().or(z.literal("")),
+  rankProofUrl: z.string().trim().max(200).optional().nullable(),
 });
 
 /**
@@ -220,7 +236,8 @@ export async function addSubstitute(tournamentId: string, body: unknown) {
     }
     await assertNotOnTeam(tx, tournamentId, player.id, account);
     await assertOnSeason(tx, t, [player.id]);
-    const data = { position: input.position, rank: input.rank, discordId: account };
+    const proof = rankProof(input.rankProofUrl);
+    const data = { position: input.position, rank: input.rank, discordId: account, ...(proof ? { rankProofUrl: proof } : {}) };
     await tx.soloSignup.upsert({
       where: { tournamentId_playerId: { tournamentId, playerId: player.id } },
       create: { tournamentId, playerId: player.id, ...data },

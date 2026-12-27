@@ -980,10 +980,14 @@ const apiCall = (method, url, body) =>
     return r.json();
   });
 const soloPlan = [["GUARD", "เจ้าแห่ง ZONE"], ["FORWARD", "แม่ทัพไร้มงกุฎ"], ["GUARD", "ซูเปอร์สตาร์ ม.ปลาย"], ["FORWARD", "รุ่นแห่งปาฏิหาริย์"], ["ALL", "แม่ทัพไร้มงกุฎ"]];
+// Every sign-up carries a screenshot of the rank (uploaded to the site once, reused here).
+const proofForm = new FormData();
+proofForm.append("image", new Blob([fs.readFileSync(LOGO)], { type: "image/png" }), "rank.png");
+const rankProofUrl = (await (await fetch(`${API}/api/v1/uploads`, { method: "POST", headers: { "X-API-Key": WEB_KEY }, body: proofForm })).json()).url;
 for (const [i, [position, rank]] of soloPlan.entries()) {
   const discord = `68${uniq}00000${i}`;
   const p = await apiCall("POST", `/players/discord/${discord}/claim`, { uid: `69${uniq}${i}`, name: `Solo${i}-${uniq}` });
-  await apiCall("POST", `/members/${discord}/solo/${soloId}`, { playerId: p.id, position, rank });
+  await apiCall("POST", `/members/${discord}/solo/${soloId}`, { playerId: p.id, position, rank, rankProofUrl });
 }
 step("SOLO tournament created with in-game ranks; 5 players signed up");
 

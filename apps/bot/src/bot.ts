@@ -72,7 +72,7 @@ import type { BracketMatch, Draft, Match, MatchDetail, Page, PlayerDetail, Ranke
 
 const SAVE = "✅";
 /** Button actions handled by the tournament manager. */
-const TOUR_ACTIONS = new Set(["tso", "tsx", "tdw", "tdc", "tci", "tsr", "two", "tdp", "tad", "taw", "tro", "trs", "tsd", "tst", "tls", "treg", "tmy", "ted", "tcp", "twd", "tep", "ten", "tba", "tbs"]);
+const TOUR_ACTIONS = new Set(["tso", "tsp", "tsx", "tdw", "tdc", "tci", "tsr", "two", "tdp", "tad", "taw", "tro", "trs", "tsd", "tst", "tls", "treg", "tmy", "ted", "tcp", "twd", "tep", "ten", "tba", "tbs"]);
 const WEEK = 7 * 24 * 3600_000;
 
 type MemberLike = Pick<GuildMember, "permissions" | "roles"> | { permissions: unknown; roles: string[] | unknown } | null;
@@ -153,7 +153,7 @@ export class TournamentBot {
     this.settings = new JsonStore(path.join(opts.dataDir, "settings.json"));
     this.pending = new JsonStore(path.join(opts.dataDir, "pending.json"));
     this.pending.prune((p) => Date.now() - p.createdAt < 4 * WEEK);
-    this.tour = new TourManager({ api: this.api, dataDir: opts.dataDir, siteUrl: opts.siteUrl, log: this.log, now: opts.now });
+    this.tour = new TourManager({ api: this.api, dataDir: opts.dataDir, siteUrl: opts.siteUrl, log: this.log, now: opts.now, download: this.download });
     this.pool = new PoolManager({ api: this.api, dataDir: opts.dataDir, siteUrl: opts.siteUrl, log: this.log, random: opts.random });
     this.blacklist = new BlacklistCommands(this.api, opts.siteUrl);
     this.season = new SeasonCommands(this.api, opts.siteUrl);

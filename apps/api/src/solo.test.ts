@@ -17,6 +17,7 @@ delete process.env.DISCORD_WEBHOOK_URL;
 execSync("npx prisma db push --skip-generate", { stdio: "ignore", env: process.env });
 
 const { createApp } = await import("./app.js");
+const { RANK_PROOF } = await import("./fixtures/rankProof.js");
 const { createApiKey } = await import("./lib/apiKeys.js");
 const { prisma } = await import("./lib/db.js");
 const { balanceTeams, positionGap } = await import("./lib/solo.js");
@@ -127,13 +128,13 @@ describe("SOLO tournament", () => {
 
   test("members sign up with position and rank; checks ownership, rank and switching", async () => {
     for (const [i, { discord, player }] of ids.entries()) {
-      await ok("POST", `/members/${discord}/solo/${tid}`, { playerId: player, position: positions[i], rank: ranks[i % 4] });
+      await ok("POST", `/members/${discord}/solo/${tid}`, { playerId: player, position: positions[i], rank: ranks[i % 4], rankProofUrl: RANK_PROOF });
     }
-    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: ids[1].player, position: "GUARD", rank: "Gold" })).status, 403);
-    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: ids[0].player, position: "GUARD", rank: "Mythic" })).status, 400);
-    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: ids[0].player, position: "SNIPER", rank: "Gold" })).status, 400);
+    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: ids[1].player, position: "GUARD", rank: "Gold", rankProofUrl: RANK_PROOF })).status, 403);
+    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: ids[0].player, position: "GUARD", rank: "Mythic", rankProofUrl: RANK_PROOF })).status, 400);
+    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: ids[0].player, position: "SNIPER", rank: "Gold", rankProofUrl: RANK_PROOF })).status, 400);
     // Changing position again updates the same sign-up.
-    const view = await ok("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: ids[0].player, position: "ALL", rank: "Diamond" });
+    const view = await ok("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: ids[0].player, position: "ALL", rank: "Diamond", rankProofUrl: RANK_PROOF });
     assert.equal(view.signups.length, 7);
     assert.equal(view.signups.find((s: { playerId: string }) => s.playerId === ids[0].player).position, "ALL");
     assert.equal((await ok("GET", `/players/${ids[0].player}`)).role, "ALL", "the position picked is the player's position on the website too");
@@ -144,24 +145,57 @@ describe("SOLO tournament", () => {
     // Leaving and coming back.
     await ok("DELETE", `/members/${ids[6].discord}/solo/${tid}`);
     assert.equal((await ok("GET", `/tournaments/${tid}/solo`)).signups.length, 6);
-    await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Bronze" });
+    await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Bronze", rankProofUrl: RANK_PROOF });
+  });
+
+  test("every sign-up and every rank change comes with a rank picture from this site", async () => {
+    const me = ids[6];
+    const signup = () => prisma.soloSignup.findFirstOrThrow({ where: { tournamentId: tid, playerId: me.player } });
+    await ok("DELETE", `/members/${me.discord}/solo/${tid}`);
+    const missing = await call("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "CENTER", rank: "Bronze" });
+    assert.equal(missing.status, 400, "a new sign-up needs the picture");
+    assert.match(missing.body.message ?? missing.body.error ?? "", /แนบรูป|picture/i);
+    assert.equal((await call("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "CENTER", rank: "Bronze", rankProofUrl: "https://evil.example/x.png" })).status, 400, "only images uploaded to the site");
+    assert.equal((await call("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "CENTER", rank: "Bronze", rankProofUrl: "/uploads/not-there.png" })).status, 400);
+    const view = await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "CENTER", rank: "Bronze", rankProofUrl: RANK_PROOF });
+    assert.equal(view.signups.find((s: { playerId: string }) => s.playerId === me.player).rankProofUrl, RANK_PROOF, "organizers see the picture");
+    // Changing only the position keeps the picture; a new rank needs a new one.
+    await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Bronze" });
+    assert.equal((await signup()).rankProofUrl, RANK_PROOF);
+    assert.equal((await call("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Gold" })).status, 400);
+    assert.equal((await signup()).rank, "Bronze");
+    await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "CENTER", rank: "Bronze", rankProofUrl: RANK_PROOF });
+  });
+
+  test("a quick Join picks the rank again instead of reusing the saved one", async () => {
+    const discord = "555000000000000077";
+    const player = (await ok("POST", `/players/discord/${discord}/claim`, { uid: "91077", name: "Solo77" })).id;
+    await prisma.player.update({ where: { id: player }, data: { role: "GUARD", inGameRank: "Bronze" } });
+    assert.equal((await call("POST", `/members/${discord}/solo/${tid}/join`, { playerId: player })).status, 400, "no rank, no sign-up: the saved one may be old");
+    assert.equal((await call("POST", `/members/${discord}/solo/${tid}/join`, { playerId: player, rank: "Diamond" })).status, 400, "no picture");
+    await ok("POST", `/members/${discord}/solo/${tid}/join`, { playerId: player, rank: "Diamond", rankProofUrl: RANK_PROOF });
+    const row = await prisma.soloSignup.findFirstOrThrow({ where: { tournamentId: tid, playerId: player } });
+    assert.equal(row.rank, "Diamond");
+    assert.equal(row.position, "GUARD", "the saved position is kept");
+    assert.equal((await ok("GET", `/players/${player}`)).inGameRank, "Diamond", "the profile follows the newest rank");
+    await ok("DELETE", `/members/${discord}/solo/${tid}`);
   });
 
   test("a signed-up player renames their own character; old name kept, taken names and switches refused", async () => {
     const me = ids[5];
-    const view = await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Gold", name: "Solo5 New" });
+    const view = await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Gold", rankProofUrl: RANK_PROOF, name: "Solo5 New" });
     const mine = view.signups.find((s: { playerId: string }) => s.playerId === me.player);
     assert.equal(mine.name, "Solo5 New");
     assert.equal(mine.rank, "Gold");
     const player = await ok("GET", `/players/${me.player}`);
     assert.ok(JSON.stringify(player).includes("Solo5"), "the old name stays in the history");
     // Someone else's name is refused, and nothing changes.
-    const taken = await call("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Silver", name: "Solo4" });
+    const taken = await call("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Silver", rankProofUrl: RANK_PROOF, name: "Solo4" });
     assert.equal(taken.status, 409);
     assert.equal((await ok("GET", `/tournaments/${tid}/solo`)).signups.find((s: { playerId: string }) => s.playerId === me.player).rank, "Gold");
     // Only the owner can rename.
-    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Gold", name: "Hacked" })).status, 403);
-    await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Bronze", name: "Solo5" });
+    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Gold", rankProofUrl: RANK_PROOF, name: "Hacked" })).status, 403);
+    await ok("POST", `/members/${me.discord}/solo/${tid}`, { playerId: me.player, position: "FORWARD", rank: "Bronze", rankProofUrl: RANK_PROOF, name: "Solo5" });
   });
 
   test("positions: one of four, set from Discord, typed any common way, older text tidied", async () => {
@@ -199,7 +233,7 @@ describe("SOLO tournament", () => {
 
   test("a team tournament refuses solo sign-ups", async () => {
     const team = await ok("POST", "/tournaments", { name: "Team Cup", startDate: new Date().toISOString(), registrationOpen: true });
-    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${team.id}`, { playerId: ids[0].player, position: "ALL", rank: "Gold" })).status, 409);
+    assert.equal((await call("POST", `/members/${ids[0].discord}/solo/${team.id}`, { playerId: ids[0].player, position: "ALL", rank: "Gold", rankProofUrl: RANK_PROOF })).status, 409);
   });
 
   test("the draw proposes full teams and a reserve, then confirmed teams become entries", async () => {
@@ -212,7 +246,7 @@ describe("SOLO tournament", () => {
     const teams = draw.teams.map((t: { players: { playerId: string }[] }) => t.players.map((p) => p.playerId));
     assert.equal((await call("POST", `/tournaments/${tid}/solo/teams`, { teams: [teams[0], teams[1].slice(0, 2)], revision: draw.revision })).status, 400);
     // Editing after preview invalidates it, even if the same players remain.
-    await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "ALL", rank: "Gold" });
+    await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "ALL", rank: "Gold", rankProofUrl: RANK_PROOF });
     const stale = await call("POST", `/tournaments/${tid}/solo/teams`, { teams, revision: draw.revision });
     assert.equal(stale.status, 409);
     assert.equal(stale.body.details.staleDraw, true);
@@ -232,7 +266,7 @@ describe("SOLO tournament", () => {
     assert.equal(detail.players.length, 3);
     assert.equal((await ok("GET", `/players/${ids[0].player}`)).teamId, null);
     // Sign-ups are closed after the draw.
-    assert.equal((await call("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Gold" })).status, 409);
+    assert.equal((await call("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Gold", rankProofUrl: RANK_PROOF })).status, 409);
     // Drawing again must replace on purpose; the old drawn teams are removed.
     const again = await call("POST", `/tournaments/${tid}/solo/teams`, { teams, revision: fresh.revision });
     assert.equal(again.status, 409);
@@ -278,7 +312,7 @@ describe("SOLO tournament", () => {
     const slotsOf = (b: { matches: { id: string; teamA: { id: string } | null; teamB: { id: string } | null }[] }) =>
       JSON.stringify(b.matches.map((m) => [m.id, m.teamA?.id, m.teamB?.id]));
     // Closed: nobody can sign up, and the organizer's add still works (it never needs sign-ups open).
-    assert.equal((await call("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Gold" })).status, 409);
+    assert.equal((await call("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Gold", rankProofUrl: RANK_PROOF })).status, 409);
     const opened = await ok("PATCH", `/tournaments/${tid}`, { registrationOpen: true });
     assert.equal(opened.registrationOpen, true);
     assert.equal(opened.bracketStatus, "LIVE");
@@ -286,17 +320,17 @@ describe("SOLO tournament", () => {
     assert.equal(view.substitutesOpen, true);
     assert.equal(view.registrationOpen, false, "the normal pre-draw sign-up stays closed");
     // A player not on a team signs up (or changes their details) as a substitute.
-    await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Diamond" });
+    await ok("POST", `/members/${ids[6].discord}/solo/${tid}`, { playerId: ids[6].player, position: "CENTER", rank: "Diamond", rankProofUrl: RANK_PROOF });
     // A new member signs up after the draw.
     const lateDiscord = "555000000000000099";
     const late = (await ok("POST", `/players/discord/${lateDiscord}/claim`, { uid: "91999", name: "LateSub" })).id;
-    view = await ok("POST", `/members/${lateDiscord}/solo/${tid}`, { playerId: late, position: "ALL", rank: "Silver" });
+    view = await ok("POST", `/members/${lateDiscord}/solo/${tid}`, { playerId: late, position: "ALL", rank: "Silver", rankProofUrl: RANK_PROOF });
     assert.ok(view.substitutes.some((s: { playerId: string }) => s.playerId === late));
     assert.ok(view.substitutes.some((s: { playerId: string }) => s.playerId === ids[6].player));
     // Someone already on a team cannot sign up again as a substitute.
     const onTeam = before.teams[1].roster[0];
     const member = ids.find((x) => x.player === onTeam.playerId)!;
-    const refused = await call("POST", `/members/${member.discord}/solo/${tid}`, { playerId: member.player, position: "ALL", rank: "Gold" });
+    const refused = await call("POST", `/members/${member.discord}/solo/${tid}`, { playerId: member.player, position: "ALL", rank: "Gold", rankProofUrl: RANK_PROOF });
     assert.equal(refused.status, 409);
     assert.match(refused.body.messageTh ?? refused.body.error ?? JSON.stringify(refused.body), /ทีม|team/i);
     // The organizer types in a player who never signed up.
@@ -333,7 +367,7 @@ describe("SOLO tournament", () => {
     assert.equal(slotsOf(await ok("GET", `/tournaments/${tid}/bracket`)), slotsOf(bracketBefore));
     // Closing again stops sign-ups.
     await ok("PATCH", `/tournaments/${tid}`, { registrationOpen: false });
-    assert.equal((await call("POST", `/members/${lateDiscord}/solo/${tid}`, { playerId: late, position: "ALL", rank: "Silver" })).status, 409);
+    assert.equal((await call("POST", `/members/${lateDiscord}/solo/${tid}`, { playerId: late, position: "ALL", rank: "Silver", rankProofUrl: RANK_PROOF })).status, 409);
   });
 
   test("a scoreboard name on a drawn team counts for its rostered player", async () => {
@@ -386,7 +420,7 @@ test("prediction-only members need no character; configured games isolate profil
   await ok("POST", `/members/${discord}/player-profile`, { playerId: first.id, position: "ATTACK", inGameRank: "Expert" });
   await ok("POST", `/members/${discord}/player-profile`, { playerId: second.id, position: "ALL", inGameRank: "Silver" });
   const cup = await ok("POST", "/tournaments", { name: "Configured Cup", gameId: a.id, startDate: "2030-01-01", entryMode: "SOLO", registrationOpen: true });
-  await ok("POST", `/members/${discord}/solo/${cup.id}/join`, { playerId: first.id });
+  await ok("POST", `/members/${discord}/solo/${cup.id}/join`, { playerId: first.id, rank: "Expert", rankProofUrl: RANK_PROOF });
   assert.deepEqual((await ok("GET", `/members/${discord}/registrations?gameId=${a.id}`)).data.map((t: any) => t.id), [cup.id]);
   assert.deepEqual((await ok("GET", `/members/${discord}/registrations?gameId=${b.id}`)).data, []);
   const renamed = await ok("PATCH", `/games/${a.id}`, { ranks: configured.rankSettings.map((r: any) => ({ id: r.id, name: r.name === "Expert" ? "Master" : r.name, iconUrl: r.iconUrl })) });

@@ -15,7 +15,7 @@ export async function SoloSection({ t }: { t: TournamentDetail }) {
   const reserves = Math.max(0, solo.signups.length - teams * solo.teamSize);
   return (
     <section className="mt solo-section">
-      {current && mine.length > 0 && ((solo.registrationOpen && !solo.drawn && t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE") || (solo.substitutesOpen && !current.onTeam)) && <details className="card"><summary>แก้ไขข้อมูลการสมัครเดี่ยว</summary><SoloForm tournamentId={t.id} ranks={solo.ranks} positions={solo.positions} current={{ playerId: current.playerId, position: current.position, rank: current.rank }} characters={mine.map((p) => ({ id: p.id, label: `${p.name}${p.uid ? ` (UID ${p.uid})` : ""}` }))} /></details>}
+      {current && mine.length > 0 && ((solo.registrationOpen && !solo.drawn && t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE") || (solo.substitutesOpen && !current.onTeam)) && <details className="card"><summary>แก้ไขข้อมูลการสมัครเดี่ยว</summary><SoloForm tournamentId={t.id} ranks={solo.ranks} positions={solo.positions} current={{ playerId: current.playerId, position: current.position, rank: current.rank, rankProofUrl: current.rankProofUrl }} characters={mine.map((p) => ({ id: p.id, label: `${p.name}${p.uid ? ` (UID ${p.uid})` : ""}` }))} /></details>}
       {solo.drawn && (solo.substitutesOpen || (solo.substitutes?.length ?? 0) > 0) && (
         <>
           <h2 className="mt" id="substitutes">

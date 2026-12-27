@@ -16,6 +16,7 @@ delete process.env.ANTHROPIC_API_KEY;
 delete process.env.DISCORD_WEBHOOK_URL;
 execSync("npx prisma db push --skip-generate", { stdio: "pipe", env: process.env });
 const { createApp } = await import("./app.js");
+const { RANK_PROOF } = await import("./fixtures/rankProof.js");
 const { createApiKey } = await import("./lib/apiKeys.js");
 const { prisma } = await import("./lib/db.js");
 const { backfillPlayerRanks } = await import("./lib/playerRegistration.js");
@@ -147,7 +148,7 @@ test("solo joins require owned, valid saved details; draw capacity never limits 
   const a = await prisma.player.create({ data: { name: "Solo A", gameId: game.id, discordId: String(++nextAccount) } });
   const b = await prisma.player.create({ data: { name: "Solo B", gameId: game.id, discordId: String(++nextAccount) } });
   const t = await tournament("Solo cup", game.id, { entryMode: "SOLO", maxTeams: 2, teamSize: 2 });
-  const join = (p: typeof a) => call("POST", `/members/${p.discordId}/solo/${t.id}/join`, { playerId: p.id, position: "CENTER", rank: "Gold" });
+  const join = (p: typeof a) => call("POST", `/members/${p.discordId}/solo/${t.id}/join`, { playerId: p.id, rank: "Gold", rankProofUrl: RANK_PROOF });
   assert.equal((await join(a)).status, 400, "request cannot replace missing saved profile");
   assert.equal((await call("POST", `/members/${b.discordId}/player-profile`, { playerId: a.id, position: "GUARD", inGameRank: "Gold" })).status, 403);
   assert.equal((await call("POST", `/members/${a.discordId}/player-profile`, { playerId: a.id, position: "GUARD", inGameRank: "Retired" })).status, 400);
