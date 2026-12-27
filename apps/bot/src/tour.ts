@@ -378,7 +378,7 @@ const textBox = (id: string, required: boolean, max: number, value?: string, pla
 /** The three boxes of one player: character name, UID and server. */
 function playerLabels(prefix: string, p?: Partial<PlayerInput>) {
   return [
-    new LabelBuilder().setLabel(`${prefix}ชื่อตัวละคร`.slice(0, 45)).setDescription("ต้องตรงกับชื่อในสกอร์บอร์ด").setTextInputComponent(textBox("name", true, 100, p?.name, "เช่น Bank")),
+    new LabelBuilder().setLabel(`${prefix}ชื่อตัวละคร`.slice(0, 45)).setDescription("พิมพ์ให้ตรงกับในเกมทุกตัว ภาษาไทยได้ บอทใช้จับคู่แต้มรายคน").setTextInputComponent(textBox("name", true, 100, p?.name, "เช่น Bank")),
     new LabelBuilder().setLabel("UID").setTextInputComponent(textBox("uid", true, 40, p?.uid, "เช่น 812345678")),
     new LabelBuilder().setLabel("Server").setTextInputComponent(textBox("server", true, 40, p?.server, "เช่น Asia")),
   ];
@@ -533,6 +533,12 @@ export class TourManager {
       b.teams.find((t) => t.roster.some((r) => r.discordId === userId) || (t.memberDiscordIds ?? []).includes(userId)) ??
       null
     );
+  }
+
+  /** Is this user an organizer of the tournament (by its Discord setup)? */
+  isOrganizerOf(tournamentId: string, userId: string, info: MemberInfo) {
+    const tour = this.tours.get(tournamentId);
+    return Boolean(tour && this.isOrganizer(tour, userId, info));
   }
 
   /** Can this user confirm a result posted by `posterTeamId`? The other team, or an organizer. */

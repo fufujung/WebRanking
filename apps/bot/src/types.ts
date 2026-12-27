@@ -11,6 +11,14 @@ export interface DraftPlayer extends Record<StatKey, number> {
   side: "A" | "B";
   rating: number | null;
   award: Award | null;
+  /** The name as read off the scoreboard. */
+  readName?: string;
+  /** Every reading of the row's name. */
+  readings?: string[];
+  /** The reader wasn't sure this row is this player. */
+  unsure?: boolean;
+  /** A person picked this row's player with 👤 ใครเป็นใคร. */
+  picked?: boolean;
 }
 export interface Draft {
   teamAId: string | null;
@@ -21,6 +29,8 @@ export interface Draft {
   scoreB: number;
   games: { scoreA: number; scoreB: number; imageUrl: string | null; players: DraftPlayer[] }[];
   warnings: string[];
+  /** Game numbers (from 1) where a stat box couldn't be read and became 0. */
+  unreadGames?: number[];
   notes: string;
 }
 

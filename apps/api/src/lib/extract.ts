@@ -21,6 +21,8 @@ export const readPlayer = z.object({
   stl: statNumber,
   ast: statNumber,
   lbr: statNumber,
+  /** Every way the free reader read the name (English and Thai letters, dark and light ink); matched against the roster. */
+  readings: z.array(z.string()).optional(),
 });
 export const readGame = z.object({
   allyScore: statNumber,

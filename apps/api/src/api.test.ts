@@ -607,6 +607,48 @@ describe("reading results from images", () => {
     assert.equal((await call("GET", "/api/v1/players?limit=200")).body.total, players, "reading creates nobody");
   });
 
+  test("a reading a person matched to a player is remembered: the next scoreboard finds them by it", async () => {
+    const tour = (await call("POST", "/api/v1/tournaments", { name: "Read Name Cup", startDate: "2026-10-01" })).body;
+    const one = (await call("POST", "/api/v1/teams", { name: "RN ทีม 1" })).body;
+    const two = (await call("POST", "/api/v1/teams", { name: "RN ทีม 2" })).body;
+    for (const [team, players] of [
+      [one, [["MooPriao", "201"], ["xSEASON", "202"], ["Hee.Hom", "203"]]],
+      [two, [["KIMZZ", "301"], ["ซำจั๋ง", "302"], ["PB.Hub", "303"]]],
+    ] as const) {
+      await call("POST", `/api/v1/tournaments/${tour.id}/entries`, { teamId: team.id });
+      await call("PUT", `/api/v1/tournaments/${tour.id}/entries/${team.id}/roster`, { players: players.map(([name, uid]) => ({ name, uid })), override: true });
+    }
+    // The in-game names differ from the sign-ups: the reader gets junk for two of team 1, one Thai reading right for team 2.
+    const g = board(["KHMI.", "olJsno", "xSEASON"], ["IKIMZZ", "rial", "EN SO"], 20, 10, "WIN");
+    g.players[4] = { ...g.players[4], readings: ["rial", "ซำจั๋ง"] } as any;
+    fakeRead({ teamA: "", teamB: "", seriesScoreA: null, seriesScoreB: null, games: [g], notes: "" });
+    const read = async () => (await call("POST", "/api/v1/extract/series", { imageUrls: [await upload()], text: "", teamAId: one.id, teamBId: two.id, tournamentId: tour.id })).body.draft;
+    const row = (d: any, readName: string) => d.games[0].players.find((x: any) => x.readName === readName);
+    let d = await read();
+    assert.equal(row(d, "rial").name, "ซำจั๋ง", "a Thai reading of the name counts");
+    assert.equal(row(d, "rial").unsure, false);
+    assert.equal(row(d, "KHMI.").unsure, true, "junk is flagged for a person to check");
+    assert.deepEqual(row(d, "KHMI.").readings, ["KHMI."]);
+    // A team picks who is who in Discord: KHMI. is MooPriao, olJsno is Hee.Hom.
+    const id = (name: string) => d.games[0].players.find((x: any) => x.name === name)?.playerId ?? null;
+    const roster = (await call("GET", `/api/v1/tournaments/${tour.id}/bracket`)).body;
+    const ids = Object.fromEntries((roster.teams ?? []).flatMap((t: any) => t.roster.map((r: any) => [r.name, r.playerId])));
+    const saved = await call("POST", "/api/v1/read-names", { names: [{ playerId: ids.MooPriao, readings: ["KHMI."] }, { playerId: ids["Hee.Hom"], readings: ["olJsno", "!"] }] });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.saved, 2, "a reading under two letters is not kept");
+    d = await read();
+    assert.deepEqual([row(d, "KHMI.").name, row(d, "KHMI.").unsure], ["MooPriao", false]);
+    assert.deepEqual([row(d, "olJsno").name, row(d, "olJsno").unsure], ["Hee.Hom", false]);
+    assert.equal(row(d, "xSEASON").name, "xSEASON");
+    assert.ok(id("MooPriao"));
+    assert.doesNotMatch(d.warnings.join("\n"), /KHMI/);
+    // Reading names is for the bot and organizers only.
+    assert.equal((await call("POST", "/api/v1/read-names", { names: [] }, null)).status, 401);
+    // A read name is never shown on the player's page.
+    const page = (await call("GET", `/api/v1/players/${ids.MooPriao}`)).body;
+    assert.doesNotMatch(JSON.stringify(page), /khmi/i);
+  });
+
   test("reader errors are passed through", async () => {
     const { HttpError } = await import("./lib/errors.js");
     imageReader.read = async () => {

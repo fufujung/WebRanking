@@ -21,7 +21,7 @@ const teamOption = (name: string, description: string, required = false) => ({ t
 function rosterOptions(firstRequired: boolean) {
   return Array.from({ length: 6 }, (_, i) => [
     { type: O.User, name: `player${i + 1}`, description: `ผู้เล่นคนที่ ${i + 1}`, required: firstRequired && i === 0 },
-    { type: O.String, name: `ign${i + 1}`, description: `ชื่อในเกมของผู้เล่นคนที่ ${i + 1} (ไม่ใส่ = ใช้ชื่อในเซิร์ฟเวอร์)`, maxLength: 100 },
+    { type: O.String, name: `ign${i + 1}`, description: `ชื่อในเกมคนที่ ${i + 1} ให้ตรงกับในเกมทุกตัว (ไม่ใส่ = ใช้ชื่อในเซิร์ฟเวอร์)`, maxLength: 100 },
   ]).flat();
 }
 /** Discord wants required options first. */

@@ -322,7 +322,7 @@ export class PoolManager {
       .setCustomId(`tp:regm:${pool.guildId}`)
       .setTitle("ลงชื่อตัวสำรอง เล่นเก่งปากเก่ง")
       .addLabelComponents(
-        new LabelBuilder().setLabel("ชื่อตัวละคร").setDescription("ต้องตรงกับชื่อในสกอร์บอร์ด").setTextInputComponent(box("name", true, 100, current?.name, "เช่น Bank")),
+        new LabelBuilder().setLabel("ชื่อตัวละคร").setDescription("พิมพ์ให้ตรงกับในเกมทุกตัว ภาษาไทยได้ บอทใช้จับคู่แต้มรายคน").setTextInputComponent(box("name", true, 100, current?.name, "เช่น Bank")),
         new LabelBuilder().setLabel("UID").setTextInputComponent(box("uid", true, 40, current?.uid, "เช่น 812345678")),
         new LabelBuilder().setLabel("Facebook").setDescription("ชื่อ Facebook หรือลิงก์ facebook.com (ผู้จัดเท่านั้นที่เห็น)").setTextInputComponent(box("facebook", true, 200, current?.facebook, "เช่น Bank Overtime")),
         new LabelBuilder().setLabel("เบอร์โทร (ไม่ใส่ก็ได้)").setDescription("ผู้จัดเท่านั้นที่เห็น").setTextInputComponent(box("phone", false, 20, current?.phone, "เช่น 0812345678")),

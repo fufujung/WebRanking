@@ -51,7 +51,8 @@ const col = (v: string | number, width = 4) => String(v).padStart(width);
 
 function scoreboardBlock(team: string, rows: DraftPlayer[]) {
   const head = `${pad(team, 14)}${col("RTG", 5)}${STAT_KEYS.map((k) => col(k.toUpperCase())).join("")}`;
-  const lines = rows.map((p) => `${pad(p.name, 14)}${col(rating(p.rating), 5)}${STAT_KEYS.map((k) => col(p[k])).join("")}${p.award ? ` ${p.award}` : ""}`);
+  // ? = the reader wasn't sure which player this row is (check it with 👤 ใครเป็นใคร).
+  const lines = rows.map((p) => `${pad(`${p.unsure ? "?" : ""}${p.name}`, 14)}${col(rating(p.rating), 5)}${STAT_KEYS.map((k) => col(p[k])).join("")}${p.award ? ` ${p.award}` : ""}`);
   return [head, ...(lines.length ? lines : ["(ไม่มีผู้เล่น)"])].join("\n");
 }
 

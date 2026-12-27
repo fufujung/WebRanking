@@ -11,7 +11,7 @@ export function SoloSignupEdit({ id, signup, positions, ranks }: { id: string; s
     <summary>แก้ไขข้อมูลการสมัคร</summary>
     <form action={action} className="form">
       <input type="hidden" name="playerId" value={signup.playerId} />
-      <label>ชื่อในเกม<input name="name" defaultValue={signup.name} maxLength={100} required /></label>
+      <label>ชื่อในเกม<input name="name" defaultValue={signup.name} maxLength={100} required /><span className="muted small">ให้ตรงกับในเกมตอนนี้ทุกตัว ภาษาไทยได้ ระบบใช้จับคู่แต้มรายคน</span></label>
       {positions.length ? <label>ตำแหน่ง<select name="position" defaultValue={signup.position}>{positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label> : <input type="hidden" name="position" value="ALL" />}
       <label>แรงค์ในเกม<select name="rank" defaultValue={signup.rank}>{ranks.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
       <p className="muted small">แก้ได้จนกว่าผู้จัดจะสุ่มทีม · เปลี่ยน UID ติดต่อผู้จัด</p>
