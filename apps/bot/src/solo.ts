@@ -74,7 +74,7 @@ export function soloPanel(b: Bracket, v: SoloView, siteUrl?: string): APIEmbed {
       `สุ่มจัดทีมละ **${v.teamSize} คน** ให้แรงค์รวมแต่ละทีมใกล้กัน และทุกทีมมี Guard, Forward, Center`,
       "",
       "**วิธีลงชื่อ:** กดปุ่ม 🙋 **ลงชื่อเดี่ยว** ด้านล่าง เลือกตำแหน่งที่เล่น (All Around = ได้ทุกตำแหน่ง) และแรงค์ในเกมตอนนี้",
-      "ครั้งแรกให้ใส่ชื่อตัวละคร UID และ Server ด้วย ชื่อต้องตรงกับในสกอร์บอร์ด",
+      "ครั้งแรกให้ใส่ชื่อตัวละคร UID และ Server ด้วย **ชื่อต้องพิมพ์ให้ตรงกับในเกมทุกตัว** (ภาษาไทยได้) บอทใช้ชื่อนี้จับคู่แต้มรายคน",
       "กดอีกครั้งเพื่อแก้ตำแหน่งหรือแรงค์ หรือกด 🚪 **ถอนชื่อ** ได้จนกว่าผู้จัดจะสุ่มทีม",
     ].join("\n"),
     fields: [
@@ -146,7 +146,7 @@ export function soloModal(tid: string, v: SoloView, characters: Character[], cur
   const labels: LabelBuilder[] = [];
   if (!characters.length) {
     labels.push(
-      new LabelBuilder().setLabel("ชื่อตัวละคร").setDescription("ต้องตรงกับชื่อในสกอร์บอร์ด").setTextInputComponent(box("name", 100, "เช่น Bank")),
+      new LabelBuilder().setLabel("ชื่อตัวละคร").setDescription("พิมพ์ให้ตรงกับในเกมทุกตัว ภาษาไทยได้ บอทใช้จับคู่แต้มรายคน").setTextInputComponent(box("name", 100, "เช่น Bank")),
       new LabelBuilder().setLabel("UID").setTextInputComponent(box("uid", 40, "เช่น 812345678")),
       new LabelBuilder().setLabel("Server").setTextInputComponent(box("server", 40, "เช่น Asia")),
     );
@@ -172,7 +172,7 @@ export function soloModal(tid: string, v: SoloView, characters: Character[], cur
     labels.push(
       new LabelBuilder()
         .setLabel("ชื่อในเกม")
-        .setDescription("แก้ได้ถ้าเปลี่ยนชื่อในเกม (UID เปลี่ยนไม่ได้ ติดต่อผู้จัด)")
+        .setDescription("ให้ตรงกับในเกมตอนนี้ทุกตัว บอทใช้จับคู่แต้ม (UID เปลี่ยนไม่ได้ ติดต่อผู้จัด)")
         .setTextInputComponent(box("rename", 100, "ชื่อในเกมตอนนี้").setValue(current.name.slice(0, 100))),
     );
   }

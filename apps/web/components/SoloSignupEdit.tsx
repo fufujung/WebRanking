@@ -12,7 +12,7 @@ export function SoloSignupEdit({ id, signup, positions, ranks }: { id: string; s
     <summary>แก้ไขข้อมูลการสมัคร</summary>
     <form action={action} className="form" key={state?.values ? JSON.stringify(state.values) : "saved"}>
       <input type="hidden" name="playerId" value={signup.playerId} />
-      <label>ชื่อในเกม<input name="name" defaultValue={state?.values?.name ?? signup.name} maxLength={100} required /></label>
+      <label>ชื่อในเกม<input name="name" defaultValue={state?.values?.name ?? signup.name} maxLength={100} required /><span className="muted small">ให้ตรงกับในเกมตอนนี้ทุกตัว ภาษาไทยได้ ระบบใช้จับคู่แต้มรายคน</span></label>
       {positions.length ? <label>ตำแหน่ง<select name="position" defaultValue={state?.values?.position ?? signup.position}>{positions.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label> : <input type="hidden" name="position" value="ALL" />}
       <label>แรงค์ในเกม<select name="rank" defaultValue={state?.values?.rank ?? signup.rank}>{ranks.map((r) => <option key={r} value={r}>{r}</option>)}</select></label>
       <RankProofField editing current={signup.rankProofUrl} />

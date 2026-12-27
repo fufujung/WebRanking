@@ -89,6 +89,7 @@ model Player {
   rosters      RosterPlayer[]
   soloSignups  SoloSignup[]
   names        PlayerName[]
+  readNames    ReadName[]
   mmrLog       PlayerMmrChange[]
   blacklist    BlacklistEntry[]
   reserve      ReservePlayer?
@@ -113,6 +114,20 @@ model PlayerName {
   player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
 
   @@unique([playerId, name])
+}
+
+/// How the free screenshot reader reads this player's in-game name, saved when a team or organizer picked
+/// "who is who" on a result. Used only to match later scoreboards to the right player; never shown.
+model ReadName {
+  id        String   @id @default(cuid())
+  playerId  String
+  /** Normalised reading (normaliseName). */
+  text      String
+  createdAt DateTime @default(now())
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, text])
 }
 
 /// How one series moved one player's MMR. Rewritten whenever ratings are replayed.

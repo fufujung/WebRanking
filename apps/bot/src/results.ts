@@ -26,7 +26,7 @@ export interface Pending {
   matchId: string | null;
   createdAt: number;
   /** Set when the post was made in a bracket match room. */
-  bracket?: { tournamentId: string; slotId: string; posterTeamId: string | null };
+  bracket?: { tournamentId: string; slotId: string; posterTeamId: string | null; size?: { A: number; B: number } };
   /** Who sent the result, when the bot posted it for them (the result form). */
   posterId?: string;
   /** The series score the team typed in the result form (bracket order); it wins over what is read from the screenshots. */
@@ -134,6 +134,27 @@ export function blockingProblem(d: Draft): string | null {
   if (!d.teamBName && !d.teamBId) return "หาชื่อทีม B ไม่เจอ ให้แก้ข้อความโพสต์เป็นรูปแบบ “ทีม A 2-0 ทีม B” แล้วกดอ่านใหม่ หรือกรอกผลในเว็บ";
   if (!d.games.length) return "ไม่พบสกอร์บอร์ดในรูป";
   return null;
+}
+
+/** Players per side in one game (Kuroko 3v3); a team with a shorter roster needs only its roster. */
+export const TEAM_SIZE = 3;
+
+/**
+ * Why a bracket result's player stats are not complete, in Thai; empty when every game of the series has
+ * every player's numbers. Bank (2026-12-28): a team can't confirm such a result, only an organizer can.
+ */
+export function missingStats(d: Draft, size: { A: number; B: number } = { A: TEAM_SIZE, B: TEAM_SIZE }): string[] {
+  const out: string[] = [];
+  const total = d.scoreA + d.scoreB;
+  if (d.games.length < total) out.push(d.games.length ? `มีสถิติ ${d.games.length} จาก ${total} เกม` : "ไม่มีสถิติผู้เล่นเลย (บันทึกแค่สกอร์)");
+  d.games.forEach((g, i) => {
+    for (const [side, name] of [["A", d.teamAName], ["B", d.teamBName]] as const) {
+      const n = g.players.filter((p) => p.side === side).length;
+      if (n < size[side]) out.push(`เกม ${i + 1}: ทีม ${name || side} มีสถิติ ${n} จาก ${size[side]} คน`);
+    }
+  });
+  if (d.unreadGames?.length) out.push(`เกม ${d.unreadGames.join(", ")}: มีตัวเลขที่อ่านไม่ออก`);
+  return out;
 }
 
 /** Discord member check: Manage Server, Administrator, or the admin role from /setup. */
