@@ -38,6 +38,7 @@ import {
 import { ApiError, thaiError, type Api } from "./api.js";
 import { isPublicUrl, shortTeamNames, siteLink } from "./format.js";
 import { JsonStore } from "./store.js";
+import { downloadWithFetch, imageAttachments, type Download } from "./results.js";
 import { BRACKET_PNG, bracketPictureKey, bracketPng, bracketPostKey } from "./bracketImage.js";
 
 import {
@@ -58,7 +59,6 @@ import type { Bracket, BracketMatch, Entry, Format } from "./types.js";
 import type { Leaders } from "./tourFormat.js";
 import { walkoverBlacklistLine } from "./blacklist.js";
 import { drawnButtons, drawnPanel, drawView, POSITIONS, positionLabel, rankProofButton, rankProofModal, soloButtons, soloModal, soloPanel, type Character, type SoloDraw, type SoloView } from "./solo.js";
-import { downloadWithFetch, imageAttachments, type Download } from "./results.js";
 /** Results within this time of the last new bracket post are shown by editing it; then posted anew once. */
 const REPOST_GAP_MS = 60_000;
 
@@ -94,6 +94,12 @@ export interface TourConfig {
 }
 
 export type CategoryKind = "team" | "match";
+/** What reading a room's pictures needs from a Discord channel. */
+type PictureChannel = {
+  messages: {
+    fetch(o: { limit: number; before?: string }): Promise<Map<string, { id: string; attachments: Map<string, { url: string; name: string; contentType: string | null; size: number }> }>>;
+  };
+};
 /** Category names say what is inside, so a long list reads at a glance. */
 const CATEGORY_TITLE: Record<CategoryKind, string> = { team: "💬 ห้องทีม", match: "⚔️ ห้องแข่ง" };
 
@@ -277,14 +283,29 @@ export function endButtons(tid: string) {
   ];
 }
 
+/** Some pictures couldn't be copied to the website: delete the rooms anyway, or keep them. */
+function forceCleanButtons(tid: string) {
+  return [
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(`tr:ten:${tid}:force`).setLabel("ลบห้องเลย (รูปที่เก็บไม่ได้จะหาย)").setEmoji("🗑️").setStyle(ButtonStyle.Danger),
+    ),
+  ];
+}
+
 /** What ending a tournament now means, before the organizer confirms. */
 function endQuestion(b: Bracket) {
   const left = b.matches.filter((m) => m.status === "READY" || m.status === "PENDING").length;
-  if (b.status === "DONE") return `ทัวร์ **${b.name}** จบแล้ว กดปุ่มด้านล่างเพื่อลบห้องแข่งทั้งหมด`;
+  if (b.status === "DONE") {
+    return [
+      `ทัวร์ **${b.name}** จบแล้ว กดปุ่มด้านล่างเพื่อลบห้องแข่ง ห้องทีม และยศทีมทั้งหมด`,
+      "ก่อนลบ บอทจะเก็บรูปทุกรูปในห้องแข่งขึ้นเว็บ (หน้าแมตช์ > ภาพเพิ่มเติม) ถ้าเก็บรูปไหนไม่ได้ จะยังไม่ลบและบอกก่อน",
+    ].join("\n");
+  }
   return [
     `🏁 จบทัวร์ **${b.name}** ตอนนี้เลยไหม?`,
     left ? `ยังมี ${left} แมตช์ที่ยังไม่ได้แข่ง จะไม่ได้แข่งและไม่มีผล ทีมที่ตกรอบไปแล้วได้อันดับตามรอบที่ไปถึง` : "ทุกแมตช์แข่งครบแล้ว",
     "จบแล้วบันทึกผลแมตช์ที่ค้างไม่ได้อีก และบอทจะไม่สร้างห้องแข่งใหม่",
+    "ถ้าเลือกลบห้อง บอทจะเก็บรูปทุกรูปในห้องแข่งขึ้นเว็บก่อน",
   ].join("\n");
 }
 
@@ -445,7 +466,7 @@ export interface TourOptions {
   siteUrl?: string;
   log?: (...args: unknown[]) => void;
   now?: () => Date;
-  /** Fetches a picture a member attached in Discord (tests pass a fake). */
+  /** Fetches a picture from Discord: one a member attached, or one kept from a match room before it is deleted (tests pass a fake). */
   download?: Download;
 }
 
@@ -654,8 +675,8 @@ export class TourManager {
         if (b.status === "LIVE") {
           return void (await i.editReply({ content: `⚠️ ทัวร์ยังไม่จบ ถ้าลบตอนนี้ บอทจะสร้างห้องให้คู่ที่ยังไม่ได้แข่งใหม่\n\n${endQuestion(b)}`, components: endButtons(tid) }));
         }
-        const n = await this.cleanup(i.client, tour);
-        return void (await i.editReply(`🧹 ลบห้องแข่งแล้ว ${n} ห้อง`));
+        const done = await this.keepThenClean(i.client, tid, "🧹", false);
+        return void (await i.editReply(done));
       }
     }
   }
@@ -1033,7 +1054,8 @@ export class TourManager {
         if (!organizer) return void (await i.reply({ ephemeral: true, content: "ปุ่มนี้สำหรับผู้จัดและแอดมิน" }));
         if (action === "tep") return void (await i.reply({ ephemeral: true, content: endQuestion(await this.bracket(tid)), components: endButtons(tid) }));
         await i.deferReply({ ephemeral: true });
-        return void (await i.editReply(await this.endTour(i.client, tour, ref === "clean", i.user.id)));
+        const done = await this.endTour(i.client, tour, ref === "clean" || ref === "force", i.user.id, ref === "force");
+        return void (await i.editReply(done));
       }
       if (action === "tsd" || action === "tst") {
         if (!organizer) return void (await i.reply({ ephemeral: true, content: "เฉพาะผู้จัด" }));
@@ -2175,7 +2197,7 @@ export class TourManager {
     if (b.status !== "LIVE" && b.status !== "DONE") return;
     const tid = tour.tournamentId;
     const embed: APIEmbed = overviewEmbed(b, this.siteUrl);
-    const sig = JSON.stringify(embed) + JSON.stringify(bracketPictureKey(b));
+    const sig = JSON.stringify(embed) + JSON.stringify(bracketPictureKey(b)) + b.status;
     // A new pairing or result is posted again at the bottom of the room, so it is seen; smaller changes
     // (a start time) edit the post in place. Results that come in close together share one new post.
     const key = JSON.stringify(bracketPostKey(b));
@@ -2191,7 +2213,13 @@ export class TourManager {
       return null;
     });
     const files = png ? [{ attachment: png, name: BRACKET_PNG }] : [];
-    const payload = { embeds: [png ? { ...embed, image: { url: `attachment://${BRACKET_PNG}` } } : embed], files, attachments: [], components: [], allowedMentions: { parse: [] } };
+    // The organizers' way to end the tournament and clear its rooms (the bot checks who presses it).
+    const components = [
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId(`tr:tep:${tid}`).setLabel(b.status === "DONE" ? "ลบห้องแข่ง (ผู้จัด)" : "จบทัวร์นาเมนต์ (ผู้จัด)").setEmoji("🏁").setStyle(ButtonStyle.Secondary),
+      ),
+    ];
+    const payload = { embeds: [png ? { ...embed, image: { url: `attachment://${BRACKET_PNG}` } } : embed], files, attachments: [], components, allowedMentions: { parse: [] } };
     const old = tour.draft ? await this.fetchMessage(client, tour.draft.channelId, tour.draft.messageId) : null;
     let msg = old;
     if (old && !repost) {
@@ -2580,7 +2608,7 @@ export class TourManager {
   }
 
   /** Ends the tournament now (unplayed matches stay unplayed), closes the rooms, and deletes them when asked. */
-  private async endTour(client: Client, tour: TourConfig, clean: boolean, by: string) {
+  private async endTour(client: Client, tour: TourConfig, clean: boolean, by: string, force = false): Promise<string | { content: string; components: ActionRowBuilder<ButtonBuilder>[] }> {
     const tid = tour.tournamentId;
     const before = await this.bracket(tid);
     if (before.status !== "LIVE" && before.status !== "DONE") return "ยังไม่ได้เริ่มแข่ง จบทัวร์ไม่ได้ (ถ้าจะยกเลิก ให้ลบทัวร์บนเว็บ)";
@@ -2596,8 +2624,73 @@ export class TourManager {
     await this.sync(client, tid);
     await this.refreshPanel(client, this.tours.get(tid)!);
     if (!clean) return `${text} ห้องแข่งยังอยู่ ลบทีหลังได้ด้วย /tour cleanup`;
+    return this.keepThenClean(client, tid, text, force);
+  }
+
+  /**
+   * Copies every picture in the match rooms to the website, then deletes the rooms. When a picture can't be
+   * copied, nothing is deleted: the organizer is told and can delete anyway with the button.
+   */
+  private async keepThenClean(client: Client, tid: string, text: string, force: boolean) {
+    let keptLine = "";
+    if (!force) {
+      const pics = await this.keepRoomPictures(client, this.tours.get(tid)!, await this.bracket(tid));
+      keptLine = pics.kept ? ` เก็บรูปขึ้นเว็บเพิ่ม ${pics.kept} รูป` : "";
+      if (pics.failed) {
+        return {
+          content: `${text}\n⚠️ เก็บรูปขึ้นเว็บไม่ได้ ${pics.failed} รูป (${pics.where.join(", ")})${keptLine ? `,${keptLine}` : ""} ห้องยังไม่ถูกลบ ลองกดจบ/ลบอีกครั้งทีหลัง หรือกดปุ่มด้านล่างเพื่อลบเลย`,
+          components: forceCleanButtons(tid),
+        };
+      }
+    }
     const n = await this.cleanup(client, this.tours.get(tid)!);
-    return `${text} ลบห้องแข่งแล้ว ${n} ห้อง`;
+    return `${text} ลบห้องแข่งแล้ว ${n} ห้อง${keptLine}`;
+  }
+
+  /** Every picture posted in the tournament's match rooms goes onto its match on the website (once each). */
+  private async keepRoomPictures(client: Client, tour: TourConfig, b: Bracket) {
+    let kept = 0;
+    let failed = 0;
+    const where = new Set<string>();
+    for (const [slotId, room] of Object.entries(tour.rooms)) {
+      const m = b.matches.find((x) => x.id === slotId);
+      // A match with no recorded series (not played, a walkover) has nowhere to keep pictures.
+      if (!m?.matchId) continue;
+      const channel = await client.channels.fetch(room.channelId).catch(() => null);
+      if (!channel?.isTextBased()) continue;
+      for (const img of await this.roomPictures(channel as unknown as PictureChannel)) {
+        try {
+          if (img.size > 8 * 1024 * 1024) throw new Error("larger than 8 MB");
+          const url = await this.api.upload(await this.download(img.url), img.name, img.mediaType);
+          const r = await this.api.post<{ kept: boolean }>(`/matches/${m.matchId}/pictures`, { url });
+          if (r.kept) kept++;
+        } catch (e) {
+          failed++;
+          where.add(`M${m.number}`);
+          this.log(`keeping a picture of M${m.number} failed:`, e instanceof Error ? e.message : e);
+        }
+      }
+    }
+    return { kept, failed, where: [...where] };
+  }
+
+  /** The pictures posted in a room, oldest messages included (up to 2,000 messages). */
+  private async roomPictures(channel: PictureChannel) {
+    const out: (ReturnType<typeof imageAttachments>[number])[] = [];
+    const seen = new Set<string>();
+    let before: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const batch = await channel.messages.fetch(before ? { limit: 100, before } : { limit: 100 }).catch(() => null);
+      if (!batch) break;
+      const list = [...batch.values()].filter((msg) => !seen.has(msg.id));
+      for (const msg of list) {
+        seen.add(msg.id);
+        out.push(...imageAttachments([...msg.attachments.values()].map((a) => ({ url: a.url, name: a.name, contentType: a.contentType, size: a.size }))));
+      }
+      if (list.length < 100) break;
+      before = list.reduce((oldest, msg) => (BigInt(msg.id) < BigInt(oldest) ? msg.id : oldest), list[0].id);
+    }
+    return out;
   }
 
   /** Deletes the match rooms, and (unless keepTeams) each team's own room and role too. */

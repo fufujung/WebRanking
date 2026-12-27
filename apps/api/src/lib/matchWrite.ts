@@ -167,6 +167,8 @@ export const matchDetailInclude = {
   tournament: { select: { id: true, name: true } },
   /** The bracket match this series decides, if any. */
   bracketSlot: { select: { id: true, code: true, number: true } },
+  /** Pictures copied from the Discord room before it was deleted. */
+  pictures: { select: { url: true }, orderBy: { createdAt: "asc" as const } },
   games: {
     orderBy: { number: "asc" as const },
     include: {

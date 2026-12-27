@@ -11,6 +11,7 @@ import { matchInclude, matchOrder } from "../lib/selects.js";
 import { getMatch, saveMatch } from "../lib/matchWrite.js";
 import { recordResult, slotOfMatch } from "../lib/competition.js";
 import { fail } from "../lib/errors.js";
+import { keepMatchPicture } from "../lib/matchPictures.js";
 
 export const matches = Router();
 
@@ -71,6 +72,16 @@ matches.put("/:id", requireAdmin, async (req, res) => {
   await syncBlacklist(slot.tournamentId);
   await syncPredictions(slot.tournamentId);
   res.json(await getMatch(id));
+});
+
+/**
+ * Keeps a picture already uploaded to /uploads as evidence of this series (the bot sends each picture of the
+ * match room before deleting it). The same picture (by content) is kept once: a duplicate's new upload is removed.
+ */
+matches.post("/:id/pictures", requireAdmin, async (req, res) => {
+  const id = String(req.params.id);
+  const { url } = z.object({ url: z.string().regex(/^\/uploads\/[\w.-]+$/) }).parse(req.body);
+  res.json(await keepMatchPicture(id, url));
 });
 
 matches.delete("/:id", requireAdmin, async (req, res) => {
