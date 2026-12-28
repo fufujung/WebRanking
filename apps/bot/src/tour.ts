@@ -36,6 +36,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import { ApiError, thaiError, type Api } from "./api.js";
+import { feedbackModal, feedbackPanel, feedbackSummaryEmbed, submitFeedbackModal, type FeedbackReport, type FeedbackStatus } from "./feedback.js";
 import { isPublicUrl, shortTeamNames, siteLink } from "./format.js";
 import { JsonStore } from "./store.js";
 import { downloadWithFetch, imageAttachments, type Download } from "./results.js";
@@ -669,6 +670,24 @@ export class TourManager {
       }
       case "end":
         return void (await i.editReply({ content: endQuestion(await this.bracket(tid)), components: endButtons(tid) }));
+      case "feedback": {
+        const action = i.options.getString("action") ?? "post";
+        if (action === "summary") {
+          const r = await this.api.get<FeedbackReport>(`/tournaments/${tid}/feedback/report`);
+          return void (await i.editReply({ embeds: [feedbackSummaryEmbed(r, this.siteUrl)] }));
+        }
+        if (action === "close" || action === "open") {
+          const st = await this.api.patch<FeedbackStatus>(`/tournaments/${tid}/feedback`, { closed: action === "close" });
+          if (action === "close") return void (await i.editReply(`🔒 ปิดรับฟีดแบ็กแล้ว (ตอบไว้ ${st.responses} คน) ปุ่มเดิมจะกดไม่ได้`));
+          return void (await i.editReply(st.open ? "✅ เปิดรับฟีดแบ็กอีกครั้งแล้ว" : "⏳ บันทึกแล้ว แบบฟอร์มจะเปิดเองเมื่อทัวร์จบ"));
+        }
+        const st = await this.api.get<FeedbackStatus>(`/tournaments/${tid}/feedback`);
+        if (!st.open) return void (await i.editReply(st.over ? "🔒 ทัวร์นี้ปิดรับฟีดแบ็กอยู่ ใช้ `/tour feedback action:เปิดรับอีกครั้ง` ก่อน" : "⏳ แบบฟอร์มฟีดแบ็กเปิดได้หลังทัวร์จบ"));
+        const channel = i.channelId ? await i.client.channels.fetch(i.channelId).catch(() => null) : null;
+        if (!channel?.isSendable()) return void (await i.editReply("บอทโพสต์ในห้องนี้ไม่ได้ ลองห้องอื่น"));
+        await channel.send({ ...feedbackPanel(st, this.siteUrl), allowedMentions: { parse: [] } });
+        return void (await i.editReply("✅ โพสต์ปุ่มให้ฟีดแบ็กแล้ว ดูสรุปได้ด้วย `/tour feedback action:ดูสรุปผล`"));
+      }
       case "cleanup": {
         const b = await this.bracket(tid);
         // Rooms of a running tournament come back on the next sync: it has to end first.
@@ -1035,6 +1054,8 @@ export class TourManager {
 
   async onButton(i: ButtonInteraction, info: MemberInfo) {
     const [, action, tid, ref, extra, force] = i.customId.split(":");
+    // Feedback: anyone (players and viewers), for any tournament on the website.
+    if (action === "tfb") return void (await i.showModal(feedbackModal(tid)).catch((e) => this.log("feedback modal failed:", e instanceof Error ? e.message : e)));
     const tour = this.tours.get(tid);
     if (!tour) return void (await i.reply({ ephemeral: true, content: "ไม่พบทัวร์นาเมนต์นี้ในบอท (อาจถูกลบไปแล้ว)" }));
     const organizer = this.isOrganizer(tour, i.user.id, info);
@@ -1149,6 +1170,7 @@ export class TourManager {
 
   async onModal(i: ModalSubmitInteraction) {
     const [, action, tid, ref] = i.customId.split(":");
+    if (action === "tfm") return submitFeedbackModal(this.api, i, tid, this.siteUrl);
     if (action === "trm" || action === "tcm") return this.teamModal(i, action, tid, ref);
     if (action === "tbm") return this.onBuilder(i, action, tid, ref, i.customId.split(":")[4]);
     if (action === "tsu") return this.soloSubmit(i, tid, ref);

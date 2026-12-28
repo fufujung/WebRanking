@@ -1128,6 +1128,60 @@ describe("a whole tournament from Discord", () => {
     assert.match(rb.fields[0].name, /รีบาวด์/);
   });
 
+  test("/tour feedback: anyone answers in Discord, the organizer sees the summary and closes it", async () => {
+    // Only organizers post the panel.
+    const denied = command("tour", "feedback", {}, captain(1));
+    await bot.onCommand(denied);
+    assert.match(text(last(denied.replies)), /ผู้จัด/);
+
+    const post = command("tour", "feedback", {}, OWNER);
+    await bot.onCommand(post);
+    assert.match(text(last(post.replies)), /โพสต์ปุ่มให้ฟีดแบ็กแล้ว/, JSON.stringify(post.replies));
+    const panel = last(announce().sent);
+    assert.match(panel.embed.title, /ฟีดแบ็ก/);
+    const btn = panel.buttons.find((b: any) => b.custom_id === `tr:tfb:${tid}`);
+    assert.ok(btn && !btn.disabled, "the answer button is live");
+
+    // A viewer (not on any team) opens the short form and answers.
+    const open = press(`tr:tfb:${tid}`, person(98), panel);
+    await bot.onButton(open);
+    assert.equal(open.modal.custom_id, `tr:tfm:${tid}`);
+    assert.deepEqual(Object.keys(formFields(open.modal)), ["role", "overall", "next", "liked", "improve"]);
+    const answer = (userId: string, picks: Record<string, string>, texts: Record<string, string>) => {
+      const i: any = submitForm(`tr:tfm:${tid}`, userId, ANNOUNCE, texts);
+      i.fields.getStringSelectValues = (id: string) => (picks[id] ? [picks[id]] : []);
+      return i;
+    };
+    const first = answer(person(98), { role: "VIEWER", overall: "5", next: "YES" }, { liked: "ไลฟ์มันส์มาก", improve: "" });
+    await bot.onModal(first);
+    assert.match(text(last(first.replies)), /✅ ส่งแล้ว/, JSON.stringify(first.replies));
+    const again = answer(person(98), { role: "VIEWER", overall: "4", next: "MAYBE" }, { liked: "", improve: "อยากให้แข่งเร็วขึ้น" });
+    await bot.onModal(again);
+    assert.match(text(last(again.replies)), /อัปเดตคำตอบแล้ว/);
+    const player = answer(captain(1), { role: "PLAYER", overall: "3", next: "YES" }, { liked: "", improve: "เวลานัดห้อง" });
+    await bot.onModal(player);
+    const bad = answer(captain(2), { next: "YES" }, {});
+    await bot.onModal(bad);
+    assert.match(text(last(bad.replies)), /❌/);
+
+    const sum = command("tour", "feedback", { action: "summary" }, OWNER);
+    await bot.onCommand(sum);
+    const e = JSON.stringify(last<any>(sum.replies).embeds[0]);
+    assert.match(e, /ตอบแล้ว \*\*2\*\* คน/);
+    assert.match(e, /อยากให้แข่งเร็วขึ้น/);
+    assert.match(e, /นักกีฬา 1 คน/);
+
+    const close = command("tour", "feedback", { action: "close" }, OWNER);
+    await bot.onCommand(close);
+    assert.match(text(last(close.replies)), /ปิดรับฟีดแบ็กแล้ว/);
+    const late = answer(person(98), { role: "VIEWER", overall: "1", next: "NO" }, {});
+    await bot.onModal(late);
+    assert.match(text(last(late.replies)), /ปิดรับ/);
+    const reopen = command("tour", "feedback", { action: "open" }, OWNER);
+    await bot.onCommand(reopen);
+    assert.match(text(last(reopen.replies)), /เปิดรับฟีดแบ็กอีกครั้ง/);
+  });
+
   test("/tour cleanup removes the match rooms", async () => {
     const roomIds = Object.values(bot.tour.tours.get(tid)!.rooms).map((r) => r.channelId);
     const voiceIds = Object.values(bot.tour.tours.get(tid)!.rooms)

@@ -1521,6 +1521,83 @@ paths:
         "200": { description: "{ data: [{ id, title, url, position }] }" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/tournaments/{id}/feedback:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Tournaments]
+      summary: Whether the feedback form is open (it opens by itself once the event is over) and how many have answered
+      responses:
+        "200": { description: "{ tournament: { id, name, status, entryMode }, open, closed, over, responses }" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Tournaments]
+      summary: Sends a feedback answer for a Discord member (replaces their earlier one) or a visitor without a login (admin key; website and bot)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, overall]
+              properties:
+                role: { type: string, enum: [PLAYER, VIEWER] }
+                overall: { type: integer, minimum: 1, maximum: 5 }
+                nextSeason: { type: string, enum: [YES, MAYBE, NO], nullable: true }
+                ratings: { type: object, additionalProperties: { type: integer, minimum: 1, maximum: 5 }, description: "PLAYER: signup, teamDraw, schedule, rooms, results, rules, staff. VIEWER: stream, commentary, followWeb, predict, schedule. Other keys are dropped." }
+                channels: { type: array, items: { type: string, enum: [YOUTUBE, FACEBOOK, TIKTOK, DISCORD, WEBSITE] }, description: Viewers only }
+                liked: { type: string, maxLength: 1000, nullable: true }
+                improve: { type: string, maxLength: 1000, nullable: true }
+                idea: { type: string, maxLength: 1000, nullable: true }
+                name: { type: string, maxLength: 60, nullable: true }
+                discordId: { type: string, nullable: true }
+                discordName: { type: string, maxLength: 60, nullable: true }
+                visitor: { type: string, maxLength: 100, nullable: true, description: "An opaque hash of a visitor without a login, for the per-address limit (5 a day)" }
+                source: { type: string, enum: [WEB, DISCORD], default: WEB }
+      responses:
+        "200": { description: "{ feedback, updated: true } (a member's earlier answer was replaced)" }
+        "201": { description: "{ feedback, updated: false }" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: The form is closed or the event is not over yet }
+        "429": { description: Too many answers }
+    patch:
+      tags: [Tournaments]
+      summary: Closes or opens again the feedback form (admin key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [closed], properties: { closed: { type: boolean } } }
+      responses:
+        "200": { description: Same as GET }
+  /api/v1/tournaments/{id}/feedback/report:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Tournaments]
+      summary: Feedback totals, averages per question and every answer, newest first (admin key)
+      responses:
+        "200": { description: "{ open, closed, responses, summary: { total, overall, stars, player: { count, overall, ratings }, viewer: { count, overall, ratings }, nextSeason, channels }, data: [answers] }" }
+  /api/v1/tournaments/{id}/feedback/members/{discordId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: discordId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Tournaments]
+      summary: A member's own feedback answer, or null (admin key)
+      responses:
+        "200": { description: "{ feedback }" }
+  /api/v1/tournaments/{id}/feedback/{feedbackId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: feedbackId, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Tournaments]
+      summary: Removes one feedback answer, e.g. spam (admin key)
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/tournaments/{id}/drafts:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }

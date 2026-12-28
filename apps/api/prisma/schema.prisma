@@ -180,6 +180,8 @@ model Tournament {
   teamSize  Int     @default(3)
   /// The season of a special event: only players on that season's list may play in it.
   seasonId  String?
+  /// The feedback form (players and viewers) opens by itself once the event is over; the organizer can close it.
+  feedbackClosed Boolean @default(false)
 
   entries        TournamentEntry[]
   matches        Match[]
@@ -190,6 +192,7 @@ model Tournament {
   stories        TournamentStory[]
   drafts         Draft[]
   notifications  Notification[]
+  feedback       TournamentFeedback[]
   gameRef        Game?             @relation(fields: [gameId], references: [id], onDelete: SetNull)
   season         SpecialSeason?    @relation(fields: [seasonId], references: [id], onDelete: SetNull)
 
@@ -840,4 +843,34 @@ model Notification {
   @@unique([discordId, dedupeKey])
   @@index([discordId, readAt])
   @@index([tournamentId])
+}
+
+/// One answer to a tournament's feedback form, from a player or a viewer, on the website or in Discord.
+/// A logged-in Discord member has one answer per event (sending again replaces it); visitors without a login
+/// may answer too, limited per address.
+model TournamentFeedback {
+  id           String   @id @default(cuid())
+  tournamentId String
+  role         String // PLAYER | VIEWER
+  overall      Int // 1–5
+  nextSeason   String? // YES | MAYBE | NO
+  /// JSON object of 1–5 scores by question key (see lib/feedback.ts).
+  ratings      String   @default("{}")
+  /// JSON array of where a viewer followed the event (see lib/feedback.ts).
+  channels     String   @default("[]")
+  liked        String?
+  improve      String?
+  idea         String?
+  /// A name the person chose to leave (optional).
+  name         String?
+  discordId    String?
+  discordName  String?
+  source       String   @default("WEB") // WEB | DISCORD
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, discordId])
+  @@index([tournamentId, createdAt])
 }

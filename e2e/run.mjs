@@ -1005,6 +1005,70 @@ if (ADMIN_PATH) {
 }
 step("logged out");
 
+console.log("— Feedback after a tournament");
+{
+  // A visitor without a login answers as a player, another on a phone as a viewer; the organizer reads the totals.
+  const fbTour = await apiCall("POST", "/tournaments", { name: `Feedback ${uniq}`, startDate: new Date(Date.now() - 86400_000).toISOString(), entryMode: "SOLO", teamSize: 3 });
+  await page.goto(base + `/tournaments/${fbTour.id}/feedback`);
+  await page.locator("text=แบบฟอร์มจะเปิดให้ตอบหลังจบการแข่งขัน").waitFor();
+  await apiCall("PATCH", `/tournaments/${fbTour.id}`, { status: "COMPLETED" });
+  await page.goto(base + `/tournaments/${fbTour.id}`);
+  await reloadUntil(page, `.fb-banner a[href='/tournaments/${fbTour.id}/feedback']`);
+  await page.click(`.fb-banner a[href='/tournaments/${fbTour.id}/feedback']`);
+  await page.waitForURL(base + `/tournaments/${fbTour.id}/feedback`);
+  await page.locator("text=ส่งได้เลยโดยไม่ต้องเข้าสู่ระบบ").waitFor();
+  await page.click("label.fb-chip:has-text('นักกีฬา')");
+  await page.locator("legend:has-text('ความแฟร์ของการสุ่มทีม')").waitFor();
+  if (await page.locator("legend:has-text('ภาพและเสียงของไลฟ์')").count()) throw new Error("players are asked the viewers' questions");
+  if (await page.locator("button:has-text('ส่งฟีดแบ็ก')").isEnabled()) throw new Error("the form sends without the overall stars");
+  await page.locator("fieldset:has(legend:has-text('ภาพรวมของทัวร์นี้')) label.fb-star").nth(3).click();
+  await page.locator("fieldset:has(legend:has-text('ความแฟร์ของการสุ่มทีม')) label.fb-star").nth(4).click();
+  await page.click("label.fb-chip:has-text('มาแน่นอน')");
+  await page.fill('textarea[name="improve"]', "อยากให้เริ่มเร็วขึ้น");
+  await page.screenshot({ path: OUT + "/feedback-player.png", fullPage: true });
+  await page.click("button:has-text('ส่งฟีดแบ็ก')");
+  await page.locator(".fb-thanks").waitFor();
+
+  const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const phone = await phoneCtx.newPage();
+  phone.on("pageerror", (e) => problems.push(`pageerror: ${e.message} @ ${phone.url()}`));
+  await phone.goto(base + `/tournaments/${fbTour.id}/feedback`);
+  await phone.click("label.fb-chip:has-text('คนดู')");
+  await phone.locator("fieldset:has(legend:has-text('ภาพรวมของทัวร์นี้')) label.fb-star").nth(4).click();
+  await phone.locator("fieldset:has(legend:has-text('ภาพและเสียงของไลฟ์')) label.fb-star").nth(2).click();
+  await phone.click("label.fb-chip:has-text('YouTube')");
+  await phone.fill('textarea[name="liked"]', "พากย์สนุก");
+  if (await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) throw new Error("the feedback form is wider than a phone");
+  await phone.screenshot({ path: OUT + "/feedback-phone.png", fullPage: true });
+  await phone.click("button:has-text('ส่งฟีดแบ็ก')");
+  await phone.locator(".fb-thanks").waitFor();
+
+  const fAdminCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const fAdmin = await fAdminCtx.newPage();
+  fAdmin.on("pageerror", (e) => problems.push(`pageerror: ${e.message} @ ${fAdmin.url()}`));
+  await fAdmin.goto(base + LOGIN);
+  await fAdmin.fill('input[name="password"]', PASSWORD);
+  await fAdmin.click("button:has-text('เข้าสู่ระบบ')");
+  await fAdmin.waitForURL(base + "/admin");
+  await fAdmin.goto(base + `/admin/tournaments/${fbTour.id}#feedback`);
+  await fAdmin.locator("h2:has-text('ฟีดแบ็กจากนักกีฬาและคนดู (2)')").waitFor();
+  await fAdmin.locator(".fb-answer:has-text('อยากให้เริ่มเร็วขึ้น')").waitFor();
+  await fAdmin.locator(".fb-answer:has-text('พากย์สนุก')").waitFor();
+  await fAdmin.locator(".stat:has-text('คะแนนภาพรวม') .stat-value:has-text('4.50')").waitFor();
+  await fAdmin.screenshot({ path: OUT + "/feedback-admin.png", fullPage: true });
+  const dl = fAdmin.waitForEvent("download");
+  await fAdmin.click("button:has-text('ดาวน์โหลด CSV')");
+  const csv = fs.readFileSync(await (await dl).path(), "utf8");
+  if (!csv.includes("พากย์สนุก") || !csv.includes("อยากให้เริ่มเร็วขึ้น")) throw new Error("the feedback CSV misses answers");
+  await fAdmin.click("button:has-text('ปิดรับฟีดแบ็ก')");
+  await fAdmin.locator(".success:has-text('ปิดรับฟีดแบ็กแล้ว')").waitFor();
+  await phone.goto(base + `/tournaments/${fbTour.id}/feedback`);
+  await reloadUntil(phone, "text=ทัวร์นี้ปิดรับฟีดแบ็กแล้ว");
+  await phoneCtx.close();
+  await fAdminCtx.close();
+  step("feedback: the form opened when the event ended, a visitor and a phone visitor answered, the organizer read the totals, downloaded the CSV and closed it");
+}
+
 console.log("— Players log in with Discord");
 await page.goto(base + "/notifications");
 // Next.js may deliver a redirect in a streamed response after navigation commits.

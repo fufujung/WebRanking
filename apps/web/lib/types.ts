@@ -355,6 +355,9 @@ export interface Standing extends TeamStats {
 }
 
 export interface TournamentDetail extends Tournament {
+  /** The feedback form is taking answers (the event is over and the organizer has not closed it). */
+  feedbackOpen?: boolean;
+  feedbackClosed?: boolean;
   teams: Entry[];
   standings: Standing[];
   matches: Match[];

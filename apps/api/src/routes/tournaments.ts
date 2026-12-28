@@ -20,6 +20,7 @@ import { deleteDraft, draftRef, saveDraft, tournamentDrafts } from "../lib/draft
 import { assertTwoTeamCapacity, saveSpecialTeams, specialTeamsView } from "../lib/specialTeams.js";
 import { roomReady } from "../lib/notifications.js";
 import { tournamentLeaders } from "../lib/leaders.js";
+import { deleteFeedback, feedbackOpen, feedbackReport, feedbackStatus, myFeedback, setFeedbackClosed, submitFeedback } from "../lib/feedback.js";
 
 export const tournaments = Router();
 
@@ -84,6 +85,7 @@ tournaments.get("/:id", async (req, res) => {
   res.json({
     ...t,
     maxTeams: t.special && entries.length <= 2 ? 2 : t.maxTeams,
+    feedbackOpen: feedbackOpen(t),
     teams: entries.sort((a, b) => (a.placement ?? Infinity) - (b.placement ?? Infinity) || a.name.localeCompare(b.name)),
     standings: table,
   });
@@ -293,6 +295,34 @@ async function slotAfter(tid: string, ref: string) {
 tournaments.get("/:id/leaders", async (req, res) => {
   const { top } = z.object({ top: z.coerce.number().int().min(1).max(50).default(5) }).parse(req.query);
   res.json(await tournamentLeaders(String(req.params.id), top));
+});
+
+// ---------- Feedback form (players and viewers, after the event) ----------
+
+/** Whether the form is open, and how many have answered. */
+tournaments.get("/:id/feedback", async (req, res) => {
+  res.json(await feedbackStatus(String(req.params.id)));
+});
+/** Totals, averages and every answer: organizers only. */
+tournaments.get("/:id/feedback/report", requireAdmin, async (req, res) => {
+  res.json(await feedbackReport(String(req.params.id)));
+});
+/** A member's own answer (website or bot, for a Discord account). */
+tournaments.get("/:id/feedback/members/:discordId", requireAdmin, async (req, res) => {
+  res.json({ feedback: await myFeedback(String(req.params.id), String(req.params.discordId)) });
+});
+/** Sends an answer for a Discord member (replaces their earlier one) or for a visitor without a login. */
+tournaments.post("/:id/feedback", requireAdmin, async (req, res) => {
+  const out = await submitFeedback(String(req.params.id), req.body);
+  res.status(out.updated ? 200 : 201).json(out);
+});
+/** Closes ({ closed: true }) or opens again the form. */
+tournaments.patch("/:id/feedback", requireAdmin, async (req, res) => {
+  res.json(await setFeedbackClosed(String(req.params.id), req.body));
+});
+tournaments.delete("/:id/feedback/:feedbackId", requireAdmin, async (req, res) => {
+  await deleteFeedback(String(req.params.id), String(req.params.feedbackId));
+  res.status(204).end();
 });
 
 tournaments.get("/:id/stories", async (req, res) => {
