@@ -122,7 +122,9 @@ Supports single elimination, double elimination, and round robin tournaments, wi
    Each drawn team's captain (👑, the first drawn player with Discord) can name the team until the first match starts (the roster lock): on the website in the team card on "ของฉัน", or in Discord with ✏️ ตั้งชื่อทีม under the drawn-teams post and in the team room. Names are 1–30 characters, not used by another team, and not looking like another team of the tournament; Discord rooms and roles follow the new name. Organizers can still rename any team in the admin.
 5. Seed the bracket and run the tournament normally. Players retain their permanent team affiliations.
 
-Deleted tournaments can be restored from the trash within 30 days, including available rosters, matches, statistics, drafts, and associated records. Rankings are recalculated after deletion or restoration. Prediction coins are refunded when a tournament is deleted; its prediction history is not restored.
+**Feedback after a tournament:** once a tournament is completed (or its bracket is done), a feedback form opens by itself at `/tournaments/<id>/feedback`, linked from the tournament page. Players and viewers answer separately: overall stars, 1–5 scores per topic (players: sign-up, team draw, schedule, Discord rooms, results, rules, staff; viewers: stream, commentary, following on the website, predictions, schedule), whether they come back next season, where viewers watched, and three comments. No login is needed (5 answers per address per day); a Discord login keeps one answer per member that can be changed later. Organizers see averages, every answer, a CSV download (opens in Excel) and an open/close switch in the tournament's **ฟีดแบ็ก** admin tab. In Discord, `/tour feedback` posts a panel whose 📝 button opens a short form (who you are, stars, next season, two comments) next to a link to the full form; `/tour feedback action:summary` shows the organizer the totals, and `close` / `open` switch the form. `Tournament.feedbackClosed` and `TournamentFeedback` are new (additive; `npm run setup -- --no-demo` adds them).
+
+Deleted tournaments can be restored from the trash within 30 days, including available rosters, matches, statistics, drafts, feedback, and associated records. Rankings are recalculated after deletion or restoration. Prediction coins are refunded when a tournament is deleted; its prediction history is not restored.
 
 ### Organizer dashboard
 
@@ -267,6 +269,7 @@ The bot reads result posts and scoreboard screenshots, prepares a draft, and req
 | `/tour seed`, `/tour swap`, `/tour bracket`             | Generate and manage brackets                                                     |
 | `/tour schedule`, `/tour winner`, `/tour reopen`        | Schedule matches and manage results                                              |
 | `/tour end`, `/tour cleanup`                            | Complete tournaments and remove match rooms                                      |
+| `/tour feedback`                                        | Post the feedback form, see its summary, close or open it                        |
 | `/pool setup`, `/pool list`, `/pool draw`, `/pool rank` | Manage special competition reserve pools                                         |
 | `/season story`, `/tour addteam`                        | Season stories and team selection                                                |
 | `/blacklist`, `/trash`                                  | Manage penalties and restore tournaments                                         |

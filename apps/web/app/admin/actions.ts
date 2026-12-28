@@ -801,3 +801,26 @@ export async function setPairRounds(tournamentId: string, marketId: string, best
 export async function deletePair(tournamentId: string, marketId: string) {
   return predictRun(tournamentId, () => api(`/predict/markets/${encodeURIComponent(marketId)}`, { method: "DELETE" }), "ลบแล้ว คืนเหรียญแล้ว");
 }
+
+// ---------- Feedback form ----------
+
+/** Closes the feedback form of a tournament, or opens it again. */
+export async function setFeedbackClosed(tournamentId: string, closed: boolean): Promise<FormState> {
+  const result = await run(async () => {
+    await api(`/tournaments/${encodeURIComponent(tournamentId)}/feedback`, { method: "PATCH", json: { closed } });
+  });
+  if (result) return result;
+  revalidatePath(`/admin/tournaments/${tournamentId}`);
+  revalidatePath(`/tournaments/${tournamentId}`);
+  return { ok: closed ? "ปิดรับฟีดแบ็กแล้ว" : "เปิดรับฟีดแบ็กแล้ว" };
+}
+
+/** Removes one feedback answer (spam). */
+export async function deleteFeedback(tournamentId: string, feedbackId: string): Promise<FormState> {
+  const result = await run(async () => {
+    await api(`/tournaments/${encodeURIComponent(tournamentId)}/feedback/${encodeURIComponent(feedbackId)}`, { method: "DELETE" });
+  });
+  if (result) return result;
+  revalidatePath(`/admin/tournaments/${tournamentId}`);
+  return { ok: "ลบคำตอบแล้ว" };
+}

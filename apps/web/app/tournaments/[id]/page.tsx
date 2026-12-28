@@ -42,6 +42,12 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
             {[t.game, t.location, `${t.format ? fmtThaiTime(t.startDate) : fmtDate(t.startDate)}${t.endDate ? ` – ${fmtDate(t.endDate)}` : ""}`].filter(Boolean).join(" · ")}
           </span>
           <TournamentJoin tournament={t} />
+          {t.feedbackOpen && (
+            <div className="notice fb-banner" role="note">
+              <span>📝 ทัวร์นี้จบแล้ว ช่วยบอกทีมงานหน่อยว่าเป็นยังไงบ้าง ทั้งนักกีฬาและคนดู (ประมาณ 2 นาที)</span>
+              <Link href={`/tournaments/${t.id}/feedback`} className="btn btn-primary btn-sm">ให้ฟีดแบ็ก</Link>
+            </div>
+          )}
           {!t.format && drafts && drafts.games > 0 && (
             <div className="row small" style={{ marginTop: 8 }}>
               <Link href={`/tournaments/${t.id}/picks`} className="badge badge-accent"> สถิติแบน/พิค ({drafts.games} เกม)</Link>

@@ -34,6 +34,9 @@ import { ReserveDraw } from "@/components/admin/ReserveDraw";
 import { TournamentLifecycle } from "@/components/admin/TournamentLifecycle";
 import { ContactList } from "@/components/admin/ContactList";
 import { FacebookMark } from "@/components/FacebookMark";
+import { FeedbackAdmin } from "@/components/admin/FeedbackAdmin";
+import type { FeedbackReport } from "@/lib/feedback";
+import { siteOrigin } from "@/lib/site";
 
 export const metadata = { title: "แก้ไขทัวร์นาเมนต์" };
 
@@ -56,6 +59,7 @@ export default async function EditTournament({
   ]);
   if (!t) notFound();
   const positions = games.find((g) => g.id === t.gameId)?.positions;
+  const [feedback, origin] = await Promise.all([api<FeedbackReport>(`/tournaments/${t.id}/feedback/report`).catch(() => null), siteOrigin()]);
   const specialTeams = t.special ? await api<SpecialTeamsView>(`/tournaments/${t.id}/special-teams`) : null;
   const [bracket, solo] = await Promise.all([
     t.format ? apiOrNull<Bracket>(`/tournaments/${t.id}/bracket`) : null,
@@ -286,6 +290,19 @@ export default async function EditTournament({
         </>
       ),
     },
+    ...(feedback
+      ? [{
+          key: "feedback",
+          label: "ฟีดแบ็ก",
+          count: feedback.summary.total,
+          content: (
+            <>
+              <h2 id="feedback">ฟีดแบ็กจากนักกีฬาและคนดู ({feedback.summary.total})</h2>
+              <FeedbackAdmin tournamentId={t.id} report={feedback} publicUrl={`${origin}/tournaments/${t.id}/feedback`} />
+            </>
+          ),
+        }]
+      : []),
     {
       key: "results",
       label: "ผลการแข่งขัน",

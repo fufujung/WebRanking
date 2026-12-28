@@ -168,6 +168,25 @@ const tourCommand: ApplicationCommandData = {
         tournamentOption,
       ],
     },
+    {
+      type: O.Subcommand,
+      name: "feedback",
+      description: "แบบฟอร์มฟีดแบ็กหลังจบทัวร์ (นักกีฬา + คนดู): โพสต์ปุ่ม ดูสรุป เปิด/ปิดรับ",
+      options: [
+        {
+          type: O.String,
+          name: "action",
+          description: "ทำอะไร (ไม่ใส่ = โพสต์ปุ่มให้ฟีดแบ็กในห้องนี้)",
+          choices: [
+            { name: "โพสต์ปุ่มให้ฟีดแบ็กในห้องนี้", value: "post" },
+            { name: "ดูสรุปผล (เห็นคนเดียว)", value: "summary" },
+            { name: "ปิดรับฟีดแบ็ก", value: "close" },
+            { name: "เปิดรับอีกครั้ง", value: "open" },
+          ],
+        },
+        tournamentOption,
+      ],
+    },
     { type: O.Subcommand, name: "kick", description: "เอาทีมออก (ก่อนเริ่มแข่ง)", options: [teamOption("team", "ทีม", true), tournamentOption] },
     { type: O.Subcommand, name: "end", description: "จบทัวร์นาเมนต์ตอนนี้ (แมตช์ที่เหลือไม่ต้องแข่ง) และลบห้องแข่งได้", options: [tournamentOption] },
     { type: O.Subcommand, name: "cleanup", description: "ลบห้องแข่งทั้งหมดของทัวร์นี้ (หลังจบ)", options: [tournamentOption] },
