@@ -50,7 +50,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
           )}
           {!t.format && drafts && drafts.games > 0 && (
             <div className="row small" style={{ marginTop: 8 }}>
-              <Link href={`/tournaments/${t.id}/picks`} className="badge badge-accent"> สถิติแบน/พิค ({drafts.games} เกม)</Link>
+              <Link href={`/tournaments/${t.id}/picks`} className="badge badge-accent"> สถิติตัวละคร ({drafts.games} เกม)</Link>
             </div>
           )}
           {t.format && (
@@ -62,7 +62,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
               {t.entryMode === "SOLO" && <span className="badge">Solo Tournament · สุ่มทีมละ {t.teamSize} คน</span>}
               {registration === "เปิดรับสมัคร" && t.entryMode !== "SOLO" && <span className="badge badge-accent">เปิดรับสมัครบนเว็บไซต์</span>}
               {stories.length > 0 && <a href="#story" className="badge"> ต้นเรื่อง ({stories.length})</a>}
-              {drafts && drafts.games > 0 && <Link href={`/tournaments/${t.id}/picks`} className="badge badge-accent"> สถิติแบน/พิค ({drafts.games} เกม)</Link>}
+              {drafts && drafts.games > 0 && <Link href={`/tournaments/${t.id}/picks`} className="badge badge-accent"> สถิติตัวละคร ({drafts.games} เกม)</Link>}
             </div>
           )}
         </div>
@@ -80,7 +80,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
         <a href="#bracket">ตาราง / สายการแข่งขัน</a><a href="#leaders">ผู้นำสถิติ</a><a href="#results">ผลการแข่งขัน</a>
         <Link href={`/predict?t=${t.id}`}>ทำนายผล</Link>
         {stories.length > 0 && <a href="#story">ต้นเรื่อง</a>}
-        {drafts && drafts.games > 0 && <Link href={`/tournaments/${t.id}/picks`}>สถิติแบน / พิค</Link>}
+        {drafts && drafts.games > 0 && <Link href={`/tournaments/${t.id}/picks`}>สถิติตัวละคร</Link>}
       </nav>
       <section id="overview" className="tournament-section" aria-labelledby="overview-heading">
         <h2 id="overview-heading">ภาพรวมรายการ</h2>

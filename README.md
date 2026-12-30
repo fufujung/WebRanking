@@ -106,6 +106,7 @@ See [DEV-TEST-ACCOUNTS.md](DEV-TEST-ACCOUNTS.md) for fixture details.
 - Player identity is linked to the in-game UID and server, preserving statistics when names change.
 - Search across players, teams, and tournaments; merge duplicate player records through the admin dashboard.
 - Live draft statistics from vMix, including pick rates, ban rates, win rates, and individual game drafts.
+- Character statistics per character (forms such as SP and Last Game merged) or per form, with how many of the games played they cover. Picks read from an earlier tournament's result pictures live in `apps/api/prisma/data/*-drafts.json` and are added once by setup. Discord: `/tour picks`.
 
 ### Tournament management
 

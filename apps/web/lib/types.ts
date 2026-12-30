@@ -811,6 +811,8 @@ export interface DraftSlot {
   kind: "ban" | "pick";
   char: string;
   name: string | null;
+  /** The character this form belongs to, e.g. "Akashi" for "Akashi SP". */
+  group?: string | null;
 }
 
 /** The pick/ban draft of one game, sent live by the broadcast bot. */
@@ -824,6 +826,8 @@ export interface Draft {
   gameNo: number;
   slots: DraftSlot[];
   winner: "A" | "B" | null;
+  /** bot = sent live during the stream; picture = read afterwards from the result pictures. */
+  source?: "bot" | "picture";
   playedAt: string;
   updatedAt: string;
 }
@@ -845,7 +849,12 @@ export interface TournamentDrafts {
   data: Draft[];
   games: number;
   decided: number;
+  /** Games in all recorded results of the tournament, with a draft or not. */
+  gamesPlayed: number;
+  /** Per form (each form of a character on its own). */
   characters: DraftCharStat[];
+  /** Per character, its forms merged. */
+  groups: DraftCharStat[];
 }
 
 /** A website alert about the member's own matches (กระดิ่งแจ้งเตือน). */
