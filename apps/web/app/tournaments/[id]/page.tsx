@@ -12,6 +12,8 @@ import { StoryList } from "@/components/Stories";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { TournamentSummary } from "@/components/TournamentSummary";
 import { TournamentJoin } from "@/components/TournamentJoin";
+import { Fold } from "@/components/Fold";
+import { FoldHashOpener } from "@/components/FoldHashOpener";
 
 
 import { registrationLabel } from "@/lib/tournamentWorkflow";
@@ -31,6 +33,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
   return (
     <>
       <LiveRefresh />
+      <FoldHashOpener />
       <div className="page-head">
         <div>
           <div className="row" style={{ marginBottom: 8 }}>
@@ -115,20 +118,21 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
       {t.entryMode === "SOLO" && <SoloSection t={t} />}
 
       {t.format && t.teams.some((x) => x.roster.length > 0) && (
-        <>
-          <h2 className="mt">รายชื่อผู้เล่น</h2>
+        <Fold id="rosters" title="รายชื่อผู้เล่นแต่ละทีม" count={`${t.teams.length} ทีม`}>
           <Rosters teams={[...t.teams].sort((a, b) => (a.seed ?? Infinity) - (b.seed ?? Infinity) || a.name.localeCompare(b.name))} />
-        </>
+        </Fold>
       )}
 
       {t.teams.length > 0 && (!t.format || !t.teams.some((x) => x.roster.length > 0)) && (
-        <div className="tournament-team-list">{t.teams.map((team) => <div key={team.id}><TeamLink team={team} /></div>)}</div>
+        <Fold id="team-list" title="รายชื่อทีม" count={`${t.teams.length} ทีม`}>
+          <div className="tournament-team-list">{t.teams.map((team) => <div key={team.id}><TeamLink team={team} /></div>)}</div>
+        </Fold>
       )}
       </section>
-      <section id="bracket" className="tournament-section" aria-labelledby="bracket-heading">
-        <h2 id="bracket-heading">ตาราง / สายการแข่งขัน</h2>
+      {/* Open while matches are being played; folded before and after (Bank 2026-12-30). */}
+      <Fold id="bracket" className="tournament-section" title="ตาราง / สายการแข่งขัน" open={t.bracketStatus === "LIVE" || !bracket}>
         {bracket ? <BracketView bracket={bracket} /> : <Empty>{t.format ? "ยังไม่เผยแพร่สายการแข่งขัน ผู้จัดจะเผยแพร่เมื่อยืนยันเริ่มแข่งแล้ว" : "รายการนี้ไม่ใช้สายการแข่งขัน ดูผลรายแมตช์ด้านล่าง"}</Empty>}
-      </section>
+      </Fold>
       <section id="leaders" className="tournament-section" aria-labelledby="leaders-heading">
         <h2 id="leaders-heading">ผู้นำสถิติ</h2>
         <StatLeaders data={leaders} />
@@ -168,9 +172,10 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
 
       </>)}
 
-      <h3>แมตช์ที่บันทึกผลแล้ว</h3>
-      {t.matches.length === 0 ? <Empty>ยังไม่มีผลการแข่ง</Empty> : (
-        <div className="grid grid-2">{t.matches.map((m) => <MatchCard key={m.id} match={m} />)}</div>
+      {t.matches.length === 0 ? <><h3>แมตช์ที่บันทึกผลแล้ว</h3><Empty>ยังไม่มีผลการแข่ง</Empty></> : (
+        <Fold id="matches" level={3} title="แมตช์ที่บันทึกผลแล้ว" count={`${t.matches.length} แมตช์`}>
+          <div className="grid grid-2">{t.matches.map((m) => <MatchCard key={m.id} match={m} />)}</div>
+        </Fold>
       )}
       </section>
     </>

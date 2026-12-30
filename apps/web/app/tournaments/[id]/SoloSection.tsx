@@ -6,6 +6,7 @@ import type { MyCharacter, SoloView, TournamentDetail } from "@/lib/types";
 import { SoloForm } from "./SoloForm";
 import { RankBadge } from "@/components/RankBadge";
 import { Avatar, Empty } from "@/components/ui";
+import { Fold } from "@/components/Fold";
 /** Solo roster and explicit signup edits; the main Join action lives near the tournament title. */
 export async function SoloSection({ t }: { t: TournamentDetail }) {
   const [solo, me] = await Promise.all([api<SoloView>(`/tournaments/${t.id}/solo`), getMember()]);
@@ -17,10 +18,7 @@ export async function SoloSection({ t }: { t: TournamentDetail }) {
     <section className="mt solo-section">
       {current && mine.length > 0 && ((solo.registrationOpen && !solo.drawn && t.status !== "COMPLETED" && t.bracketStatus !== "LIVE" && t.bracketStatus !== "DONE") || (solo.substitutesOpen && !current.onTeam)) && <details className="card"><summary>แก้ไขข้อมูลการสมัครเดี่ยว</summary><SoloForm tournamentId={t.id} ranks={solo.ranks} positions={solo.positions} current={{ playerId: current.playerId, position: current.position, rank: current.rank, rankProofUrl: current.rankProofUrl }} characters={mine.map((p) => ({ id: p.id, label: `${p.name}${p.uid ? ` (UID ${p.uid})` : ""}` }))} /></details>}
       {solo.drawn && (solo.substitutesOpen || (solo.substitutes?.length ?? 0) > 0) && (
-        <>
-          <h2 className="mt" id="substitutes">
-            ตัวสำรอง ({solo.substitutes?.length ?? 0} คน){solo.substitutesOpen ? " · เปิดรับสมัครตัวสำรอง" : ""}
-          </h2>
+        <Fold id="substitutes" title="ตัวสำรอง" count={`${solo.substitutes?.length ?? 0} คน${solo.substitutesOpen ? " · เปิดรับสมัครตัวสำรอง" : ""}`}>
           <p className="muted small">ผู้จัดสุ่มทีมแล้ว ตัวสำรองยังไม่มีทีม ถ้ามีคนในทีมถอนตัว ผู้จัดจะเรียกตัวสำรองเข้าแทน</p>
           {solo.substitutes?.length ? (
             <div className="table-wrap">
@@ -46,14 +44,12 @@ export async function SoloSection({ t }: { t: TournamentDetail }) {
               </table>
             </div>
           ) : <Empty>ยังไม่มีตัวสำรอง</Empty>}
-        </>
+        </Fold>
       )}
-      <h2 className="mt">
-        ผู้ลงทะเบียน ({solo.signups.length} คน{teams > 0 ? ` · ได้ ${teams} ทีม` : ""}{reserves ? ` · สำรอง ${reserves}` : ""})
-      </h2>
       {solo.signups.length === 0 ? (
-        <Empty>ยังไม่มีคนลงทะเบียน</Empty>
+        <><h2 className="mt">ผู้ลงทะเบียน (0 คน)</h2><Empty>ยังไม่มีคนลงทะเบียน</Empty></>
       ) : (
+        <Fold id="signups" title="ผู้ลงทะเบียน" count={`${solo.signups.length} คน${teams > 0 ? ` · ได้ ${teams} ทีม` : ""}${reserves ? ` · สำรอง ${reserves}` : ""}`}>
         <div className="table-wrap">
           <table>
             <thead>
@@ -76,6 +72,7 @@ export async function SoloSection({ t }: { t: TournamentDetail }) {
             </tbody>
           </table>
         </div>
+        </Fold>
       )}
     </section>
   );
