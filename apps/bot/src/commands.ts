@@ -159,6 +159,12 @@ const tourCommand: ApplicationCommandData = {
     },
     {
       type: O.Subcommand,
+      name: "picks",
+      description: "สถิติตัวละคร: ตัวไหนถูกเลือกบ่อยสุด ชนะกี่ %",
+      options: [tournamentOption, { type: O.Boolean, name: "forms", description: "แยกทีละร่าง (เช่น SP, Last Game) ไม่ใส่ = รวมร่างเป็นตัวละคร" }],
+    },
+    {
+      type: O.Subcommand,
       name: "addteam",
       description: "ผู้จัดจัดทีมเอง: เลือกผู้เล่นจากรายชื่อสำรองหรือรายชื่อซีซั่น (ไม่ต้องพิมพ์ชื่อ/UID)",
       options: [

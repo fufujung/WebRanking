@@ -1605,7 +1605,7 @@ paths:
       tags: [Tournaments]
       summary: Pick/ban drafts sent by the broadcast bot, newest first, with per-character stats
       responses:
-        "200": { description: "{ data: [{ id, ref, teamA, teamB, teamAId, teamBId, gameNo, slots: [{ side, kind, char, name }], winner, playedAt, updatedAt }], games, decided, characters: [{ char, name, picks, bans, wins, losses, pickRate, banRate, presence, winRate }] } (rates are % of games; winRate is null with no decided games)" }
+        "200": { description: "{ data: [{ id, ref, teamA, teamB, teamAId, teamBId, gameNo, slots: [{ side, kind, char, name, group }], winner, playedAt, updatedAt }], games, decided, gamesPlayed, characters: [{ char, name, picks, bans, wins, losses, pickRate, banRate, presence, winRate }], groups: [same fields, forms of one character merged by group] } (rates are % of games with a draft; winRate is null with no decided games; gamesPlayed = games in all recorded results)" }
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/tournaments/{id}/drafts/{ref}:
     parameters:
@@ -1636,6 +1636,7 @@ paths:
                       kind: { type: string, enum: [ban, pick] }
                       char: { type: string, maxLength: 60, description: "The bot's key of the character, e.g. kise" }
                       name: { type: string, maxLength: 80, nullable: true, description: How the character is shown }
+                      group: { type: string, maxLength: 80, nullable: true, description: "The character this form belongs to (e.g. Akashi for Akashi SP); stats are also added up per group" }
                 winner: { type: string, enum: [A, B], nullable: true }
                 playedAt: { type: string, format: date-time }
       responses:

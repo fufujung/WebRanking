@@ -7,7 +7,7 @@ import { Avatar, Empty, StatusBadge } from "@/components/ui";
 import { AutoRefresh } from "@/components/AutoRefresh";
 import { LogoMark } from "@/components/public/LogoMark";
 
-export const metadata = { title: "สถิติแบน/พิค" };
+export const metadata = { title: "สถิติตัวละคร" };
 
 function Char({ slot }: { slot: Pick<DraftSlot, "char" | "name" | "kind"> }) {
   const name = slot.name || slot.char;
@@ -67,17 +67,25 @@ function DraftRow({ d }: { d: Draft }) {
   );
 }
 
-export default async function TournamentPicksPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TournamentPicksPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ by?: string }> }) {
   const id = encodeURIComponent((await params).id);
+  const byForm = (await searchParams).by === "form";
   const [t, drafts] = await Promise.all([
     apiOrNull<TournamentDetail>(`/tournaments/${id}`, PUBLIC),
     apiOrNull<TournamentDrafts>(`/tournaments/${id}/drafts`, { revalidate: 5 }),
   ]);
   if (!t || !drafts) notFound();
-  const chars = drafts.characters;
+  // Forms of one character (Akashi SP, Akashi Last Game) are merged unless the visitor asks to see each form.
+  const hasForms = drafts.data.some((d) => d.slots.some((s) => s.group));
+  const chars = hasForms && !byForm ? (drafts.groups ?? drafts.characters) : drafts.characters;
+  const hasBans = chars.some((r) => r.bans > 0);
+  const fromPictures = drafts.data.some((d) => d.source === "picture");
   const top = (key: "picks" | "bans", filter: (r: DraftCharStat) => boolean = () => true) =>
     [...chars].filter(filter).sort((a, b) => b[key] - a[key]).slice(0, 3);
-  const best = [...chars].filter((r) => r.wins + r.losses >= 2).sort((a, b) => (b.winRate ?? 0) - (a.winRate ?? 0) || b.wins - a.wins).slice(0, 3);
+  // A win rate from a game or two says little: with many games, only characters picked in about 1 game of 7 count.
+  const minGames = Math.max(2, Math.round(drafts.games / 7));
+  const best = [...chars].filter((r) => r.wins + r.losses >= minGames).sort((a, b) => (b.winRate ?? 0) - (a.winRate ?? 0) || b.wins - a.wins).slice(0, 3);
+  const missing = drafts.gamesPlayed - drafts.games;
   return (
     <>
       {t.status === "ONGOING" && <AutoRefresh seconds={10} />}
@@ -87,10 +95,17 @@ export default async function TournamentPicksPage({ params }: { params: Promise<
             <StatusBadge status={t.status} />
             {t.status === "ONGOING" && <span className="badge badge-accent">● อัปเดตสดระหว่างแข่ง</span>}
           </div>
-          <h1>สถิติแบน/พิค</h1>
+          <h1>สถิติตัวละคร</h1>
           <span className="muted">
             <Link href={`/tournaments/${t.id}`}>{t.name}</Link> · {drafts.games} เกม{drafts.games ? ` · มีผลแล้ว ${drafts.decided}` : ""}
           </span>
+          {drafts.games > 0 && (missing > 0 || fromPictures) && (
+            <p className="muted small" data-testid="picks-coverage">
+              {missing > 0 ? <>นับจาก <strong>{drafts.games} จาก {drafts.gamesPlayed} เกม</strong>ที่แข่ง ({missing} เกมไม่มีข้อมูลตัวละคร)</> : drafts.gamesPlayed === drafts.games ? <>นับครบทุกเกมที่แข่ง</> : <>นับจาก {drafts.games} เกม</>}
+              {fromPictures && " · อ่านตัวละครจากรูปผลแข่งที่ทีมส่ง"}
+              {!hasBans && " · ยังไม่มีข้อมูลแบน"}
+            </p>
+          )}
         </div>
       </div>
 
@@ -99,17 +114,28 @@ export default async function TournamentPicksPage({ params }: { params: Promise<
       ) : (
         <>
           <div className="grid grid-3">
-            <Leaders title=" พิคบ่อยสุด" rows={top("picks", (r) => r.picks > 0)} value={(r) => `${r.picks} ครั้ง · ${r.pickRate}%`} />
-            <Leaders title=" แบนบ่อยสุด" rows={top("bans", (r) => r.bans > 0)} value={(r) => `${r.bans} ครั้ง · ${r.banRate}%`} />
-            <Leaders title={<><LogoMark /> อัตราชนะสูงสุด (ลง 2 เกมขึ้นไป)</>} rows={best} value={(r) => `${r.winRate}% (${r.wins}-${r.losses})`} />
+            <Leaders title=" พิคบ่อยสุด" rows={top("picks", (r) => r.picks > 0)} value={(r) => `${r.picks} ครั้ง · ลง ${r.presence}% ของเกม`} />
+            {hasBans && <Leaders title=" แบนบ่อยสุด" rows={top("bans", (r) => r.bans > 0)} value={(r) => `${r.bans} ครั้ง · ${r.banRate}%`} />}
+            <Leaders title={<><LogoMark /> อัตราชนะสูงสุด (ลง {minGames} เกมขึ้นไป)</>} rows={best} value={(r) => `${r.winRate}% (${r.wins}-${r.losses})`} />
           </div>
 
-          <h2 className="mt">ตัวละครทั้งหมด</h2>
-          <p className="muted small">โผล่ในดราฟ = ถูกพิคหรือแบน กี่ % ของเกมทั้งหมด · อัตราชนะนับเฉพาะเกมที่มีผลแล้ว</p>
+          <div className="row between mt">
+            <h2 style={{ margin: 0 }}>{byForm && hasForms ? "ทุกร่าง" : "ตัวละครทั้งหมด"}</h2>
+            {hasForms && (
+              <div className="row" role="group" aria-label="ดูแบบ">
+                <Link href={`/tournaments/${t.id}/picks`} className={`btn ${byForm ? "" : "btn-primary"}`} aria-current={!byForm ? "page" : undefined}>ตามตัวละคร</Link>
+                <Link href={`/tournaments/${t.id}/picks?by=form`} className={`btn ${byForm ? "btn-primary" : ""}`} aria-current={byForm ? "page" : undefined}>แยกร่าง</Link>
+              </div>
+            )}
+          </div>
+          <p className="muted small">
+            {hasBans ? "โผล่ในดราฟ = ถูกพิคหรือแบน กี่ % ของเกมทั้งหมด" : "ลงเล่น = อยู่ในกี่ % ของเกม · พิค = จำนวนครั้งที่ถูกเลือก (สองทีมเลือกตัวเดียวกันนับ 2)"} · อัตราชนะนับเฉพาะเกมที่มีผลแล้ว
+            {hasForms && !byForm && " · รวมทุกร่างของตัวละคร (เช่น SP, Last Game) กด \"แยกร่าง\" เพื่อดูทีละร่าง"}
+          </p>
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>ตัวละคร</th><th className="num">โผล่ในดราฟ</th><th className="num">พิค</th><th className="num">แบน</th><th className="num">ชนะ-แพ้</th><th className="num">อัตราชนะ</th></tr>
+                <tr><th>{byForm ? "ร่าง" : "ตัวละคร"}</th><th className="num">{hasBans ? "โผล่ในดราฟ" : "ลงเล่น"}</th><th className="num">พิค</th>{hasBans && <th className="num">แบน</th>}<th className="num">ชนะ-แพ้</th><th className="num">อัตราชนะ</th></tr>
               </thead>
               <tbody>
                 {chars.map((r) => (
@@ -119,8 +145,8 @@ export default async function TournamentPicksPage({ params }: { params: Promise<
                       {r.presence}%
                       <div className="pb-bar"><span style={{ width: `${Math.min(100, r.presence)}%` }} /></div>
                     </td>
-                    <td className="num">{r.picks} <span className="muted small">({r.pickRate}%)</span></td>
-                    <td className="num">{r.bans} <span className="muted small">({r.banRate}%)</span></td>
+                    <td className="num">{r.picks}{hasBans && <span className="muted small"> ({r.pickRate}%)</span>}</td>
+                    {hasBans && <td className="num">{r.bans} <span className="muted small">({r.banRate}%)</span></td>}
                     <td className="num">{r.wins}-{r.losses}</td>
                     <td className="num">{r.winRate === null ? "-" : `${r.winRate}%`}</td>
                   </tr>

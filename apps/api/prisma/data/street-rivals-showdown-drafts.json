@@ -1,0 +1,3656 @@
+{
+ "tournament": "Street Rivals Showdown",
+ "note": "นับจากรูปผลแข่งที่ทีมส่งในห้องแข่ง",
+ "drafts": [
+  {
+   "ref": "pic-m01-g1",
+   "teamA": "Street Rivals Showdown ทีม 32",
+   "teamB": "Street Rivals Showdown ทีม 1",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:40:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "jason-williams",
+     "name": "Jason Williams",
+     "group": "Jason Williams"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kiyoshi",
+     "name": "Kiyoshi",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m01-g2",
+   "teamA": "Street Rivals Showdown ทีม 32",
+   "teamB": "Street Rivals Showdown ทีม 1",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:40:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m02-g1",
+   "teamA": "Street Rivals Showdown ทีม 17",
+   "teamB": "Street Rivals Showdown ทีม 16",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:28:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "wakamatsu",
+     "name": "Wakamatsu",
+     "group": "Wakamatsu"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "otsubo",
+     "name": "Otsubo",
+     "group": "Otsubo"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "haizaki",
+     "name": "Haizaki",
+     "group": "Haizaki"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m03-g1",
+   "teamA": "Street Rivals Showdown ทีม 25",
+   "teamB": "Street Rivals Showdown ทีม 8",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:35:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m03-g3",
+   "teamA": "Street Rivals Showdown ทีม 25",
+   "teamB": "Street Rivals Showdown ทีม 8",
+   "gameNo": 3,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:35:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "mibuchi-reo",
+     "name": "Mibuchi Reo",
+     "group": "Mibuchi Reo"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m03-g2",
+   "teamA": "Street Rivals Showdown ทีม 25",
+   "teamB": "Street Rivals Showdown ทีม 8",
+   "gameNo": 2,
+   "winner": "B",
+   "playedAt": "2026-12-26T19:35:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "okamura",
+     "name": "Okamura",
+     "group": "Okamura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "mibuchi-reo",
+     "name": "Mibuchi Reo",
+     "group": "Mibuchi Reo"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m04-g1",
+   "teamA": "Street Rivals Showdown ทีม 9",
+   "teamB": "Street Rivals Showdown ทีม 24",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:29:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "okamura",
+     "name": "Okamura",
+     "group": "Okamura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "himuro",
+     "name": "Himuro",
+     "group": "Himuro"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m04-g2",
+   "teamA": "Street Rivals Showdown ทีม 9",
+   "teamB": "Street Rivals Showdown ทีม 24",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:29:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "mibuchi-reo",
+     "name": "Mibuchi Reo",
+     "group": "Mibuchi Reo"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "hayama",
+     "name": "Hayama",
+     "group": "Hayama"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m05-g1",
+   "teamA": "Street Rivals Showdown ทีม 29",
+   "teamB": "Street Rivals Showdown ทีม 4",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:32:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-sp",
+     "name": "Aomine SP",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "otsubo",
+     "name": "Otsubo",
+     "group": "Otsubo"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m06-g1",
+   "teamA": "Street Rivals Showdown ทีม 13",
+   "teamB": "Street Rivals Showdown ทีม 20",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:27:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m06-g2",
+   "teamA": "Street Rivals Showdown ทีม 13",
+   "teamB": "Street Rivals Showdown ทีม 20",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:27:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m07-g1",
+   "teamA": "Street Rivals Showdown ทีม 5",
+   "teamB": "Street Rivals Showdown ทีม 28",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:37:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m07-g2",
+   "teamA": "Street Rivals Showdown ทีม 5",
+   "teamB": "Street Rivals Showdown ทีม 28",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:37:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m07-g3",
+   "teamA": "Street Rivals Showdown ทีม 5",
+   "teamB": "Street Rivals Showdown ทีม 28",
+   "gameNo": 3,
+   "winner": "B",
+   "playedAt": "2026-12-26T19:37:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m08-g1",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 12",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:37:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kasamatsu",
+     "name": "Kasamatsu",
+     "group": "Kasamatsu"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m08-g2",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 12",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:37:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m08-g3",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 12",
+   "gameNo": 3,
+   "winner": "B",
+   "playedAt": "2026-12-26T19:37:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kasamatsu",
+     "name": "Kasamatsu",
+     "group": "Kasamatsu"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "himuro",
+     "name": "Himuro",
+     "group": "Himuro"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m09-g1",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 2",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:29:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m09-g2",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 2",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:29:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m10-g1",
+   "teamA": "Street Rivals Showdown ทีม 15",
+   "teamB": "Street Rivals Showdown ทีม 18",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:21:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "takao",
+     "name": "Takao",
+     "group": "Takao"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kiyoshi",
+     "name": "Kiyoshi",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m10-g2",
+   "teamA": "Street Rivals Showdown ทีม 15",
+   "teamB": "Street Rivals Showdown ทีม 18",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:21:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "okamura",
+     "name": "Okamura",
+     "group": "Okamura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m11-g1",
+   "teamA": "Street Rivals Showdown ทีม 26",
+   "teamB": "Street Rivals Showdown ทีม 7",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:39:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara",
+     "name": "Murasakibara",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m11-g2",
+   "teamA": "Street Rivals Showdown ทีม 26",
+   "teamB": "Street Rivals Showdown ทีม 7",
+   "gameNo": 2,
+   "winner": "B",
+   "playedAt": "2026-12-26T19:39:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m11-g3",
+   "teamA": "Street Rivals Showdown ทีม 26",
+   "teamB": "Street Rivals Showdown ทีม 7",
+   "gameNo": 3,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:39:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m12-g1",
+   "teamA": "Street Rivals Showdown ทีม 10",
+   "teamB": "Street Rivals Showdown ทีม 23",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:33:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kuroko-last-game",
+     "name": "Kuroko Last Game",
+     "group": "Kuroko"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagami-sp",
+     "name": "Kagami SP",
+     "group": "Kagami"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m12-g2",
+   "teamA": "Street Rivals Showdown ทีม 10",
+   "teamB": "Street Rivals Showdown ทีม 23",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:33:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m13-g1",
+   "teamA": "Street Rivals Showdown ทีม 3",
+   "teamB": "Street Rivals Showdown ทีม 30",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:21:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m13-g2",
+   "teamA": "Street Rivals Showdown ทีม 3",
+   "teamB": "Street Rivals Showdown ทีม 30",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:21:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "himuro",
+     "name": "Himuro",
+     "group": "Himuro"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m14-g1",
+   "teamA": "Street Rivals Showdown ทีม 19",
+   "teamB": "Street Rivals Showdown ทีม 14",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:28:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "takao",
+     "name": "Takao",
+     "group": "Takao"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-sp",
+     "name": "Aomine SP",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m14-g2",
+   "teamA": "Street Rivals Showdown ทีม 19",
+   "teamB": "Street Rivals Showdown ทีม 14",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:28:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m15-g1",
+   "teamA": "Street Rivals Showdown ทีม 27",
+   "teamB": "Street Rivals Showdown ทีม 6",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:24:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m15-g2",
+   "teamA": "Street Rivals Showdown ทีม 27",
+   "teamB": "Street Rivals Showdown ทีม 6",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:24:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m16-g1",
+   "teamA": "Street Rivals Showdown ทีม 11",
+   "teamB": "Street Rivals Showdown ทีม 22",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:24:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara",
+     "name": "Murasakibara",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m16-g2",
+   "teamA": "Street Rivals Showdown ทีม 11",
+   "teamB": "Street Rivals Showdown ทีม 22",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:24:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara",
+     "name": "Murasakibara",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise",
+     "name": "Kise",
+     "group": "Kise"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m17-g1",
+   "teamA": "Street Rivals Showdown ทีม 17",
+   "teamB": "Street Rivals Showdown ทีม 32",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:08:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "takao",
+     "name": "Takao",
+     "group": "Takao"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-sp",
+     "name": "Aomine SP",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara",
+     "name": "Murasakibara",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m18-g1",
+   "teamA": "Street Rivals Showdown ทีม 25",
+   "teamB": "Street Rivals Showdown ทีม 9",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:09:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "okamura",
+     "name": "Okamura",
+     "group": "Okamura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "hayakawa",
+     "name": "Hayakawa",
+     "group": "Hayakawa"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m18-g2",
+   "teamA": "Street Rivals Showdown ทีม 25",
+   "teamB": "Street Rivals Showdown ทีม 9",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:09:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "hayama",
+     "name": "Hayama",
+     "group": "Hayama"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m19-g1",
+   "teamA": "Street Rivals Showdown ทีม 13",
+   "teamB": "Street Rivals Showdown ทีม 29",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:13:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "haizaki",
+     "name": "Haizaki",
+     "group": "Haizaki"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m19-g2",
+   "teamA": "Street Rivals Showdown ทีม 13",
+   "teamB": "Street Rivals Showdown ทีม 29",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:13:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m20-g1",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 5",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:27:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m20-g2",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 5",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:27:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m20-g3",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 5",
+   "gameNo": 3,
+   "winner": "B",
+   "playedAt": "2026-12-26T20:27:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m21-g1",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 15",
+   "gameNo": 1,
+   "winner": "B",
+   "playedAt": "2026-12-26T20:05:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "takao",
+     "name": "Takao",
+     "group": "Takao"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kiyoshi",
+     "name": "Kiyoshi",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m21-g2",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 15",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:05:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m21-g3",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 15",
+   "gameNo": 3,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:05:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "mibuchi-reo",
+     "name": "Mibuchi Reo",
+     "group": "Mibuchi Reo"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m22-g1",
+   "teamA": "Street Rivals Showdown ทีม 10",
+   "teamB": "Street Rivals Showdown ทีม 26",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:25:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kuroko-last-game",
+     "name": "Kuroko Last Game",
+     "group": "Kuroko"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m22-g2",
+   "teamA": "Street Rivals Showdown ทีม 10",
+   "teamB": "Street Rivals Showdown ทีม 26",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:25:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "himuro",
+     "name": "Himuro",
+     "group": "Himuro"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kuroko-last-game",
+     "name": "Kuroko Last Game",
+     "group": "Kuroko"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m23-g1",
+   "teamA": "Street Rivals Showdown ทีม 3",
+   "teamB": "Street Rivals Showdown ทีม 19",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:55:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "takao",
+     "name": "Takao",
+     "group": "Takao"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-sp",
+     "name": "Aomine SP",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m23-g2",
+   "teamA": "Street Rivals Showdown ทีม 3",
+   "teamB": "Street Rivals Showdown ทีม 19",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T19:55:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagami-sp",
+     "name": "Kagami SP",
+     "group": "Kagami"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m24-g1",
+   "teamA": "Street Rivals Showdown ทีม 27",
+   "teamB": "Street Rivals Showdown ทีม 11",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:15:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m24-g2",
+   "teamA": "Street Rivals Showdown ทีม 27",
+   "teamB": "Street Rivals Showdown ทีม 11",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:15:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "liu-wei",
+     "name": "Liu Wei",
+     "group": "Liu Wei"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m25-g1",
+   "teamA": "Street Rivals Showdown ทีม 25",
+   "teamB": "Street Rivals Showdown ทีม 17",
+   "gameNo": 1,
+   "winner": "B",
+   "playedAt": "2026-12-26T21:08:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m25-g3",
+   "teamA": "Street Rivals Showdown ทีม 25",
+   "teamB": "Street Rivals Showdown ทีม 17",
+   "gameNo": 3,
+   "winner": "A",
+   "playedAt": "2026-12-26T21:08:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "himuro",
+     "name": "Himuro",
+     "group": "Himuro"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m25-g2",
+   "teamA": "Street Rivals Showdown ทีม 25",
+   "teamB": "Street Rivals Showdown ทีม 17",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T21:08:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "haizaki",
+     "name": "Haizaki",
+     "group": "Haizaki"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m26-g1",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 13",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:56:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "okamura",
+     "name": "Okamura",
+     "group": "Okamura"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m26-g2",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 13",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T20:56:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "haizaki",
+     "name": "Haizaki",
+     "group": "Haizaki"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m27-g1",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 10",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-26T21:32:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "hayakawa",
+     "name": "Hayakawa",
+     "group": "Hayakawa"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kuroko-last-game",
+     "name": "Kuroko Last Game",
+     "group": "Kuroko"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m27-g2",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 10",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T21:32:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "aomine-last-game",
+     "name": "Aomine Last Game",
+     "group": "Aomine"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m28-g1",
+   "teamA": "Street Rivals Showdown ทีม 27",
+   "teamB": "Street Rivals Showdown ทีม 3",
+   "gameNo": 1,
+   "winner": "B",
+   "playedAt": "2026-12-26T21:03:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "nash-last-game",
+     "name": "Nash Last Game",
+     "group": "Nash"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "gintoki",
+     "name": "Gintoki",
+     "group": "Gintoki"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m28-g2",
+   "teamA": "Street Rivals Showdown ทีม 27",
+   "teamB": "Street Rivals Showdown ทีม 3",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-26T21:03:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagami-sp",
+     "name": "Kagami SP",
+     "group": "Kagami"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m29-g1",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 25",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-27T19:58:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kasamatsu",
+     "name": "Kasamatsu",
+     "group": "Kasamatsu"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m29-g2",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 25",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-27T19:58:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kuroko",
+     "name": "Kuroko",
+     "group": "Kuroko"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "silver-last-game",
+     "name": "Silver Last Game",
+     "group": "Silver"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m29-g3",
+   "teamA": "Street Rivals Showdown ทีม 21",
+   "teamB": "Street Rivals Showdown ทีม 25",
+   "gameNo": 3,
+   "winner": "B",
+   "playedAt": "2026-12-27T19:58:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "midorima",
+     "name": "Midorima",
+     "group": "Midorima"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kasamatsu",
+     "name": "Kasamatsu",
+     "group": "Kasamatsu"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m30-g1",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 27",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-27T20:25:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "tracy-mcgrady",
+     "name": "Tracy McGrady",
+     "group": "Tracy McGrady"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m30-g2",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 27",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-27T20:25:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kiyoshi-last-game",
+     "name": "Kiyoshi Last Game",
+     "group": "Kiyoshi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m31-g1",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 21",
+   "gameNo": 1,
+   "winner": "A",
+   "playedAt": "2026-12-27T21:31:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagami-last-game",
+     "name": "Kagami Last Game",
+     "group": "Kagami"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m31-g2",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 21",
+   "gameNo": 2,
+   "winner": "A",
+   "playedAt": "2026-12-27T21:31:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-sp",
+     "name": "Murasakibara SP",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m31-g3",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 21",
+   "gameNo": 3,
+   "winner": "B",
+   "playedAt": "2026-12-27T21:31:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "sakurai",
+     "name": "Sakurai",
+     "group": "Sakurai"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "hayakawa",
+     "name": "Hayakawa",
+     "group": "Hayakawa"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "ray-allen",
+     "name": "Ray Allen",
+     "group": "Ray Allen"
+    }
+   ]
+  },
+  {
+   "ref": "pic-m31-g4",
+   "teamA": "Street Rivals Showdown ทีม 31",
+   "teamB": "Street Rivals Showdown ทีม 21",
+   "gameNo": 4,
+   "winner": "A",
+   "playedAt": "2026-12-27T21:31:00+07:00",
+   "source": "picture",
+   "slots": [
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kise-sp",
+     "name": "Kise SP",
+     "group": "Kise"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "kagura",
+     "name": "Kagura",
+     "group": "Kagura"
+    },
+    {
+     "side": "A",
+     "kind": "pick",
+     "char": "akashi-last-game",
+     "name": "Akashi Last Game",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "akashi-sp",
+     "name": "Akashi SP",
+     "group": "Akashi"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "murasakibara-last-game",
+     "name": "Murasakibara Last Game",
+     "group": "Murasakibara"
+    },
+    {
+     "side": "B",
+     "kind": "pick",
+     "char": "midorima-sp",
+     "name": "Midorima SP",
+     "group": "Midorima"
+    }
+   ]
+  }
+ ]
+}

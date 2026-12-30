@@ -1126,6 +1126,25 @@ describe("a whole tournament from Discord", () => {
     const rb = last<any>(byReb.replies).embeds[0];
     assert.equal(rb.fields.length, 1, "one stat only");
     assert.match(rb.fields[0].name, /รีบาวด์/);
+
+    // Character stats: forms of one character are merged unless forms: true is asked for.
+    const empty = command("tour", "picks", {}, captain(2));
+    await bot.onCommand(empty);
+    assert.match(JSON.stringify(last<any>(empty.replies).embeds[0]), /ยังไม่มีข้อมูลตัวละคร/);
+    const pick = (side: string, char: string, name: string, group: string) => ({ side, kind: "pick", char, name, group });
+    await api.put(`/tournaments/${tid}/drafts/pic-1`, { teamA: "Red", teamB: "Gold", winner: "A", source: "picture", slots: [pick("A", "akashi-sp", "Akashi SP", "Akashi"), pick("B", "akashi-lg", "Akashi Last Game", "Akashi")] });
+    await api.put(`/tournaments/${tid}/drafts/pic-2`, { teamA: "Red", teamB: "Gold", winner: "A", source: "picture", slots: [pick("A", "akashi-sp", "Akashi SP", "Akashi"), pick("B", "kagura", "Kagura", "Kagura")] });
+    const picks = command("tour", "picks", {}, captain(2));
+    await bot.onCommand(picks);
+    const pe = last<any>(picks.replies).embeds[0];
+    assert.match(pe.title, /สถิติตัวละคร/);
+    assert.match(pe.fields[0].value, /1\. \*\*Akashi\*\* · 3 ครั้ง · ชนะ 66\.7%/, JSON.stringify(pe));
+    assert.match(pe.description, /จากรูปผลแข่ง/);
+    const forms = command("tour", "picks", { forms: true }, captain(2));
+    await bot.onCommand(forms);
+    const fe = last<any>(forms.replies).embeds[0];
+    assert.match(fe.fields[0].value, /Akashi SP\*\* · 2 ครั้ง · ชนะ 100%/);
+    assert.match(fe.description, /แยกทีละร่าง/);
   });
 
   test("/tour feedback: anyone answers in Discord, the organizer sees the summary and closes it", async () => {

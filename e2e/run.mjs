@@ -605,6 +605,34 @@ if (await page.evaluate(() => document.documentElement.scrollWidth > window.inne
 await page.screenshot({ path: OUT + "/draft-stats-mobile.png", fullPage: true });
 await page.setViewportSize({ width: 1280, height: 900 });
 step("broadcast bot key (send pick/ban only) sent two drafts; the tournament links to its pick/ban stats, which update live and fit a phone");
+{
+  // Picks read from result pictures: forms of a character (SP, Last Game) merge per character, or show one by one.
+  const forms = await (await fetch(`${API}/api/v1/tournaments`, { method: "POST", headers: { "X-API-Key": WEB_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ name: `Forms Cup ${uniq}`, startDate: new Date().toISOString(), status: "COMPLETED" }) })).json();
+  const p = (side, char, name, group) => ({ side, kind: "pick", char, name, group });
+  for (const [ref, winner, slots] of [
+    ["pic-1", "A", [p("A", "akashi-sp", "Akashi SP", "Akashi"), p("B", "akashi-lg", "Akashi Last Game", "Akashi"), p("B", "kagura", "Kagura", "Kagura")]],
+    ["pic-2", "A", [p("A", "akashi-sp", "Akashi SP", "Akashi"), p("B", "kagura", "Kagura", "Kagura")]],
+  ]) {
+    const r = await fetch(`${API}/api/v1/tournaments/${forms.id}/drafts/${ref}`, { method: "PUT", headers: { "X-API-Key": draftKey, "Content-Type": "application/json" }, body: JSON.stringify({ teamA: "A", teamB: "B", winner, source: "picture", slots }) });
+    if (r.status !== 200) throw new Error(`picture draft refused: ${r.status}`);
+  }
+  await page.goto(base + `/tournaments/${forms.id}/picks`);
+  await page.locator("h1:has-text('สถิติตัวละคร')").waitFor();
+  await page.locator("[data-testid=picks-coverage]:has-text('จากรูปผลแข่ง')").waitFor();
+  if (await page.locator(".card:has-text('แบนบ่อยสุด')").count()) throw new Error("a tournament without bans shows a ban card");
+  await page.locator("tbody tr:has-text('Akashi') td.num:has-text('3')").first().waitFor();
+  if (await page.locator("tbody tr:has-text('Akashi SP')").count()) throw new Error("forms are not merged per character");
+  await page.click("a:has-text('แยกร่าง')");
+  await page.waitForURL(`**/tournaments/${forms.id}/picks?by=form`);
+  await page.locator("tbody tr:has-text('Akashi SP') td.num:has-text('100%')").first().waitFor();
+  await page.screenshot({ path: OUT + "/character-stats-forms.png", fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + `/tournaments/${forms.id}/picks`);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error("the character stats page is wider than a phone screen");
+  await page.screenshot({ path: OUT + "/character-stats-mobile.png", fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  step("character stats from result pictures: forms merged per character or shown one by one, no ban card without bans, fits a phone");
+}
 
 // Delete the match
 await page.goto(matchUrl.replace("/matches/", "/admin/matches/"));

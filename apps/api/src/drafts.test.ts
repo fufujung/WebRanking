@@ -110,6 +110,45 @@ describe("pick/ban drafts", () => {
     assert.equal(by.kagami.name, "KAGAMI", "the name the bot shows");
   });
 
+  test("forms of one character add up per character too (groups); games played come from recorded results", async () => {
+    const t = (await ok("POST", "/tournaments", { name: "Forms Cup", startDate: "2026-12-26" })).id;
+    const pick = (side: string, char: string, name: string, group?: string) => ({ side, kind: "pick", char, name, group });
+    await call("PUT", `/tournaments/${t}/drafts/f1`, { teamA: "a", teamB: "b", winner: "A", slots: [pick("A", "akashi-sp", "Akashi SP", "Akashi"), pick("B", "akashi-lg", "Akashi Last Game", "Akashi"), pick("B", "kagura", "Kagura")] }, bot);
+    await call("PUT", `/tournaments/${t}/drafts/f2`, { teamA: "a", teamB: "b", winner: "B", slots: [pick("A", "akashi-sp", "Akashi SP", "Akashi"), pick("B", "kagura", "Kagura")] }, bot);
+    const res = await ok("GET", `/tournaments/${t}/drafts`);
+    const forms = Object.fromEntries(res.characters.map((c: { char: string }) => [c.char, c]));
+    const groups = Object.fromEntries(res.groups.map((c: { name: string }) => [c.name, c]));
+    assert.deepEqual([forms["akashi-sp"].picks, forms["akashi-sp"].wins], [2, 1]);
+    assert.deepEqual([groups.Akashi.picks, groups.Akashi.wins, groups.Akashi.losses], [3, 1, 2], "both Akashi forms count for Akashi");
+    assert.equal(groups.Kagura.picks, 2, "a slot without a group counts under its own name");
+    assert.equal(res.gamesPlayed, 0, "no results recorded yet");
+    await ok("DELETE", `/tournaments/${t}`);
+  });
+
+  test("setup adds the bundled Street Rivals Showdown picks once, to the tournament with that name", async () => {
+    const { importBundledDrafts } = await import("./lib/drafts.js");
+    const dir = path.resolve(import.meta.dirname, "../prisma/data");
+    assert.equal(await importBundledDrafts(dir), 0, "no tournament with that name yet: nothing is added");
+    const t = (await ok("POST", "/tournaments", { name: "Street Rivals Showdown", startDate: "2026-12-26" })).id;
+    const team17 = (await ok("POST", "/teams", { name: "Street Rivals Showdown ทีม 17" })).id;
+    assert.equal(await importBundledDrafts(dir), 69);
+    const res = await ok("GET", `/tournaments/${t}/drafts`);
+    assert.equal(res.games, 69);
+    assert.equal(res.decided, 69, "every picture shows who won");
+    assert.ok(res.data.every((d: { source: string }) => d.source === "picture"));
+    assert.ok(res.data.some((d: { teamAId: string | null }) => d.teamAId === team17), "team names link to the site's teams");
+    const top = res.groups[0];
+    assert.deepEqual([top.name, top.picks, top.wins, top.presence], ["Murasakibara", 72, 37, 81.2], "picked 72 times, in 56 of 69 games");
+    const aomine = res.groups.find((g: { name: string }) => g.name === "Aomine");
+    assert.equal(aomine.winRate, 67.7);
+    assert.equal(res.characters[0].name, "Murasakibara Last Game");
+    // A second setup run, after an organizer fixed one game, adds nothing and keeps the fix.
+    await call("PUT", `/tournaments/${t}/drafts/pic-m01-g1`, { teamA: "x", teamB: "y", slots: [] });
+    assert.equal(await importBundledDrafts(dir), 0);
+    assert.equal((await ok("GET", `/tournaments/${t}/drafts`)).data.find((d: { ref: string }) => d.ref === "pic-m01-g1").teamA, "x");
+    await ok("DELETE", `/tournaments/${t}`);
+  });
+
   test("a draft key can only send drafts; read keys cannot send them", async () => {
     assert.equal((await call("POST", "/teams", { name: "Sneaky" }, bot)).status, 403);
     assert.equal((await call("PATCH", `/tournaments/${tid}`, { name: "Hacked" }, bot)).status, 403);

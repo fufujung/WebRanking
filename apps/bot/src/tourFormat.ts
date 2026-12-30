@@ -268,3 +268,44 @@ export function leadersEmbed(name: string, l: Leaders, siteUrl?: string, only: (
     fields: l.players.length ? fields : [],
   });
 }
+
+/** GET /tournaments/:id/drafts, the part the bot shows. */
+export interface DraftStats {
+  games: number;
+  decided: number;
+  gamesPlayed: number;
+  data: { source?: string; slots: { group?: string | null }[] }[];
+  characters: { char: string; name: string; picks: number; bans: number; wins: number; losses: number; pickRate: number; winRate: number | null }[];
+  groups?: DraftStats["characters"];
+}
+
+/** /tour picks: the most picked characters (forms merged, or each form) and the best win rates, like the website's page. */
+export function picksEmbed(name: string, tournamentId: string, d: DraftStats, siteUrl?: string, byForm = false): APIEmbed {
+  const link = siteLink(siteUrl, `/tournaments/${tournamentId}/picks${byForm ? "?by=form" : ""}`);
+  const hasForms = d.data.some((x) => x.slots.some((s) => s.group));
+  const rows = hasForms && !byForm ? (d.groups ?? d.characters) : d.characters;
+  const minGames = Math.max(2, Math.round(d.games / 7));
+  const wr = (r: (typeof rows)[number]) => (r.winRate === null ? "-" : `${r.winRate}%`);
+  const most = rows.filter((r) => r.picks > 0).slice().sort((a, b) => b.picks - a.picks).slice(0, 8);
+  const best = rows.filter((r) => r.wins + r.losses >= minGames).sort((a, b) => (b.winRate ?? 0) - (a.winRate ?? 0) || b.wins - a.wins).slice(0, 5);
+  const missing = d.gamesPlayed - d.games;
+  const notes = [
+    missing > 0 ? `นับจาก ${d.games} จาก ${d.gamesPlayed} เกมที่แข่ง` : `${d.games} เกม`,
+    d.data.some((x) => x.source === "picture") ? "อ่านตัวละครจากรูปผลแข่ง" : null,
+    hasForms ? (byForm ? "แยกทีละร่าง" : "รวมทุกร่างของตัวละคร") : null,
+  ].filter(Boolean);
+  return fitEmbed({
+    title: `🎭 สถิติตัวละคร · ${name}`,
+    url: isPublicUrl(link) ? link : undefined,
+    color: RED,
+    description: d.games
+      ? `${notes.join(" · ")}${link && !isPublicUrl(link) ? `\nดูทั้งหมดบนเว็บ: ${link}` : ""}`
+      : "ยังไม่มีข้อมูลตัวละครในรายการนี้",
+    fields: d.games
+      ? [
+          { name: "🔥 ถูกเลือกบ่อยสุด", value: most.map((r, n) => `${n + 1}. **${r.name}** · ${r.picks} ครั้ง · ชนะ ${wr(r)}`).join("\n") || "ยังไม่มี" },
+          { name: `🏆 ชนะบ่อยสุด (ลง ${minGames} เกมขึ้นไป)`, value: best.map((r, n) => `${n + 1}. **${r.name}** · ${wr(r)} (${r.wins}-${r.losses})`).join("\n") || "ยังไม่มี" },
+        ]
+      : [],
+  });
+}

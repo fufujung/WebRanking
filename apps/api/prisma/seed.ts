@@ -7,6 +7,7 @@ import { prisma } from "../src/lib/db.js";
 import { createApiKey } from "../src/lib/apiKeys.js";
 import { saveMatch } from "../src/lib/matchWrite.js";
 import { backfillGames } from "../src/lib/games.js";
+import { importBundledDrafts } from "../src/lib/drafts.js";
 
 const webEnv = path.resolve(import.meta.dirname, "../../web/.env.local");
 const botEnv = path.resolve(import.meta.dirname, "../../bot/.env");
@@ -61,6 +62,9 @@ if (freshDatabase || !botValue("API_KEY")) {
   );
   console.log(`Wrote ${botEnv}`);
 }
+
+// Picks read from earlier tournaments' result pictures (prisma/data), added once to the tournament they belong to.
+await importBundledDrafts(path.resolve(import.meta.dirname, "data"), console.log);
 
 if (process.argv.includes("--no-demo") || (await prisma.team.count()) > 0) {
   await prisma.$disconnect();

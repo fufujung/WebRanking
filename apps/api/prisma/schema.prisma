@@ -476,6 +476,7 @@ model Draft {
   /// JSON [{ side: "A" | "B", kind: "ban" | "pick", char, name }]: char is the bot's key, name is how it is shown.
   slots        String   @default("[]")
   winner       String? // A | B, null = no result yet
+  source       String   @default("bot") // bot = sent live by the broadcast bot, picture = read afterwards from the result pictures
   playedAt     DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

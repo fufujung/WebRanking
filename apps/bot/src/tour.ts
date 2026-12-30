@@ -47,6 +47,7 @@ import {
   draftEmbed,
   leadersEmbed,
   LEADER_STATS,
+  picksEmbed,
   overviewEmbed,
   parseThaiTime,
   registrationPanel,
@@ -57,7 +58,7 @@ import {
   when,
 } from "./tourFormat.js";
 import type { Bracket, BracketMatch, Entry, Format } from "./types.js";
-import type { Leaders } from "./tourFormat.js";
+import type { DraftStats, Leaders } from "./tourFormat.js";
 import { walkoverBlacklistLine } from "./blacklist.js";
 import { drawnButtons, drawnPanel, drawView, POSITIONS, positionLabel, rankProofButton, rankProofModal, soloButtons, teamNameButton, teamNameModal, soloModal, soloPanel, type Character, type SoloDraw, type SoloView } from "./solo.js";
 /** Results within this time of the last new bracket post are shown by editing it; then posted anew once. */
@@ -611,6 +612,11 @@ export class TourManager {
       const stat = LEADER_STATS.find((x) => x === i.options.getString("stat")) ?? null;
       const [b, l] = await Promise.all([this.bracket(tid), this.api.get<Leaders>(`/tournaments/${tid}/leaders${stat ? "?top=10" : ""}`)]);
       return void (await i.editReply({ embeds: [leadersEmbed(b.name, l, this.siteUrl, stat)] }));
+    }
+    if (sub === "picks") {
+      await i.deferReply();
+      const [b, d] = await Promise.all([this.bracket(tid), this.api.get<DraftStats>(`/tournaments/${tid}/drafts`)]);
+      return void (await i.editReply({ embeds: [picksEmbed(b.name, tid, d, this.siteUrl, i.options.getBoolean("forms") ?? false)] }));
     }
     if (!this.isOrganizer(tour, i.user.id, info)) return void (await i.reply({ ephemeral: true, content: "คำสั่งนี้สำหรับผู้จัดเท่านั้น" }));
     await i.deferReply({ ephemeral: true });
