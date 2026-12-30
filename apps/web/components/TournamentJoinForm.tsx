@@ -79,6 +79,6 @@ export function TournamentJoinForm({ id, solo, characters, ranks, positions = de
       </form>}
     </>}
     {succeeded && solo && canEdit && mySignup && <SoloSignupEdit id={id} signup={mySignup} positions={positions} ranks={ranks} />}
-    {succeeded && <><Link href={solo ? "#teams" : "/me#my-teams"}>ดู{solo ? "รายชื่อผู้สมัคร" : "ทีมของฉัน"}</Link>{solo && canWithdraw && <form action={action}><input type="hidden" name="intent" value="leave" /><button className="btn" disabled={pending}>{pending ? "กำลังถอนชื่อ…" : "ถอนชื่อ"}</button></form>}{state?.error && <p role="alert" className="error">{state.error}</p>}</>}
+    {succeeded && <><Link href={solo ? "#signups" : "/me#my-teams"}>ดู{solo ? "รายชื่อผู้สมัคร" : "ทีมของฉัน"}</Link>{solo && canWithdraw && <form action={action}><input type="hidden" name="intent" value="leave" /><button className="btn" disabled={pending}>{pending ? "กำลังถอนชื่อ…" : "ถอนชื่อ"}</button></form>}{state?.error && <p role="alert" className="error">{state.error}</p>}</>}
   </div>;
 }
