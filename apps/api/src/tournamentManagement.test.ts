@@ -34,14 +34,14 @@ async function call(method: string, url: string, body?: unknown, key: string | n
   const response = await fetch(base + url, { method, headers: { ...(key ? { "X-API-Key": key } : {}), "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: response.status, body: await response.json() };
 }
-const event = (data = {}) => prisma.tournament.create({ data: { name: "Editable", startDate: new Date("2027-01-01"), ...data } });
+const event = (data = {}) => prisma.tournament.create({ data: { name: "Editable", startDate: new Date("2099-01-01"), ...data } });
 
 test("admin edits and clears details; public read reflects changes; writes require admin", async () => {
   const t = await event();
   for (const [key, expected] of [[null, 401], [reader, 403]] as const) {
     assert.equal((await call("PATCH", `/tournaments/${t.id}`, { name: "Denied" }, key)).status, expected);
   }
-  const updated = await call("PATCH", `/tournaments/${t.id}`, { name: "Renamed", location: "Online", description: "Details", endDate: "2027-01-02" });
+  const updated = await call("PATCH", `/tournaments/${t.id}`, { name: "Renamed", location: "Online", description: "Details", endDate: "2099-01-02" });
   assert.equal(updated.status, 200);
   const cleared = await call("PATCH", `/tournaments/${t.id}`, { location: null, description: null, endDate: null });
   assert.equal(cleared.status, 200);
@@ -122,7 +122,7 @@ test("bracket lifecycle controls status; live and done rules stay locked while d
     for (const patch of [{ bestOf: 5 }, { finalBestOf: 7 }, { lateMinutes: 30 }, { format: null }, { registrationOpen: true }, { status: "UPCOMING" }]) {
       assert.equal((await call("PATCH", `/tournaments/${t.id}`, patch)).status, 409, JSON.stringify(patch));
     }
-    assert.equal((await call("PATCH", `/tournaments/${t.id}`, { name: "Updated live details", startDate: "2027-02-01" })).status, 200);
+    assert.equal((await call("PATCH", `/tournaments/${t.id}`, { name: "Updated live details", startDate: "2099-02-01" })).status, 200);
   }
   const free = await event();
   assert.equal((await call("PATCH", `/tournaments/${free.id}`, { status: "COMPLETED" })).status, 200);
@@ -293,4 +293,33 @@ test("background status poller advances an event without any visitor request", a
     }
     assert.equal(status, "ONGOING");
   } finally { clearInterval(timer); }
+});
+
+test("square cover picture: admin sets, changes and removes it, also after sign-ups and a started bracket", async () => {
+  const created = await call("POST", "/tournaments", { name: "With cover", startDate: "2099-01-10T12:00:00Z", coverUrl: "/uploads/cover-1.png" });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.coverUrl, "/uploads/cover-1.png");
+  const id = created.body.id;
+  // Locked fields (participants, started bracket) never lock the cover.
+  const team = await prisma.team.create({ data: { name: "Cover team" } });
+  await prisma.tournamentEntry.create({ data: { tournamentId: id, teamId: team.id } });
+  await prisma.tournament.update({ where: { id }, data: { bracketStatus: "LIVE", status: "ONGOING" } });
+  const changed = await call("PATCH", `/tournaments/${id}`, { coverUrl: "https://cdn.example.com/cover.jpg" });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.coverUrl, "https://cdn.example.com/cover.jpg");
+  // Other edits keep the cover; the public list, page and bracket show it.
+  assert.equal((await call("PATCH", `/tournaments/${id}`, { description: "x" })).body.coverUrl, "https://cdn.example.com/cover.jpg");
+  const list = await call("GET", "/tournaments?search=With%20cover", undefined, reader);
+  assert.equal(list.body.data[0].coverUrl, "https://cdn.example.com/cover.jpg");
+  assert.equal((await call("GET", `/tournaments/${id}`, undefined, reader)).body.coverUrl, "https://cdn.example.com/cover.jpg");
+  assert.equal((await call("GET", `/tournaments/${id}/bracket`, undefined, reader)).body.coverUrl, "https://cdn.example.com/cover.jpg");
+  // Only an uploaded file or an http(s) address; no scripts or other paths.
+  for (const bad of ["javascript:alert(1)", "/etc/passwd", "/uploads/../x.png", "data:image/png;base64,AAAA", "x".repeat(501)]) {
+    assert.equal((await call("PATCH", `/tournaments/${id}`, { coverUrl: bad })).status, 400, bad);
+  }
+  for (const [key, expected] of [[null, 401], [reader, 403]] as const) {
+    assert.equal((await call("PATCH", `/tournaments/${id}`, { coverUrl: "/uploads/evil.png" }, key)).status, expected);
+  }
+  const removed = await call("PATCH", `/tournaments/${id}`, { coverUrl: null });
+  assert.equal(removed.body.coverUrl, null);
 });

@@ -128,6 +128,8 @@ export interface MmrLadder extends Page<LadderPlayer> {
 export interface Tournament {
   id: string;
   name: string;
+  /** Square (1:1) cover picture (/uploads/... or an http(s) URL). */
+  coverUrl?: string | null;
   game: string | null;
   gameId?: string | null;
   /** TEAM: teams sign up. SOLO: players sign up alone and are drawn into teams. */
