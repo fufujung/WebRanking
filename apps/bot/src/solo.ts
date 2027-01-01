@@ -3,7 +3,7 @@
  * then an organizer draws balanced teams (the API does the balancing) and confirms them.
  */
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, FileUploadBuilder, LabelBuilder, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type APIEmbed } from "discord.js";
-import { fitEmbed, GREEN, GREY, isPublicUrl, RED, siteLink } from "./format.js";
+import { coverThumbnail, fitEmbed, GREEN, GREY, isPublicUrl, RED, siteLink } from "./format.js";
 import { FORMAT_NAMES, bestOfText, when } from "./tourFormat.js";
 import type { Bracket } from "./types.js";
 
@@ -68,6 +68,7 @@ export function soloPanel(b: Bracket, v: SoloView, siteUrl?: string): APIEmbed {
     title: `Solo Tournament · ${open ? "🙋 เปิดรับลงชื่อเดี่ยว" : "🔒 ปิดรับลงชื่อ"}: ${b.name}`,
     url: isPublicUrl(link) ? link : undefined,
     color: open ? RED : GREY,
+    thumbnail: coverThumbnail(b.coverUrl, siteUrl),
     description: [
       `รูปแบบ: **${b.format ? FORMAT_NAMES[b.format] : "-"}** · ${bestOfText(b)}`,
       `เริ่มแข่ง: ${when(b.startDate, "F")}`,
@@ -94,6 +95,7 @@ export function drawnPanel(b: Bracket, siteUrl?: string, v?: Pick<SoloView, "sub
     title: `Solo Tournament · 🎲 สุ่มทีมแล้ว: ${b.name}`,
     url: isPublicUrl(link) ? link : undefined,
     color: GREEN,
+    thumbnail: coverThumbnail(b.coverUrl, siteUrl),
     description: [
       `รูปแบบ: **${b.format ? FORMAT_NAMES[b.format] : "-"}** · ${bestOfText(b)}`,
       `เริ่มแข่ง: ${when(b.startDate, "F")}`,

@@ -1,4 +1,5 @@
 import Link from "@/components/LoadingLink";
+import { CoverFrame } from "@/components/CoverFrame";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { api, PUBLIC, qs } from "@/lib/api";
 import type { Overview, Page, Tournament } from "@/lib/types";
@@ -41,6 +42,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
         <div className="grid grid-3">
           {page.data.map((t) => (
             <Link key={t.id} href={`/tournaments/${t.id}`} className="card card-link tournament-card">
+              {t.coverUrl && <CoverFrame src={t.coverUrl} alt={`รูปปก ${t.name}`} className="tournament-card-cover" />}
               <div className="row between"><StatusBadge status={t.status} /><span className="muted small">{registrationLabel(t, t.teamCount ?? 0)}</span></div>
               <h2>{t.name}</h2>
               <span className="muted small">{[t.game, t.location].filter(Boolean).join(" · ") || "ไม่ระบุเกมหรือสถานที่"}</span>

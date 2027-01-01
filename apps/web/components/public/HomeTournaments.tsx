@@ -1,6 +1,7 @@
 import Link from "@/components/LoadingLink";
 import { HomeCarousel } from "./HomeCarousel";
 import { Empty } from "@/components/ui";
+import { CoverFrame } from "@/components/CoverFrame";
 import { fmtDate, formatLabel, statusLabel } from "@/lib/format";
 import { registrationLabel } from "@/lib/tournamentWorkflow";
 import type { Tournament } from "@/lib/types";
@@ -52,9 +53,13 @@ export function HomeTournamentCard({ tournament: t }: { tournament: Tournament }
                 href={`/tournaments/${t.id}`}
                 className="home-tournament-card"
               >
-                <div className="home-tournament-graphic">
-                  <strong>{t.name}</strong>
-                </div>
+                {t.coverUrl ? (
+                  <CoverFrame src={t.coverUrl} alt={`รูปปก ${t.name}`} className="home-tournament-cover" />
+                ) : (
+                  <div className="home-tournament-graphic">
+                    <strong>{t.name}</strong>
+                  </div>
+                )}
                 <div className="home-tournament-info">
                   <div className="home-tournament-meta">
                     <span

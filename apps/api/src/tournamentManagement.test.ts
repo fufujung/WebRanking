@@ -294,3 +294,32 @@ test("background status poller advances an event without any visitor request", a
     assert.equal(status, "ONGOING");
   } finally { clearInterval(timer); }
 });
+
+test("square cover picture: admin sets, changes and removes it, also after sign-ups and a started bracket", async () => {
+  const created = await call("POST", "/tournaments", { name: "With cover", startDate: "2099-01-10T12:00:00Z", coverUrl: "/uploads/cover-1.png" });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.coverUrl, "/uploads/cover-1.png");
+  const id = created.body.id;
+  // Locked fields (participants, started bracket) never lock the cover.
+  const team = await prisma.team.create({ data: { name: "Cover team" } });
+  await prisma.tournamentEntry.create({ data: { tournamentId: id, teamId: team.id } });
+  await prisma.tournament.update({ where: { id }, data: { bracketStatus: "LIVE", status: "ONGOING" } });
+  const changed = await call("PATCH", `/tournaments/${id}`, { coverUrl: "https://cdn.example.com/cover.jpg" });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.coverUrl, "https://cdn.example.com/cover.jpg");
+  // Other edits keep the cover; the public list, page and bracket show it.
+  assert.equal((await call("PATCH", `/tournaments/${id}`, { description: "x" })).body.coverUrl, "https://cdn.example.com/cover.jpg");
+  const list = await call("GET", "/tournaments?search=With%20cover", undefined, reader);
+  assert.equal(list.body.data[0].coverUrl, "https://cdn.example.com/cover.jpg");
+  assert.equal((await call("GET", `/tournaments/${id}`, undefined, reader)).body.coverUrl, "https://cdn.example.com/cover.jpg");
+  assert.equal((await call("GET", `/tournaments/${id}/bracket`, undefined, reader)).body.coverUrl, "https://cdn.example.com/cover.jpg");
+  // Only an uploaded file or an http(s) address; no scripts or other paths.
+  for (const bad of ["javascript:alert(1)", "/etc/passwd", "/uploads/../x.png", "data:image/png;base64,AAAA", "x".repeat(501)]) {
+    assert.equal((await call("PATCH", `/tournaments/${id}`, { coverUrl: bad })).status, 400, bad);
+  }
+  for (const [key, expected] of [[null, 401], [reader, 403]] as const) {
+    assert.equal((await call("PATCH", `/tournaments/${id}`, { coverUrl: "/uploads/evil.png" }, key)).status, expected);
+  }
+  const removed = await call("PATCH", `/tournaments/${id}`, { coverUrl: null });
+  assert.equal(removed.body.coverUrl, null);
+});

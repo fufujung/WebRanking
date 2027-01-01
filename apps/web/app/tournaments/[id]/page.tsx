@@ -18,6 +18,7 @@ import { FoldHashOpener } from "@/components/FoldHashOpener";
 
 import { registrationLabel } from "@/lib/tournamentWorkflow";
 import { LogoMark } from "@/components/public/LogoMark";
+import { CoverFrame } from "@/components/CoverFrame";
 
 export default async function TournamentPage({ params }: { params: Promise<{ id: string }> }) {
   const t = await apiOrNull<TournamentDetail>(`/tournaments/${encodeURIComponent((await params).id)}`, PUBLIC);
@@ -35,7 +36,9 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
       <LiveRefresh />
       <FoldHashOpener />
       <div className="page-head">
-        <div>
+        <div className={t.coverUrl ? "tournament-hero" : undefined}>
+          {t.coverUrl && <CoverFrame src={t.coverUrl} alt={`รูปปก ${t.name}`} className="tournament-hero-cover" lazy={false} />}
+          <div>
           <div className="row" style={{ marginBottom: 8 }}>
             <StatusBadge status={t.status} />
             {t.special && <Link href={t.season ? `/special?season=${t.season.id}` : "/special"} className="badge badge-accent" title="สถิติและ MMR แยกจาก Ranking หลัก"> รายการพิเศษ เล่นเก่งปากเก่ง{t.season ? ` · ${t.season.name}` : ""}</Link>}
@@ -68,6 +71,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
               {drafts && drafts.games > 0 && <Link href={`/tournaments/${t.id}/picks`} className="badge badge-accent"> สถิติตัวละคร ({drafts.games} เกม)</Link>}
             </div>
           )}
+          </div>
         </div>
       </div>
       <section id="join" className="tournament-join" aria-labelledby="join-heading">

@@ -100,6 +100,8 @@ export const tournamentInput = z.object({
   gameId: optionalText(40),
   location: optionalText(150),
   description: optionalText(2000),
+  /** Cover picture / poster (any shape; the web fits it whole into a square frame): an uploaded file path or an http(s) URL. */
+  coverUrl: imageUrl,
   status: tournamentStatus.default("UPCOMING"),
   startDate: z.coerce.date(),
   endDate: z.coerce.date().nullish(),

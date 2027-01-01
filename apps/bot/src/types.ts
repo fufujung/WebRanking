@@ -187,6 +187,8 @@ export interface BlacklistEntry {
 export interface Bracket {
   tournamentId: string;
   name: string;
+  /** Cover picture / poster (any shape; the web fits it whole into a square frame): /uploads/... (served by the website too) or an http(s) URL. */
+  coverUrl?: string | null;
   format: Format | null;
   status: "NONE" | "DRAFT" | "LIVE" | "DONE";
   bestOf: number;

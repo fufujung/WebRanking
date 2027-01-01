@@ -829,6 +829,7 @@ export async function bracketView(tournamentId: string) {
   return {
     tournamentId: t.id,
     name: t.name,
+    coverUrl: t.coverUrl,
     format: t.format,
     status: t.bracketStatus,
     bestOf: t.bestOf,

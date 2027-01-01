@@ -17,6 +17,16 @@ export function siteLink(siteUrl: string | undefined, path: string) {
   return siteUrl ? `${siteUrl.replace(/\/$/, "")}${path}` : undefined;
 }
 
+/**
+ * The tournament's cover picture as a Discord embed thumbnail. An uploaded picture (/uploads/...) is
+ * served by the website, so it needs a public site address; Discord can't fetch a private one.
+ */
+export function coverThumbnail(coverUrl: string | null | undefined, siteUrl?: string): { url: string } | undefined {
+  if (!coverUrl) return undefined;
+  const url = /^\/uploads\/[\w.-]+$/.test(coverUrl) ? siteLink(siteUrl, coverUrl) : /^https:\/\//.test(coverUrl) ? coverUrl : undefined;
+  return url && isPublicUrl(url) ? { url } : undefined;
+}
+
 
 /** Keeps an embed inside Discord's size limits (longer text is cut, extra fields dropped). */
 export function fitEmbed(e: APIEmbed): APIEmbed {

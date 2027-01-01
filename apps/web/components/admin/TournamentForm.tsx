@@ -5,6 +5,7 @@ import { useFormAction } from "./useFormAction";
 import { saveTournament } from "@/app/admin/actions";
 import type { Format, Game, SpecialSeason, Tournament } from "@/lib/types";
 import { TournamentGameField } from "./GameForms";
+import { ImageDrop } from "@/components/ImageDrop";
 import { formatLabel, statusLabel, toBangkokInput, toDateInput } from "@/lib/format";
 
 export function TournamentForm({ tournament, games, seasons = [], participantsLocked = false, registrationLocked = false }: { participantsLocked?: boolean; registrationLocked?: boolean; tournament?: Tournament; games: Game[]; seasons?: SpecialSeason[] }) {
@@ -12,6 +13,7 @@ export function TournamentForm({ tournament, games, seasons = [], participantsLo
   const [format, setFormat] = useState<Format | "">(tournament?.format ?? "");
   const [mode, setMode] = useState<"TEAM" | "SOLO">(tournament?.entryMode ?? "TEAM");
   const [special, setSpecial] = useState(tournament?.special ?? false);
+  const [cover, setCover] = useState<string | null>(tournament?.coverUrl ?? null);
   // The shape of a started bracket can't change; reset the bracket first.
   const started = tournament?.bracketStatus === "LIVE" || tournament?.bracketStatus === "DONE";
   return (
@@ -35,6 +37,11 @@ export function TournamentForm({ tournament, games, seasons = [], participantsLo
       <p className="muted small">เมื่อถึงวันเวลาเริ่ม สถานะรายการจะเปลี่ยนเป็นกำลังแข่งอัตโนมัติ ส่วนการเริ่มสายและจบการแข่งขันจัดการที่เมนูสายการแข่งขัน การแก้วันเวลารายการไม่เลื่อนเวลาแมตช์อัตโนมัติ</p>
       {participantsLocked && <p className="muted small">มีผู้สมัครหรือผลแล้ว เกม โหมดสมัคร และขนาดทีมสุ่มถูกล็อก</p>}
       <label>รายละเอียด<textarea name="description" rows={3} maxLength={2000} defaultValue={tournament?.description ?? ""} /></label>
+      <div className="tournament-cover-field">
+        <span>รูปปก / โปสเตอร์ (กรอบจัตุรัส)</span>
+        <ImageDrop name="coverUrl" value={cover} onChange={setCover} label="ลากรูปปกมาวาง วาง (Ctrl+V) หรือคลิกเพื่อเลือกไฟล์" />
+        <span className="muted small">รูปขนาดไหนก็ได้ ไม่เกิน 8 MB · เว็บย่อให้พอดีกรอบจัตุรัสเอง เห็นเต็มรูป ไม่ตัด ไม่ยืด (ที่ว่างเติมด้วยรูปเดิมแบบเบลอ) · รูปจัตุรัส 1:1 จะเต็มกรอบพอดี · ขึ้นบนการ์ดทัวร์ หน้ารายการ และโพสต์ Discord</span>
+      </div>
       <input type="hidden" name="specialPresent" value="1" />
       <label className="row" style={{ gap: 6 }}>
         <input type="checkbox" name="special" checked={special} onChange={(e) => setSpecial(e.target.checked)} />
