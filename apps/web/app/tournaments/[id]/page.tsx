@@ -18,6 +18,7 @@ import { FoldHashOpener } from "@/components/FoldHashOpener";
 
 import { registrationLabel } from "@/lib/tournamentWorkflow";
 import { LogoMark } from "@/components/public/LogoMark";
+import { CoverFrame } from "@/components/CoverFrame";
 
 export default async function TournamentPage({ params }: { params: Promise<{ id: string }> }) {
   const t = await apiOrNull<TournamentDetail>(`/tournaments/${encodeURIComponent((await params).id)}`, PUBLIC);
@@ -36,8 +37,7 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
       <FoldHashOpener />
       <div className="page-head">
         <div className={t.coverUrl ? "tournament-hero" : undefined}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {t.coverUrl && <img className="tournament-hero-cover" src={t.coverUrl} alt={`รูปปก ${t.name}`} />}
+          {t.coverUrl && <CoverFrame src={t.coverUrl} alt={`รูปปก ${t.name}`} className="tournament-hero-cover" lazy={false} />}
           <div>
           <div className="row" style={{ marginBottom: 8 }}>
             <StatusBadge status={t.status} />

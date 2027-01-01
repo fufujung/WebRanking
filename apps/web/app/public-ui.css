@@ -2492,16 +2492,18 @@ h3.fold-title { font-size: 16px; }
   .fold { scroll-margin-top: 180px; }
 }
 
-/* Tournament cover picture: always square (1:1), cropped to the middle. */
-.home-tournament-cover { padding: 0; min-height: 0; aspect-ratio: 1 / 1; overflow: hidden; }
-.home-tournament-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.tournament-card-cover { display: block; width: calc(100% + 2 * var(--card-pad, 18px)); max-width: none; margin: calc(-1 * var(--card-pad, 18px)) calc(-1 * var(--card-pad, 18px)) 0; aspect-ratio: 1 / 1; object-fit: cover; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* Tournament cover: a square (1:1) frame; the picture shows whole in any shape, a blurred copy fills the rest. */
+.cover-frame { position: relative; aspect-ratio: 1 / 1; overflow: hidden; background: var(--bg-soft); }
+.cover-frame img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cover-frame-bg { object-fit: cover; filter: blur(24px) brightness(.55); transform: scale(1.15); }
+.cover-frame-img { object-fit: contain; }
+.tournament-card-cover { width: calc(100% + 2 * var(--card-pad, 18px)); margin: calc(-1 * var(--card-pad, 18px)) calc(-1 * var(--card-pad, 18px)) 0; border-radius: var(--radius) var(--radius) 0 0; }
 .tournament-hero { display: flex; align-items: flex-start; gap: 20px; }
 .tournament-hero > div { min-width: 0; }
-.tournament-hero-cover { flex: none; width: 160px; height: 160px; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); }
+.tournament-hero-cover { flex: none; width: 180px; border-radius: 12px; border: 1px solid var(--border); }
 @media (max-width: 600px) {
   .tournament-hero { flex-direction: column; gap: 14px; }
-  .tournament-hero-cover { width: 100%; height: auto; max-width: 360px; }
+  .tournament-hero-cover { width: 100%; max-width: 420px; }
 }
 .tournament-cover-field { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
-.tournament-cover-field .drop img { aspect-ratio: 1 / 1; object-fit: cover; width: 160px; height: 160px; }
+.tournament-cover-field .drop img { max-width: 220px; max-height: 220px; height: auto; object-fit: contain; }

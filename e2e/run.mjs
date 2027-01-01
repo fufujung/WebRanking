@@ -254,18 +254,18 @@ step("tournament created with a cover picture");
   const tid = new URL(page.url()).pathname.split("/").pop();
   const pub = await ctx.newPage();
   await pub.goto(`${base}/tournaments/${tid}`);
-  const cover = pub.locator("img.tournament-hero-cover");
+  const cover = pub.locator(".tournament-hero-cover");
   await cover.waitFor();
   const box = await cover.boundingBox();
   if (!box || Math.abs(box.width - box.height) > 1) throw new Error(`tournament page cover is not square: ${JSON.stringify(box)}`);
-  if (!(await cover.evaluate((img) => img.complete && img.naturalWidth > 0))) throw new Error("tournament cover picture did not load");
+  if (!(await cover.locator(".cover-frame-img").evaluate((img) => img.complete && img.naturalWidth > 0 && getComputedStyle(img).objectFit === "contain"))) throw new Error("tournament cover picture did not load whole (object-fit contain)");
   await pub.goto(`${base}/tournaments?q=${encodeURIComponent(`E2E Cup ${uniq}`)}`);
-  const card = pub.locator("img.tournament-card-cover").first();
+  const card = pub.locator(".tournament-card-cover").first();
   await card.waitFor();
   const cbox = await card.boundingBox();
   if (!cbox || Math.abs(cbox.width - cbox.height) > 1) throw new Error(`tournament card cover is not square: ${JSON.stringify(cbox)}`);
   await pub.close();
-  step("cover shows square on the tournament page and the tournament list");
+  step("cover shows whole inside a square frame on the tournament page and the tournament list");
 }
 
 // Teams with logo via drag & drop

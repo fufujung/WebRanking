@@ -38,9 +38,9 @@ export function TournamentForm({ tournament, games, seasons = [], participantsLo
       {participantsLocked && <p className="muted small">มีผู้สมัครหรือผลแล้ว เกม โหมดสมัคร และขนาดทีมสุ่มถูกล็อก</p>}
       <label>รายละเอียด<textarea name="description" rows={3} maxLength={2000} defaultValue={tournament?.description ?? ""} /></label>
       <div className="tournament-cover-field">
-        <span>รูปปก (จัตุรัส 1:1)</span>
+        <span>รูปปก / โปสเตอร์ (กรอบจัตุรัส)</span>
         <ImageDrop name="coverUrl" value={cover} onChange={setCover} label="ลากรูปปกมาวาง วาง (Ctrl+V) หรือคลิกเพื่อเลือกไฟล์" />
-        <span className="muted small">แนะนำ 1080×1080 px ไม่เกิน 8 MB · รูปที่ไม่ใช่จัตุรัสจะถูกครอปตรงกลางให้เป็นจัตุรัส · ขึ้นบนการ์ดทัวร์ หน้ารายการ และโพสต์ Discord</span>
+        <span className="muted small">รูปขนาดไหนก็ได้ ไม่เกิน 8 MB · เว็บย่อให้พอดีกรอบจัตุรัสเอง เห็นเต็มรูป ไม่ตัด ไม่ยืด (ที่ว่างเติมด้วยรูปเดิมแบบเบลอ) · รูปจัตุรัส 1:1 จะเต็มกรอบพอดี · ขึ้นบนการ์ดทัวร์ หน้ารายการ และโพสต์ Discord</span>
       </div>
       <input type="hidden" name="specialPresent" value="1" />
       <label className="row" style={{ gap: 6 }}>
