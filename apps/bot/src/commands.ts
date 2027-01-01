@@ -193,6 +193,26 @@ const tourCommand: ApplicationCommandData = {
         tournamentOption,
       ],
     },
+    {
+      type: O.Subcommand,
+      name: "checklist",
+      description: "เช็กลิสต์งานผลิตของทัวร์ (โพสต์ อาร์ตเวิร์ก ซีน) ดูและติ๊กงาน (ผู้จัด เห็นคนเดียว)",
+      options: [
+        {
+          type: O.String,
+          name: "stage",
+          description: "ดูเฉพาะช่วง (ไม่ใส่ = ทุกช่วง)",
+          choices: [
+            { name: "เตรียมงาน", value: "PREP" },
+            { name: "เปิดรับสมัคร", value: "SIGNUP" },
+            { name: "ประกาศสาย", value: "BRACKET" },
+            { name: "วันแข่ง · ไลฟ์", value: "MATCHDAY" },
+            { name: "สรุปผล", value: "RESULTS" },
+          ],
+        },
+        tournamentOption,
+      ],
+    },
     { type: O.Subcommand, name: "kick", description: "เอาทีมออก (ก่อนเริ่มแข่ง)", options: [teamOption("team", "ทีม", true), tournamentOption] },
     { type: O.Subcommand, name: "end", description: "จบทัวร์นาเมนต์ตอนนี้ (แมตช์ที่เหลือไม่ต้องแข่ง) และลบห้องแข่งได้", options: [tournamentOption] },
     { type: O.Subcommand, name: "cleanup", description: "ลบห้องแข่งทั้งหมดของทัวร์นี้ (หลังจบ)", options: [tournamentOption] },

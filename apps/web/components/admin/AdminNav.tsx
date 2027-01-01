@@ -16,6 +16,7 @@ const GROUPS: { heading: string; items: Item[] }[] = [
       { href: "/admin", label: "ภาพรวม", icon: "dashboard" },
       { href: "/admin/tournaments", label: "ทัวร์นาเมนต์", icon: "tournaments" },
       { href: "/admin/matches", label: "ผลการแข่ง", icon: "matches" },
+      { href: "/admin/production", label: "เทมเพลตงานผลิต", icon: "checklist" },
     ],
   },
   {

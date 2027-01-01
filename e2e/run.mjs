@@ -1171,6 +1171,69 @@ console.log("— Feedback after a tournament");
   step("feedback: the form opened when the event ended, a visitor and a phone visitor answered, the organizer read the totals, downloaded the CSV and closed it");
 }
 
+console.log("— Production checklist (posts, artworks, scenes)");
+{
+  const pTour = await apiCall("POST", "/tournaments", { name: `Checklist ${uniq}`, startDate: new Date(Date.now() + 86400_000).toISOString() });
+  const pCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const p = await pCtx.newPage();
+  p.on("pageerror", (e) => problems.push(`pageerror: ${e.message} @ ${p.url()}`));
+  await p.goto(base + LOGIN);
+  await p.fill('input[name="password"]', PASSWORD);
+  await p.click("button:has-text('เข้าสู่ระบบ')");
+  await p.waitForURL(base + "/admin");
+  // The standard list, from the menu.
+  await p.click(".side a[href='/admin/production']");
+  await p.waitForURL(base + "/admin/production");
+  await p.locator("[data-testid='template-item']:has-text('โปสเตอร์เปิดรับสมัคร')").waitFor();
+  await p.locator(".pc-stage[data-stage='MATCHDAY'] [data-testid='template-item']:has-text('ฉากรอเริ่ม')").waitFor();
+  const extra = `ภาพสปอนเซอร์ ${uniq}`;
+  const prep = p.locator(".pc-stage[data-stage='PREP']");
+  await prep.locator("summary").click();
+  await prep.locator("select[aria-label='ประเภทงาน']").selectOption("ARTWORK");
+  await prep.locator("input[aria-label='ชื่องาน']").fill(extra);
+  await prep.locator("button:has-text('เพิ่มงาน')").click();
+  await prep.locator(`[data-testid='template-item']:has-text('${extra}')`).waitFor();
+  await p.screenshot({ path: OUT + "/production-template.png", fullPage: true });
+
+  // A tournament's checklist from the template.
+  await p.goto(base + `/admin/tournaments/${pTour.id}#production`);
+  await p.locator("[data-testid='production-empty']").waitFor();
+  await p.click("button:has-text('สร้างเช็กลิสต์จากเทมเพลต')");
+  await p.locator("[data-testid='production-checklist']").waitFor();
+  await p.locator(`[data-testid='production-item']:has-text('${extra}')`).waitFor();
+  const poster = p.locator("[data-testid='production-item']:has-text('โปสเตอร์เปิดรับสมัคร')");
+  await poster.locator("input[inputmode='url']").fill("https://drive.google.com/file/d/e2e-poster/view");
+  await poster.locator("input[inputmode='url']").press("Enter");
+  await poster.locator("a:has-text('เปิด')").waitFor();
+  if ((await poster.locator("a:has-text('เปิด')").getAttribute("href")) !== "https://drive.google.com/file/d/e2e-poster/view") throw new Error("the Drive link is not on the item");
+  await poster.locator("input[type='checkbox']").check();
+  await p.locator("[data-testid='production-item'].pc-done:has-text('โปสเตอร์เปิดรับสมัคร')").waitFor();
+  await p.locator(".pc-progress:has-text('1/')").waitFor();
+  // Anything that is not Google Drive is refused.
+  const folder = p.locator("input[aria-label='ลิงก์โฟลเดอร์ Google Drive ของทัวร์']");
+  await folder.fill("https://example.com/folder");
+  await folder.press("Enter");
+  await p.locator(".error:has-text('Google Drive')").waitFor();
+  await folder.fill("https://drive.google.com/drive/folders/e2e");
+  await folder.press("Enter");
+  await p.locator(".success:has-text('บันทึกลิงก์โฟลเดอร์แล้ว')").waitFor();
+  await p.screenshot({ path: OUT + "/production-checklist.png", fullPage: true });
+  // Never on the public page.
+  await p.goto(base + `/tournaments/${pTour.id}`);
+  if ((await p.content()).includes("e2e-poster")) throw new Error("a Drive link shows on the public tournament page");
+
+  const mCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, storageState: await pCtx.storageState() });
+  const m = await mCtx.newPage();
+  m.on("pageerror", (e) => problems.push(`pageerror: ${e.message} @ ${m.url()}`));
+  await m.goto(base + `/admin/tournaments/${pTour.id}#production`);
+  await m.locator("[data-testid='production-checklist']").waitFor();
+  if (await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) throw new Error("the checklist is wider than a phone");
+  await m.screenshot({ path: OUT + "/production-phone.png", fullPage: true });
+  await mCtx.close();
+  await pCtx.close();
+  step("production checklist: the template from the menu, a new item, a tournament's checklist made from it, a Drive link, a tick, the folder link (Drive only), phone width");
+}
+
 console.log("— Players log in with Discord");
 await page.goto(base + "/notifications");
 // Next.js may deliver a redirect in a streamed response after navigation commits.

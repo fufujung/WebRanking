@@ -50,6 +50,8 @@ tags:
     description: "Back-office logins for the owner's helpers (ผู้ช่วย). Admin key only, never on a helper's behalf. The website sends X-Staff-Id with a helper's writes: helpers are then refused ads, API keys, settings, games, trash and helpers, and each write is logged."
   - name: Ads
   - name: Settings
+  - name: Production
+    description: "The organizer's production checklist: the posts, artworks and live scenes each tournament needs, by stage, with a Google Drive link per item (files stay in Drive). Admin key only, reads included."
 paths:
   /api/v1/games:
     get:
@@ -1691,6 +1693,156 @@ paths:
       responses:
         "204": { description: Removed }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/production/template:
+    get:
+      tags: [Production]
+      summary: The standard production list every tournament starts from, by stage. The first read fills it with a suggested list (admin key)
+      responses:
+        "200": { description: "{ data: [{ id, stage, kind, title, note, sortOrder }] }" }
+        "403": { description: Admin key required }
+    post:
+      tags: [Production]
+      summary: Adds an item to the standard list (admin key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stage, kind, title]
+              properties:
+                stage: { type: string, enum: [PREP, SIGNUP, BRACKET, MATCHDAY, RESULTS] }
+                kind: { type: string, enum: [POST, ARTWORK, SCENE, OTHER] }
+                title: { type: string, maxLength: 120 }
+                note: { type: string, maxLength: 500, nullable: true }
+      responses:
+        "201": { description: The new item }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/production/template/{itemId}:
+    parameters:
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Production]
+      summary: Changes a standard-list item (stage, kind, title, note) (admin key)
+      responses:
+        "200": { description: The item }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Production]
+      summary: Removes a standard-list item; tournaments' checklists keep their copy (admin key)
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/production/template/{itemId}/move:
+    parameters:
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Production]
+      summary: Moves a standard-list item one place up or down inside its stage (admin key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [direction], properties: { direction: { type: string, enum: [up, down] } } }
+      responses:
+        "200": { description: "Same as GET /production/template" }
+  /api/v1/production/tournaments/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Production]
+      summary: A tournament's production checklist with progress per stage (admin key)
+      responses:
+        "200": { description: "{ tournament, created, driveUrl, summary: { total, done, stages: [{ stage, total, done }], kinds: [{ kind, total }] }, items: [{ id, stage, kind, title, note, driveUrl, done, doneAt, doneBy, sortOrder }] }" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Production]
+      summary: Sets the tournament's Google Drive folder (admin key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { driveUrl: { type: string, maxLength: 500, nullable: true, description: "https://drive.google.com/… or https://docs.google.com/… only; empty clears it" } } }
+      responses:
+        "200": { description: Same as GET }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/production/tournaments/{id}/apply:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Production]
+      summary: Makes the checklist from the standard list; run again, adds only the items the tournament does not have yet (ticks and links are kept) (admin key)
+      responses:
+        "200": { description: "Same as GET, plus added (how many items were added)" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/production/tournaments/{id}/items:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Production]
+      summary: Adds an item to this tournament's checklist only (admin key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stage, kind, title]
+              properties:
+                stage: { type: string, enum: [PREP, SIGNUP, BRACKET, MATCHDAY, RESULTS] }
+                kind: { type: string, enum: [POST, ARTWORK, SCENE, OTHER] }
+                title: { type: string, maxLength: 120 }
+                note: { type: string, maxLength: 500, nullable: true }
+                driveUrl: { type: string, maxLength: 500, nullable: true, description: "https://drive.google.com/… or https://docs.google.com/… only; empty clears it" }
+      responses:
+        "201": { description: The new item }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /api/v1/production/tournaments/{id}/items/{itemId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Production]
+      summary: Ticks or unticks an item, sets its Drive link, or changes it (admin key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stage: { type: string, enum: [PREP, SIGNUP, BRACKET, MATCHDAY, RESULTS] }
+                kind: { type: string, enum: [POST, ARTWORK, SCENE, OTHER] }
+                title: { type: string, maxLength: 120 }
+                note: { type: string, maxLength: 500, nullable: true }
+                driveUrl: { type: string, maxLength: 500, nullable: true, description: "https://drive.google.com/… or https://docs.google.com/… only; empty clears it" }
+                done: { type: boolean }
+                doneBy: { type: string, maxLength: 60, nullable: true, description: "Who ticked it (default หลังบ้าน)" }
+      responses:
+        "200": { description: The item }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Production]
+      summary: Removes an item from this tournament's checklist (admin key)
+      responses:
+        "204": { description: Removed }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/production/tournaments/{id}/items/{itemId}/move:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+      - { name: itemId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Production]
+      summary: Moves an item one place up or down inside its stage (admin key)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [direction], properties: { direction: { type: string, enum: [up, down] } } }
+      responses:
+        "200": { description: "Same as GET /production/tournaments/{id}" }
   /api/v1/tournaments/{id}/drafts:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }

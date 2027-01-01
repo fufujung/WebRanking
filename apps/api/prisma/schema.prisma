@@ -195,6 +195,8 @@ model Tournament {
   drafts         Draft[]
   notifications  Notification[]
   feedback       TournamentFeedback[]
+  production     ProductionItem[]
+  productionPlan ProductionPlan?
   gameRef        Game?             @relation(fields: [gameId], references: [id], onDelete: SetNull)
   season         SpecialSeason?    @relation(fields: [seasonId], references: [id], onDelete: SetNull)
 
@@ -908,4 +910,53 @@ model StaffLog {
 
   @@index([staffId, createdAt])
   @@index([createdAt])
+}
+
+/// The organizer's standard production list (งานที่ต้องเตรียม): every post, artwork and live scene one tournament
+/// needs, by stage. A tournament's checklist is copied from it, then ticked off one by one.
+model ProductionTemplateItem {
+  id        String   @id @default(cuid())
+  stage     String // PREP | SIGNUP | BRACKET | MATCHDAY | RESULTS
+  kind      String // POST | ARTWORK | SCENE | OTHER
+  title     String
+  note      String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([stage, sortOrder])
+}
+
+/// A tournament's production checklist as a whole: its Google Drive folder, and when it was made from the
+/// standard list. Kept apart from Tournament so the Drive link never shows in public tournament data.
+model ProductionPlan {
+  tournamentId String   @id
+  driveUrl     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+}
+
+/// One thing to make for one tournament (a post, an artwork or a scene), with a Google Drive link to the file.
+/// Only the link is kept: the files themselves stay in Google Drive.
+model ProductionItem {
+  id           String    @id @default(cuid())
+  tournamentId String
+  stage        String
+  kind         String
+  title        String
+  note         String?
+  driveUrl     String?
+  done         Boolean   @default(false)
+  doneAt       DateTime?
+  /// Who ticked it (a Discord name, or "หลังบ้าน" for the website).
+  doneBy       String?
+  sortOrder    Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@index([tournamentId, stage, sortOrder])
 }

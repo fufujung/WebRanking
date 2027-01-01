@@ -1,7 +1,7 @@
 /**
  * The trash bin (ถังขยะ). Deleting a tournament keeps a copy of it and everything that belonged to it
  * (teams in it, rosters, solo sign-ups, matches with their games and player stats, the bracket, blacklist
- * entries, story links, pick/ban drafts, feedback answers) for 30 days, so a mistake can be undone. After that it is gone for good.
+ * entries, story links, pick/ban drafts, feedback answers, the production checklist) for 30 days, so a mistake can be undone. After that it is gone for good.
  * Prediction picks are refunded at deletion and do not come back.
  */
 import { prisma } from "./db.js";
@@ -21,6 +21,8 @@ const snapshotInclude = {
   stories: true,
   drafts: true,
   feedback: true,
+  production: true,
+  productionPlan: true,
 } as const;
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof loadTournament>>>;
@@ -73,7 +75,7 @@ export async function restoreTrash(id: string) {
   if (!item) throw notFound("Trash item");
   if (await prisma.tournament.findUnique({ where: { id: item.refId }, select: { id: true } })) throw fail(409, "Already restored", "ทัวร์นี้กู้คืนไปแล้ว");
   const t = JSON.parse(item.data) as Snapshot;
-  const { entries, soloSignups, matches, bracketMatches, blacklist, stories, drafts = [], feedback = [], ...tournament } = t;
+  const { entries, soloSignups, matches, bracketMatches, blacklist, stories, drafts = [], feedback = [], production = [], productionPlan = null, ...tournament } = t;
 
   const teamIds = new Set(
     (await prisma.team.findMany({ where: { id: { in: [...entries.map((e) => e.teamId), ...matches.flatMap((m) => [m.teamAId, m.teamBId]), ...drafts.flatMap((d) => [d.teamAId, d.teamBId]).filter((x): x is string => Boolean(x))] } }, select: { id: true } })).map((r) => r.id),
@@ -132,6 +134,8 @@ export async function restoreTrash(id: string) {
     if (stories.length) await tx.tournamentStory.createMany({ data: stories });
     if (drafts.length) await tx.draft.createMany({ data: drafts.map((d) => ({ ...d, teamAId: d.teamAId && teamIds.has(d.teamAId) ? d.teamAId : null, teamBId: d.teamBId && teamIds.has(d.teamBId) ? d.teamBId : null })) });
     if (feedback.length) await tx.tournamentFeedback.createMany({ data: feedback });
+    if (productionPlan) await tx.productionPlan.create({ data: productionPlan });
+    if (production.length) await tx.productionItem.createMany({ data: production });
     await tx.trashItem.delete({ where: { id } });
   });
   await recomputeRatings();
