@@ -2176,7 +2176,7 @@ components:
         gameId: { type: string, nullable: true }
         location: { type: string, nullable: true }
         description: { type: string, nullable: true }
-        coverUrl: { type: string, nullable: true, description: "Square (1:1) cover picture: /uploads/... path or http(s) URL" }
+        coverUrl: { type: string, nullable: true, description: "Cover picture / poster (any shape; the web fits it whole into a square frame): /uploads/... path or http(s) URL" }
         status: { type: string, enum: [UPCOMING, ONGOING, COMPLETED] }
         startDate: { type: string, format: date-time }
         endDate: { type: string, format: date-time, nullable: true }
@@ -2189,7 +2189,7 @@ components:
         gameId: { type: string, nullable: true, description: An existing game (wins over game) }
         location: { type: string, nullable: true }
         description: { type: string, nullable: true }
-        coverUrl: { type: string, nullable: true, description: "Square (1:1) cover picture: an uploaded file path (/uploads/...) from POST /uploads, or an http(s) URL. null removes it" }
+        coverUrl: { type: string, nullable: true, description: "Cover picture / poster (any shape; the web fits it whole into a square frame): an uploaded file path (/uploads/...) from POST /uploads, or an http(s) URL. null removes it" }
         status: { type: string, enum: [UPCOMING, ONGOING, COMPLETED] }
         startDate: { type: string, format: date-time }
         endDate: { type: string, format: date-time, nullable: true }

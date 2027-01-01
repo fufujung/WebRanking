@@ -153,7 +153,7 @@ model Tournament {
   gameId      String?
   location    String?
   description String?
-  /// Square (1:1) cover picture shown on tournament cards, the tournament page and the Discord post.
+  /// Cover picture / poster (any shape; fitted whole into a square frame) on tournament cards, the tournament page and the Discord post.
   coverUrl    String?
   status      String    @default("UPCOMING") // UPCOMING | ONGOING | COMPLETED
   startDate   DateTime
