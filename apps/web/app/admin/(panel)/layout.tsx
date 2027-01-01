@@ -7,7 +7,7 @@ import { logout } from "../actions";
 import { LogoMark } from "@/components/public/LogoMark";
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  await requireAdmin();
+  const who = await requireAdmin();
   // The menu still shows if the API is down, with a red "offline" light.
   const dash: AdminDashboard | null = await adminDashboard().catch(() => null);
   const todo = dash ? dash.todo.readyMatches.reduce((n, r) => n + r.count, 0) + dash.todo.disputes.length : 0;
@@ -18,10 +18,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <span className="brand-mark"><LogoMark size={32} /></span>
           <div>
             <strong>The Ranking</strong>
-            <span>หลังบ้านผู้จัด</span>
+            <span>{who.owner ? "หลังบ้านผู้จัด" : `ผู้ช่วย · ${who.name}`}</span>
           </div>
         </div>
-        <AdminNav badges={{ "/admin": todo || undefined, "/admin/tournaments": dash?.totals.ongoingTournaments || undefined, "/admin/players": dash?.todo.linkRequests || undefined }} />
+        <AdminNav owner={who.owner} badges={{ "/admin": todo || undefined, "/admin/tournaments": dash?.totals.ongoingTournaments || undefined, "/admin/players": dash?.todo.linkRequests || undefined }} />
         <div className="side-summary" aria-label="สรุประบบ">
           <strong>The Ranking</strong>
           <dl>

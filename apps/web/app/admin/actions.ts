@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { api, ApiError, qs } from "@/lib/api";
-import { endSession, passwordMatches, requireAdmin, startSession } from "@/lib/auth";
+import { endSession, forgetStaffCheck, passwordMatches, requireAdmin, requireOwner, startSession } from "@/lib/auth";
 import { clearFailures, lockedFor, loginAddress, recordFailure } from "@/lib/loginGuard";
 import { explain } from "@/lib/explain";
 import { fromBangkokInput } from "@/lib/format";
@@ -38,15 +38,32 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   const ip = await loginAddress();
   const wait = lockedFor(ip);
   if (wait) return { error: `ใส่รหัสผิดหลายครั้งเกินไป ลองใหม่ในอีก ${wait} นาที` };
-  if (!passwordMatches(text(form, "password"))) {
+  const username = text(form, "username");
+  const password = text(form, "password");
+  const wrong = async (message = "รหัสผ่านไม่ถูกต้อง"): Promise<FormState> => {
     recordFailure(ip);
     // Slow down password guessing.
     await new Promise((r) => setTimeout(r, 800));
     const left = lockedFor(ip);
-    return { error: left ? `ใส่รหัสผิดหลายครั้งเกินไป ลองใหม่ในอีก ${left} นาที` : "รหัสผ่านไม่ถูกต้อง" };
+    return { error: left ? `ใส่รหัสผิดหลายครั้งเกินไป ลองใหม่ในอีก ${left} นาที` : message };
+  };
+  if (!username) {
+    // No ID: Bank's own password.
+    if (!passwordMatches(password)) return wrong();
+    clearFailures(ip);
+    await startSession();
+    redirect("/admin");
+  }
+  let staff: { id: string; sessionVersion: number };
+  try {
+    // Sent as nobody's helper, even if someone else's helper login is still in this browser.
+    staff = await api("/staff/login", { method: "POST", json: { username, password }, headers: { "X-Staff-Id": "" } });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return wrong("ไอดีหรือรหัสผ่านไม่ถูกต้อง");
+    return { error: explain(e) };
   }
   clearFailures(ip);
-  await startSession();
+  await startSession({ staffId: staff.id, version: staff.sessionVersion });
   redirect("/admin");
 }
 
@@ -824,4 +841,57 @@ export async function deleteFeedback(tournamentId: string, feedbackId: string): 
   if (result) return result;
   revalidatePath(`/admin/tournaments/${tournamentId}`);
   return { ok: "ลบคำตอบแล้ว" };
+}
+
+// Helpers (ผู้ช่วย): only Bank makes, turns off and resets them.
+export type StaffFormState = { error?: string; created?: { name: string; username: string; password: string } } | undefined;
+
+export async function createStaff(_: StaffFormState, form: FormData): Promise<StaffFormState> {
+  await requireOwner();
+  try {
+    const res = await api<{ account: { name: string; username: string }; password: string }>("/staff", {
+      method: "POST",
+      json: { name: text(form, "name"), username: text(form, "username"), discordId: text(form, "discordId") },
+    });
+    revalidatePath("/admin/staff");
+    return { created: { name: res.account.name, username: res.account.username, password: res.password } };
+  } catch (e) {
+    return { error: explain(e) };
+  }
+}
+
+export async function updateStaff(id: string, change: { active?: boolean; discordId?: string; name?: string }): Promise<{ error?: string }> {
+  await requireOwner();
+  try {
+    await api(`/staff/${encodeURIComponent(id)}`, { method: "PATCH", json: change });
+  } catch (e) {
+    return { error: explain(e) };
+  }
+  forgetStaffCheck(id);
+  revalidatePath("/admin/staff");
+  return {};
+}
+
+export async function resetStaffPassword(id: string): Promise<{ error?: string; password?: string }> {
+  await requireOwner();
+  try {
+    const { password } = await api<{ password: string }>(`/staff/${encodeURIComponent(id)}/password`, { method: "POST" });
+    forgetStaffCheck(id);
+    revalidatePath("/admin/staff");
+    return { password };
+  } catch (e) {
+    return { error: explain(e) };
+  }
+}
+
+export async function deleteStaff(id: string): Promise<{ error?: string }> {
+  await requireOwner();
+  try {
+    await api(`/staff/${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch (e) {
+    return { error: explain(e) };
+  }
+  forgetStaffCheck(id);
+  revalidatePath("/admin/staff");
+  return {};
 }

@@ -68,6 +68,14 @@ Setup prints the generated administrator password and private login URL. Both va
 
 The private login path is an additional visibility measure, not a replacement for proper authentication.
 
+#### ไอดีผู้ช่วย (helper logins)
+
+- เจ้าของเว็บสร้างไอดีให้ลูกน้องที่ `/admin/staff` (เมนู "ไอดีผู้ช่วย") ระบบสุ่มไอดีและรหัสผ่านให้ รหัสแสดงครั้งเดียว
+- ผู้ช่วยเข้าที่หน้าล็อกอินเดียวกัน ใส่ไอดี + รหัสผ่าน (เจ้าของเว็บเว้นช่องไอดีว่าง ใส่รหัสเดิม)
+- ผู้ช่วยจัดทัวร์ โพสต์ทัวร์ เช็คสาย ลงผล และตัดสินเรื่องการแข่งได้ทั้งหมด แต่เข้าโฆษณา API key ตั้งค่าเว็บ เกม ถังขยะ และหน้าไอดีผู้ช่วยไม่ได้ (API กันซ้ำอีกชั้น)
+- ทุกการแก้ไขของผู้ช่วยถูกบันทึกในหัวข้อ "ใครทำอะไร" ปิดไอดีหรือสุ่มรหัสใหม่ = ผู้ช่วยหลุดจากระบบทันที
+- ใส่ Discord ID ของผู้ช่วย บอทจะให้ใช้ปุ่มและคำสั่งผู้จัดได้ (ยกเว้น `/trash`)
+
 ## Development login
 
 Test member features locally without connecting to Discord.

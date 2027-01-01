@@ -49,7 +49,7 @@ test("admin edits and clears details; public read reflects changes; writes requi
   assert.equal(read.body.name, "Renamed");
   assert.equal(read.body.description, null);
   assert.equal(read.body.endDate, null);
-  assert.equal((await call("PATCH", `/tournaments/${t.id}`, { endDate: "2026-01-01" })).status, 400);
+  assert.equal((await call("PATCH", `/tournaments/${t.id}`, { endDate: "2098-01-01" })).status, 400);
 });
 
 test("participants lock identity; capacity and roster changes cannot invalidate teams", async () => {

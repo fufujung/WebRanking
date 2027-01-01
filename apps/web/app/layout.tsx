@@ -10,7 +10,7 @@ import { NavigationLoadingProvider, NavigationContent } from "@/components/Navig
 import type { Metadata } from "next";
 import Link from "@/components/LoadingLink";
 import { cookies } from "next/headers";
-import { isAdmin } from "@/lib/auth";
+import { currentAdmin } from "@/lib/auth";
 import { contactRemembered, getMember } from "@/lib/member";
 import { api } from "@/lib/api";
 import type { MemberContact } from "@/lib/types";
@@ -38,7 +38,8 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const admin = await isAdmin();
+  const who = await currentAdmin();
+  const admin = Boolean(who);
   const member = await getMember();
   const { discordInvite, contactRequired } = await siteSettings();
   // When required, a logged-in member with no Facebook link or phone is asked for one before going on.
@@ -139,8 +140,8 @@ export default async function RootLayout({
               <DiscordJoin href={discordInvite} className="btn-sm" />
               {/* <ThemeToggle initial={theme} /> Comment the theme switch part */}
             </span>
-            {/* Only organizers need the API docs; visitors don't see the link. */}
-            {admin && (
+            {/* Only Bank needs the API docs; visitors and helpers don't see the link. */}
+            {who?.owner && (
               <a
                 href={`${process.env.PUBLIC_API_URL ?? process.env.API_URL ?? "http://localhost:4000"}/docs`}
                 target="_blank"

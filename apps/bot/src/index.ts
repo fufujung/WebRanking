@@ -8,6 +8,7 @@ import { commandData, READ_POST_COMMAND } from "./commands.js";
 import { createGuildInvite, ensureSiteInvite } from "./invite.js";
 import { TrustedGuilds } from "./guilds.js";
 import { ensureFacebookEmoji } from "./contact.js";
+import { staffList } from "./staff.js";
 
 const token = process.env.DISCORD_TOKEN?.trim();
 if (!token) {
@@ -58,6 +59,9 @@ client.once(Events.ClientReady, async (c) => {
       .then((url) => url && console.log(`[bot] ปุ่มเข้าร่วม Discord บนเว็บใช้ลิงก์ ${url}`))
       .catch((e) => console.error("[bot] สร้างลิงก์เชิญสำหรับเว็บไม่สำเร็จ:", e.message));
   }
+  // Bank's helpers from the website act as organizers here (see staff.ts).
+  await staffList.refresh(api);
+  setInterval(() => staffList.refresh(api), 60_000);
   const tick = () => bot.announceNew(c).catch((e) => console.error("[bot] ประกาศผลไม่สำเร็จ:", e.message));
   await tick();
   setInterval(tick, 60_000);
@@ -79,7 +83,7 @@ client.once(Events.ClientReady, async (c) => {
     busy = true;
     try {
       const { revision } = await api.get<{ revision: number }>("/revision");
-      if (seen !== null && revision !== seen) await Promise.all([sync(), predict()]);
+      if (seen !== null && revision !== seen) await Promise.all([sync(), predict(), staffList.refresh(api)]);
       seen = revision;
     } catch {
       // The API is restarting or unreachable: the regular rounds keep going.

@@ -70,6 +70,7 @@ import { MemberManager } from "./me.js";
 import { ContactManager } from "./contact.js";
 import { applyPick, MAX_GAMES_SHOWN, oneGameMenu, pickedReadings, whoMenus } from "./whoiswho.js";
 import { ManageCommands } from "./manage.js";
+import { staffList } from "./staff.js";
 import type { BracketMatch, Draft, Match, MatchDetail, Page, PlayerDetail, RankedPlayer, RankedTeam, TeamDetail, Tournament } from "./types.js";
 
 const SAVE = "✅";
@@ -79,7 +80,17 @@ const WEEK = 7 * 24 * 3600_000;
 
 type MemberLike = Pick<GuildMember, "permissions" | "roles"> | { permissions: unknown; roles: string[] | unknown } | null;
 
-/** Turns an interaction's or reaction's member into what canSave needs. */
+/** The Discord user id of an interaction's or reaction's member. */
+function memberId(member: MemberLike): string | null {
+  const m = member as { id?: unknown; user?: { id?: unknown } } | null;
+  const id = m?.user?.id ?? m?.id;
+  return typeof id === "string" ? id : null;
+}
+
+/**
+ * Turns an interaction's or reaction's member into what canSave needs. A helper (ผู้ช่วย) linked on the
+ * website counts as an organizer; `helper` marks that the organizer rights came only from that.
+ */
 export function memberInfo(member: MemberLike, permissions?: { has(flag: bigint): boolean } | null) {
   const roles = member?.roles;
   const roleIds = Array.isArray(roles)
@@ -88,7 +99,9 @@ export function memberInfo(member: MemberLike, permissions?: { has(flag: bigint)
       ? [...(roles as GuildMember["roles"]).cache.keys()]
       : [];
   const perms = permissions ?? (member && typeof member.permissions === "object" && member.permissions && "has" in member.permissions ? (member.permissions as { has(f: bigint): boolean }) : null);
-  return { roleIds, manageGuild: Boolean(perms?.has(PermissionFlagsBits.ManageGuild)) };
+  const serverAdmin = Boolean(perms?.has(PermissionFlagsBits.ManageGuild));
+  const helper = !serverAdmin && staffList.has(memberId(member));
+  return { roleIds, manageGuild: serverAdmin || helper, helper };
 }
 
 export function previewButtons(sourceMessageId: string, disabled = false, bracket?: { tournamentId: string; slotId: string }) {
@@ -651,7 +664,11 @@ export class TournamentBot {
     if (["tour", "register", "roster"].includes(i.commandName)) return this.tour.onCommand(i, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (i.commandName === "pool") return this.pool.onCommand(i, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (i.commandName === "coins" || i.commandName === "predict") return this.predict.onCommand(i, memberInfo(i.member as MemberLike, i.memberPermissions));
-    if (i.commandName === "trash") return this.trash.onCommand(i, canSave(memberInfo(i.member as MemberLike, i.memberPermissions), this.settingsFor(i.guildId ?? "")));
+    if (i.commandName === "trash") {
+      // The trash bin is Bank's on the website too: helpers may not restore or empty it.
+      const info = memberInfo(i.member as MemberLike, i.memberPermissions);
+      return this.trash.onCommand(i, !info.helper && canSave(info, this.settingsFor(i.guildId ?? "")));
+    }
     if (i.commandName === "link" || i.commandName === "linkreq") return this.links.onCommand(i, canSave(memberInfo(i.member as MemberLike, i.memberPermissions), this.settingsFor(i.guildId ?? "")));
     if (i.commandName === "mmr" || i.commandName === "search") return this.ladder.onCommand(i);
     if (["me", "myteam", "guild"].includes(i.commandName)) return this.members.onCommand(i);

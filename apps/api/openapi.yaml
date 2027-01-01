@@ -46,6 +46,8 @@ tags:
   - name: Stats
   - name: Images
   - name: API keys
+  - name: Helpers
+    description: "Back-office logins for the owner's helpers (ผู้ช่วย). Admin key only, never on a helper's behalf. The website sends X-Staff-Id with a helper's writes: helpers are then refused ads, API keys, settings, games, trash and helpers, and each write is logged."
   - name: Ads
   - name: Settings
   - name: Production
@@ -1290,6 +1292,97 @@ paths:
       responses:
         "200": { description: "{ discordId, player }" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/staff:
+    get:
+      tags: [Helpers]
+      summary: List helpers (admin)
+      responses:
+        "200": { description: "{ data: [{ id, username, name, active, discordId, lastLoginAt, createdAt, actions }] }" }
+    post:
+      tags: [Helpers]
+      summary: Make a helper; the login name is generated unless given, the password always (shown this once) (admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 60 }
+                username: { type: string, description: "3-32 of a-z 0-9 . _ -; empty = generated (ot-xxxxxx)" }
+                discordId: { type: string, nullable: true, description: The helper's Discord user id; the bot then treats them as an organizer }
+      responses:
+        "201": { description: "{ account, password }" }
+        "409": { description: Login name or Discord already used }
+  /api/v1/staff/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    patch:
+      tags: [Helpers]
+      summary: Rename, turn on/off (off ends their logins at once) or link Discord (admin)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                active: { type: boolean }
+                discordId: { type: string, nullable: true }
+      responses:
+        "200": { description: The helper }
+    delete:
+      tags: [Helpers]
+      summary: Delete a helper and their log (admin)
+      responses:
+        "204": { description: Deleted }
+  /api/v1/staff/{id}/password:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    post:
+      tags: [Helpers]
+      summary: A new generated password; the old one and its logins stop working (admin)
+      responses:
+        "200": { description: "{ password }" }
+  /api/v1/staff/{id}/session:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get:
+      tags: [Helpers]
+      summary: Whether a helper's login is still good (the website checks sessionVersion) (admin)
+      responses:
+        "200": { description: "{ id, name, username, active, sessionVersion }" }
+  /api/v1/staff/login:
+    post:
+      tags: [Helpers]
+      summary: Check a helper's login name and password (admin; used by the website's login page)
+      description: 10 wrong passwords for one login name in 15 minutes lock it for a while.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200": { description: "{ id, name, username, sessionVersion }" }
+        "401": { description: Wrong login name or password }
+        "403": { description: Helper turned off }
+        "429": { description: Too many wrong passwords }
+  /api/v1/staff/log:
+    get:
+      tags: [Helpers]
+      summary: What helpers changed, newest first (admin)
+      parameters:
+        - { name: staffId, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200": { description: "{ data: [{ id, staffId, staffName, staffUsername, method, path, status, createdAt }] }" }
+  /api/v1/staff/discord:
+    get:
+      tags: [Helpers]
+      summary: Discord ids of helpers that are on (admin; the bot treats them as organizers)
+      responses:
+        "200": { description: "{ discordIds: string[] }" }
   /api/v1/trash:
     get:
       tags: [Tournaments]

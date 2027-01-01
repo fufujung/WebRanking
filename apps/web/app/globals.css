@@ -1147,6 +1147,16 @@ label.pick-row { display: flex; flex-direction: row; align-items: center; text-a
   .fb-bar-track { grid-column: 1 / -1; grid-row: 2; }
 }
 
+/* Helper (ผู้ช่วย) logins */
+.staff-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.staff-card { display: flex; flex-direction: column; gap: 10px; }
+.staff-off { opacity: 0.6; }
+.staff-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.staff-discord { display: flex; gap: 8px; align-items: end; }
+.staff-discord label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85em; }
+.staff-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.staff-slip { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.staff-slip textarea { width: 100%; font-family: monospace; resize: none; }
 /* ---------- Production checklist (posts, artworks, scenes) ---------- */
 .pc-progress { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
 .pc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

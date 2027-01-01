@@ -1039,6 +1039,60 @@ for (const [i, [position, rank]] of soloPlan.entries()) {
 }
 step("SOLO tournament created with in-game ranks; 5 players signed up");
 
+console.log("— Helper (ผู้ช่วย) logins");
+{
+  await page.goto(base + "/admin/staff");
+  await page.fill('input[name="name"]', "น้องทดสอบ");
+  await page.click("button:has-text('สร้างไอดี')");
+  const slip = await page.locator('[data-testid="staff-slip"]').inputValue({ timeout: 10000 });
+  const helperUser = /ไอดี: (\S+)/.exec(slip)?.[1];
+  const helperPass = /รหัสผ่าน: (\S+)/.exec(slip)?.[1];
+  if (!helperUser || !helperPass) throw new Error("no helper login shown: " + slip);
+  await page.screenshot({ path: OUT + "/staff-created.png", fullPage: true });
+  step(`Bank made helper ${helperUser}; the password shows once`);
+
+  const hctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const hp = await hctx.newPage();
+  hp.on("pageerror", (e) => problems.push(`pageerror (helper): ${e.message} @ ${hp.url()}`));
+  await hp.goto(base + LOGIN);
+  await hp.fill('input[name="username"]', helperUser);
+  await hp.fill('input[name="password"]', "wrong-wrong");
+  await hp.click("button:has-text('เข้าสู่ระบบ')");
+  await hp.waitForSelector(".error");
+  await hp.fill('input[name="password"]', helperPass);
+  await hp.click("button:has-text('เข้าสู่ระบบ')");
+  await hp.waitForURL(base + "/admin");
+  await hp.locator(".side-brand:has-text('ผู้ช่วย · น้องทดสอบ')").waitFor({ state: "attached", timeout: 15000 });
+  for (const href of ["/admin/keys", "/admin/ads", "/admin/settings", "/admin/staff", "/admin/trash", "/admin/games"])
+    if (await hp.locator(`.side-nav a[href="${href}"]`).count()) throw new Error(`helper sees ${href} in the menu`);
+  if (!(await hp.locator('.side-nav a[href="/admin/tournaments"]').count())) throw new Error("helper has no tournaments menu");
+  if (await hp.locator('footer a[href$="/docs"]').count()) throw new Error("helper sees the API docs link");
+  await hp.screenshot({ path: OUT + "/staff-helper-phone.png", fullPage: true });
+  for (const href of ["/admin/keys", "/admin/staff", "/admin/settings"]) {
+    // A streamed page answers "not found" inside a 200.
+    const r = await hp.request.get(base + href);
+    const body = await r.text();
+    if (![200, 404].includes(r.status()) || !body.includes("ไม่พบหน้านี้")) throw new Error(`helper reached ${href}: ${r.status()}`);
+  }
+  // A helper's change goes through and lands in Bank's log under their name.
+  await hp.goto(base + "/admin/teams/new");
+  await hp.fill('input[name="name"]', "ทีมของผู้ช่วย");
+  await hp.click("button:has-text('เพิ่มทีม')");
+  await hp.waitForURL((u) => /\/teams\/[^/]+$/.test(u.pathname));
+  step("helper logged in: sees only tournament work, Bank's pages answer not found, and can add a team");
+
+  await page.goto(base + "/admin/staff");
+  await page.locator("td:has-text('เพิ่ม/สั่ง · ทีม')").first().waitFor({ timeout: 10000 });
+  await page.screenshot({ path: OUT + "/staff-log.png", fullPage: true });
+  await page.locator('[data-testid="staff-row"]:has-text("น้องทดสอบ") button:has-text("ปิดไอดี")').click();
+  await page.locator('[data-testid="staff-row"]:has-text("น้องทดสอบ") .badge:has-text("ปิดอยู่")').waitFor();
+  await hp.waitForTimeout(5500);
+  const after = await hp.request.get(base + "/admin/teams", { maxRedirects: 0 });
+  if (after.status() === 200 && (await after.text()).includes("ผู้ช่วย · น้องทดสอบ")) throw new Error("helper still logged in after being turned off");
+  await hctx.close();
+  step("Bank turned the helper off: they are logged out at once and the log shows their change");
+}
+
 // Logout
 await page.click("button:has-text('ออกจากระบบ')");
 await page.waitForURL(base + "/");

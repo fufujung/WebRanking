@@ -18,6 +18,8 @@ import { special } from "./routes/special.js";
 import { predict } from "./routes/predict.js";
 import { settings } from "./routes/settings.js";
 import { trash } from "./routes/trash.js";
+import { staff } from "./routes/staff.js";
+import { staffContext } from "./lib/staff.js";
 import { production } from "./routes/production.js";
 import { matches } from "./routes/matches.js";
 import { players } from "./routes/players.js";
@@ -67,6 +69,8 @@ export function createApp() {
 
   const v1 = express.Router();
   v1.use(requireApiKey);
+  // A helper logged in on the website: refuse Bank-only parts and log their writes.
+  v1.use(staffContext);
   v1.use(countChanges);
   // The bot asks this every few seconds to follow website changes without waiting for its slower rounds.
   v1.get("/revision", (_req, res) => {
@@ -88,6 +92,7 @@ export function createApp() {
   v1.use("/predict", predict);
   v1.use("/settings", settings);
   v1.use("/trash", trash);
+  v1.use("/staff", staff);
   v1.use("/production", production);
   v1.use(uploads);
   app.use("/api/v1", v1);

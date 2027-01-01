@@ -36,16 +36,29 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, late]).finally(() => clearTimeout(timer));
 }
 
+/** The logged-in helper, if any. Outside a request (no cookies to read) there is none. */
+async function helperId(): Promise<string | null> {
+  try {
+    const { staffIdForApi } = await import("./auth");
+    return await staffIdForApi();
+  } catch {
+    return null;
+  }
+}
+
 /** Calls the backend with the server-side API key. Never import this from client components. */
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   const { json, headers, revalidate, ...rest } = init;
   const read = !rest.method || rest.method.toUpperCase() === "GET";
+  // A helper's writes go out under their name, so the API keeps them out of Bank's parts and logs them.
+  const staffId = read ? null : await helperId();
   const request = fetch(`${API_URL}/api/v1${path}`, {
     ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
     ...rest,
     headers: {
       "X-API-Key": process.env.API_KEY ?? "",
       ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(staffId ? { "X-Staff-Id": staffId } : {}),
       ...headers,
     },
     body: json !== undefined ? JSON.stringify(json) : rest.body,

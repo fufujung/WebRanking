@@ -880,6 +880,38 @@ model TournamentFeedback {
   @@index([tournamentId, createdAt])
 }
 
+/// A helper login for the back office. Bank (the owner) makes one per staff member; the password is
+/// shown once and only its scrypt hash is kept. Helpers run tournaments but never touch ads, API keys,
+/// site settings, games, the trash bin or other helpers.
+model StaffAccount {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  name         String
+  passwordHash String
+  /// Bumped on a password reset or when the account is turned off, so old logins stop working at once.
+  sessionVersion Int      @default(1)
+  active       Boolean    @default(true)
+  /// The helper's Discord account: the bot then treats them as an organizer.
+  discordId    String?    @unique
+  lastLoginAt  DateTime?
+  createdAt    DateTime   @default(now())
+  logs         StaffLog[]
+}
+
+/// What a helper changed: one row per write they made through the website (and each login).
+model StaffLog {
+  id        String       @id @default(cuid())
+  staffId   String
+  staff     StaffAccount @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  method    String
+  path      String
+  status    Int
+  createdAt DateTime     @default(now())
+
+  @@index([staffId, createdAt])
+  @@index([createdAt])
+}
+
 /// The organizer's standard production list (งานที่ต้องเตรียม): every post, artwork and live scene one tournament
 /// needs, by stage. A tournament's checklist is copied from it, then ticked off one by one.
 model ProductionTemplateItem {

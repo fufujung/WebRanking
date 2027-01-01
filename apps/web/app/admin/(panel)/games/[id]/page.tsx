@@ -4,12 +4,12 @@ import { apiOrNull } from "@/lib/api";
 import type { Game } from "@/lib/types";
 import { RankEditor } from "@/components/admin/RankEditor";
 import { GameSettingsForm } from "@/components/admin/GameSettingsForm";
-import { requireAdmin } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 
 export const metadata = { title: "ตั้งค่าเกม" };
 
 export default async function GameRanks({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin();
+  await requireOwner();
   const game = await apiOrNull<Game>(`/games/${encodeURIComponent((await params).id)}`);
   if (!game) notFound();
   return (
