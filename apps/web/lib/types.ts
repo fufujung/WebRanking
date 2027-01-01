@@ -932,3 +932,28 @@ export interface TournamentLeaders {
   players: { player: LeaderPlayer; team: LeaderTeam | null; games: number; pts: number; reb: number; blk: number; stl: number; ast: number; lbr: number; avgRating: number | null; mvp: number; svp: number }[];
   leaders: Record<LeaderStat, { place: number; value: number; perGame: number; player: LeaderPlayer; team: LeaderTeam | null; games: number }[]>;
 }
+
+/** A helper (ผู้ช่วย) login for the back office. */
+export type StaffAccountInfo = {
+  id: string;
+  username: string;
+  name: string;
+  active: boolean;
+  discordId: string | null;
+  lastLoginAt: string | null;
+  createdAt: string;
+  /** How many changes (and logins) are in their log. */
+  actions: number;
+};
+
+/** One write (or login) a helper made. */
+export type StaffLogEntry = {
+  id: string;
+  staffId: string;
+  staffName: string;
+  staffUsername: string;
+  method: string;
+  path: string;
+  status: number;
+  createdAt: string;
+};

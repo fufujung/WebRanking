@@ -2,12 +2,12 @@ import { api } from "@/lib/api";
 import type { TrashItem } from "@/lib/types";
 import { ListHead } from "@/components/admin/ListParts";
 import { TrashList } from "@/components/admin/TrashList";
-import { requireAdmin } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 
 export const metadata = { title: "ถังขยะ" };
 
 export default async function AdminTrash() {
-  await requireAdmin();
+  await requireOwner();
   const { data } = await api<{ data: TrashItem[] }>("/trash");
   return (
     <>

@@ -34,14 +34,14 @@ async function call(method: string, url: string, body?: unknown, key: string | n
   const response = await fetch(base + url, { method, headers: { ...(key ? { "X-API-Key": key } : {}), "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: response.status, body: await response.json() };
 }
-const event = (data = {}) => prisma.tournament.create({ data: { name: "Editable", startDate: new Date("2027-01-01"), ...data } });
+const event = (data = {}) => prisma.tournament.create({ data: { name: "Editable", startDate: new Date("2099-01-01"), ...data } });
 
 test("admin edits and clears details; public read reflects changes; writes require admin", async () => {
   const t = await event();
   for (const [key, expected] of [[null, 401], [reader, 403]] as const) {
     assert.equal((await call("PATCH", `/tournaments/${t.id}`, { name: "Denied" }, key)).status, expected);
   }
-  const updated = await call("PATCH", `/tournaments/${t.id}`, { name: "Renamed", location: "Online", description: "Details", endDate: "2027-01-02" });
+  const updated = await call("PATCH", `/tournaments/${t.id}`, { name: "Renamed", location: "Online", description: "Details", endDate: "2099-01-02" });
   assert.equal(updated.status, 200);
   const cleared = await call("PATCH", `/tournaments/${t.id}`, { location: null, description: null, endDate: null });
   assert.equal(cleared.status, 200);
@@ -49,7 +49,7 @@ test("admin edits and clears details; public read reflects changes; writes requi
   assert.equal(read.body.name, "Renamed");
   assert.equal(read.body.description, null);
   assert.equal(read.body.endDate, null);
-  assert.equal((await call("PATCH", `/tournaments/${t.id}`, { endDate: "2026-01-01" })).status, 400);
+  assert.equal((await call("PATCH", `/tournaments/${t.id}`, { endDate: "2098-01-01" })).status, 400);
 });
 
 test("participants lock identity; capacity and roster changes cannot invalidate teams", async () => {
@@ -122,7 +122,7 @@ test("bracket lifecycle controls status; live and done rules stay locked while d
     for (const patch of [{ bestOf: 5 }, { finalBestOf: 7 }, { lateMinutes: 30 }, { format: null }, { registrationOpen: true }, { status: "UPCOMING" }]) {
       assert.equal((await call("PATCH", `/tournaments/${t.id}`, patch)).status, 409, JSON.stringify(patch));
     }
-    assert.equal((await call("PATCH", `/tournaments/${t.id}`, { name: "Updated live details", startDate: "2027-02-01" })).status, 200);
+    assert.equal((await call("PATCH", `/tournaments/${t.id}`, { name: "Updated live details", startDate: "2099-02-01" })).status, 200);
   }
   const free = await event();
   assert.equal((await call("PATCH", `/tournaments/${free.id}`, { status: "COMPLETED" })).status, 200);

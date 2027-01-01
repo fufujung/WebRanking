@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon, type IconName } from "./Icons";
 
-type Item = { href: string; label: string; icon: IconName };
+/** ownerOnly: Bank's parts, hidden from helpers (ผู้ช่วย). */
+type Item = { href: string; label: string; icon: IconName; ownerOnly?: boolean };
 
 /** The menu in groups, so each job is easy to find. */
 const GROUPS: { heading: string; items: Item[] }[] = [
@@ -37,23 +38,24 @@ const GROUPS: { heading: string; items: Item[] }[] = [
     heading: "กิจกรรมคนดู",
     items: [
       { href: "/admin/predict", label: "ทายผล · overlay", icon: "gift" },
-      { href: "/admin/ads", label: "โฆษณาร้าน", icon: "megaphone" },
+      { href: "/admin/ads", label: "โฆษณาร้าน", icon: "megaphone", ownerOnly: true },
     ],
   },
   {
     heading: "ระบบ",
     items: [
-      { href: "/admin/games", label: "เกม", icon: "game" },
-      { href: "/admin/trash", label: "ถังขยะ (กู้คืนทัวร์)", icon: "trash" },
-      { href: "/admin/settings", label: "ตั้งค่าเว็บ · Discord", icon: "site" },
-      { href: "/admin/keys", label: "API keys", icon: "key" },
+      { href: "/admin/staff", label: "ไอดีผู้ช่วย", icon: "id", ownerOnly: true },
+      { href: "/admin/games", label: "เกม", icon: "game", ownerOnly: true },
+      { href: "/admin/trash", label: "ถังขยะ (กู้คืนทัวร์)", icon: "trash", ownerOnly: true },
+      { href: "/admin/settings", label: "ตั้งค่าเว็บ · Discord", icon: "site", ownerOnly: true },
+      { href: "/admin/keys", label: "API keys", icon: "key", ownerOnly: true },
       { href: "/rankings/players", label: "ดู Ranking หน้าเว็บ", icon: "ranking" },
     ],
   },
 ];
 
 /** The admin side menu. On phones it folds into a button. */
-export function AdminNav({ badges }: { badges: Partial<Record<string, number>> }) {
+export function AdminNav({ badges, owner = true }: { badges: Partial<Record<string, number>>; owner?: boolean }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
@@ -74,12 +76,15 @@ export function AdminNav({ badges }: { badges: Partial<Record<string, number>> }
         <Link href="/admin/matches/new" className="btn btn-primary side-cta">
           <Icon name="plus" size={18} /> บันทึกผลการแข่ง
         </Link>
-        {GROUPS.map((g) => (
-          <div key={g.heading} className="side-group">
-            <span className="side-heading">{g.heading}</span>
-            {g.items.map(item)}
-          </div>
-        ))}
+        {GROUPS.map((g) => {
+          const items = g.items.filter((l) => owner || !l.ownerOnly);
+          return items.length ? (
+            <div key={g.heading} className="side-group">
+              <span className="side-heading">{g.heading}</span>
+              {items.map(item)}
+            </div>
+          ) : null;
+        })}
       </nav>
     </>
   );
