@@ -121,6 +121,7 @@ export async function saveTournament(id: string | null, _: FormState, form: Form
       ...(form.has("gameId") ? (text(form, "gameId") === "new" ? { gameId: null, game: orNull(text(form, "game")) } : { gameId: orNull(text(form, "gameId")), game: null }) : {}),
       location: orNull(text(form, "location")),
       description: orNull(text(form, "description")),
+      ...(form.has("coverUrl") ? { coverUrl: orNull(text(form, "coverUrl")) } : {}),
       ...(form.has("status") ? { status: text(form, "status") || "UPCOMING" } : {}),
       startDate: fromBangkokInput(text(form, "startDate")) ?? text(form, "startDate"),
       // The whole end day counts (Thai time), so a one-day event can end on its start day.

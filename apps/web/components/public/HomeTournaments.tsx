@@ -52,9 +52,16 @@ export function HomeTournamentCard({ tournament: t }: { tournament: Tournament }
                 href={`/tournaments/${t.id}`}
                 className="home-tournament-card"
               >
-                <div className="home-tournament-graphic">
-                  <strong>{t.name}</strong>
-                </div>
+                {t.coverUrl ? (
+                  <div className="home-tournament-graphic home-tournament-cover">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={t.coverUrl} alt={`รูปปก ${t.name}`} loading="lazy" />
+                  </div>
+                ) : (
+                  <div className="home-tournament-graphic">
+                    <strong>{t.name}</strong>
+                  </div>
+                )}
                 <div className="home-tournament-info">
                   <div className="home-tournament-meta">
                     <span

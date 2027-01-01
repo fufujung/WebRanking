@@ -1,6 +1,6 @@
 /** Messages and embeds for running a tournament in Discord. */
 import type { APIEmbed } from "discord.js";
-import { fitEmbed, GREEN, GREY, isPublicUrl, RED, shortTeamNames, siteLink } from "./format.js";
+import { coverThumbnail, fitEmbed, GREEN, GREY, isPublicUrl, RED, shortTeamNames, siteLink } from "./format.js";
 import type { Bracket, BracketMatch, Entry, Format } from "./types.js";
 
 export const FORMAT_NAMES: Record<Format, string> = {
@@ -85,6 +85,7 @@ export function registrationPanel(b: Bracket, siteUrl?: string): APIEmbed {
     title: `${b.registrationOpen ? "📝 เปิดรับสมัคร" : "🔒 ปิดรับสมัคร"}: ${b.name}`,
     url: isPublicUrl(link) ? link : undefined,
     color: b.registrationOpen ? RED : GREY,
+    thumbnail: coverThumbnail(b.coverUrl, siteUrl),
     description: [
       `รูปแบบ: **${b.format ? FORMAT_NAMES[b.format] : "-"}** · ${bestOfText(b)}`,
       `เริ่มแข่ง: ${when(b.startDate, "F")}`,

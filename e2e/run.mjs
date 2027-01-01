@@ -242,11 +242,31 @@ await page.click("button:has-text('สร้างทัวร์นาเมน
 await page.waitForSelector(".error");
 step("end-before-start rejected: " + (await page.textContent(".error")));
 await page.fill('input[name="endDate"]', "2026-10-05");
+// Square cover picture (1:1) from the admin form.
+await page.setInputFiles('.tournament-cover-field .drop input[type="file"]', LOGO);
+await page.waitForFunction(() => document.querySelector('.tournament-cover-field input[name="coverUrl"]')?.value.startsWith("/uploads/"));
 await page.click("button:has-text('สร้างทัวร์นาเมนต์')");
 await page.waitForURL(/\/admin\/tournaments\/(?!new)/);
 await page.getByRole("status").filter({ hasText: "สร้างทัวร์นาเมนต์สำเร็จ" }).waitFor();
 const tournamentUrl = base + new URL(page.url()).pathname;
-step("tournament created");
+step("tournament created with a cover picture");
+{
+  const tid = new URL(page.url()).pathname.split("/").pop();
+  const pub = await ctx.newPage();
+  await pub.goto(`${base}/tournaments/${tid}`);
+  const cover = pub.locator("img.tournament-hero-cover");
+  await cover.waitFor();
+  const box = await cover.boundingBox();
+  if (!box || Math.abs(box.width - box.height) > 1) throw new Error(`tournament page cover is not square: ${JSON.stringify(box)}`);
+  if (!(await cover.evaluate((img) => img.complete && img.naturalWidth > 0))) throw new Error("tournament cover picture did not load");
+  await pub.goto(`${base}/tournaments?q=${encodeURIComponent(`E2E Cup ${uniq}`)}`);
+  const card = pub.locator("img.tournament-card-cover").first();
+  await card.waitFor();
+  const cbox = await card.boundingBox();
+  if (!cbox || Math.abs(cbox.width - cbox.height) > 1) throw new Error(`tournament card cover is not square: ${JSON.stringify(cbox)}`);
+  await pub.close();
+  step("cover shows square on the tournament page and the tournament list");
+}
 
 // Teams with logo via drag & drop
 async function dropFile(selector, file, mime) {

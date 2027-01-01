@@ -41,6 +41,8 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
         <div className="grid grid-3">
           {page.data.map((t) => (
             <Link key={t.id} href={`/tournaments/${t.id}`} className="card card-link tournament-card">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {t.coverUrl && <img className="tournament-card-cover" src={t.coverUrl} alt={`รูปปก ${t.name}`} loading="lazy" />}
               <div className="row between"><StatusBadge status={t.status} /><span className="muted small">{registrationLabel(t, t.teamCount ?? 0)}</span></div>
               <h2>{t.name}</h2>
               <span className="muted small">{[t.game, t.location].filter(Boolean).join(" · ") || "ไม่ระบุเกมหรือสถานที่"}</span>

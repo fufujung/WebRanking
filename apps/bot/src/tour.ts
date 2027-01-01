@@ -1840,7 +1840,7 @@ export class TourManager {
     const seen = tour.seen;
     const now = {
       status: b.status,
-      panel: JSON.stringify([b.name, b.registrationOpen, b.status, b.maxTeams, b.teams.map((t) => [t.id, t.name, t.roster.length])]),
+      panel: JSON.stringify([b.name, b.coverUrl ?? null, b.registrationOpen, b.status, b.maxTeams, b.teams.map((t) => [t.id, t.name, t.roster.length])]),
       draft: b.status === "DRAFT" ? JSON.stringify([b.positions, b.teams.map((t) => [t.id, t.seed]), b.matches.map((m) => [m.code, m.teamA?.id ?? null, m.teamB?.id ?? null])]) : null,
       roster: JSON.stringify(b.teams.map((t) => [t.id, teamMemberIds(t)])),
       names: JSON.stringify(b.teams.map((t) => [t.id, t.name])),
