@@ -37,6 +37,8 @@ import { FacebookMark } from "@/components/FacebookMark";
 import { FeedbackAdmin } from "@/components/admin/FeedbackAdmin";
 import type { FeedbackReport } from "@/lib/feedback";
 import { siteOrigin } from "@/lib/site";
+import { ProductionChecklist } from "@/components/admin/ProductionChecklist";
+import type { ProductionView } from "@/lib/production";
 
 export const metadata = { title: "แก้ไขทัวร์นาเมนต์" };
 
@@ -59,7 +61,12 @@ export default async function EditTournament({
   ]);
   if (!t) notFound();
   const positions = games.find((g) => g.id === t.gameId)?.positions;
-  const [feedback, origin] = await Promise.all([api<FeedbackReport>(`/tournaments/${t.id}/feedback/report`).catch(() => null), siteOrigin()]);
+  const [feedback, origin, production] = await Promise.all([
+    api<FeedbackReport>(`/tournaments/${t.id}/feedback/report`).catch(() => null),
+    siteOrigin(),
+    // A failing checklist read never takes the organizer page down.
+    api<ProductionView>(`/production/tournaments/${t.id}`).catch(() => null),
+  ]);
   const specialTeams = t.special ? await api<SpecialTeamsView>(`/tournaments/${t.id}/special-teams`) : null;
   const [bracket, solo] = await Promise.all([
     t.format ? apiOrNull<Bracket>(`/tournaments/${t.id}/bracket`) : null,
@@ -299,6 +306,18 @@ export default async function EditTournament({
             <>
               <h2 id="feedback">ฟีดแบ็กจากนักกีฬาและคนดู ({feedback.summary.total})</h2>
               <FeedbackAdmin tournamentId={t.id} report={feedback} publicUrl={`${origin}/tournaments/${t.id}/feedback`} />
+            </>
+          ),
+        }]
+      : []),
+    ...(production
+      ? [{
+          key: "production",
+          label: production.created ? `เช็กลิสต์งาน ${production.summary.done}/${production.summary.total}` : "เช็กลิสต์งาน",
+          content: (
+            <>
+              <h2 id="production">เช็กลิสต์งานผลิต: โพสต์ · อาร์ตเวิร์ก · ซีน {production.created ? `(${production.summary.done}/${production.summary.total})` : ""}</h2>
+              <ProductionChecklist view={production} />
             </>
           ),
         }]

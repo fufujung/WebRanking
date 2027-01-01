@@ -15,6 +15,7 @@ const PATHS = {
   upload: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3",
   alert: "M12 3l9 16H3zM12 10v4M12 17h.01",
   check: "M5 12l5 5L20 7",
+  checklist: "M9 6h11M9 12h11M9 18h11M4 5l1.2 1.2L7 4.5M4 11l1.2 1.2L7 10.5M4 17l1.2 1.2L7 16.5",
   id: "M3 6h18v12H3zM7 10h4M7 14h6M15 10h2v4h-2z",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01",
   flag: "M5 21V4M5 4h12l-2 4 2 4H5",

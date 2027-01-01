@@ -74,7 +74,7 @@ import type { BracketMatch, Draft, Match, MatchDetail, Page, PlayerDetail, Ranke
 
 const SAVE = "✅";
 /** Button actions handled by the tournament manager. */
-const TOUR_ACTIONS = new Set(["tso", "tsp", "ttn", "tsx", "tdw", "tdc", "tci", "tsr", "two", "tdp", "tad", "taw", "tro", "trs", "tsd", "tst", "tls", "treg", "tmy", "ted", "tcp", "twd", "tep", "ten", "tba", "tbs", "tfb"]);
+const TOUR_ACTIONS = new Set(["tso", "tsp", "ttn", "tsx", "tdw", "tdc", "tci", "tsr", "two", "tdp", "tad", "taw", "tro", "trs", "tsd", "tst", "tls", "treg", "tmy", "ted", "tcp", "twd", "tep", "ten", "tba", "tbs", "tfb", "tpa"]);
 const WEEK = 7 * 24 * 3600_000;
 
 type MemberLike = Pick<GuildMember, "permissions" | "roles"> | { permissions: unknown; roles: string[] | unknown } | null;
@@ -544,6 +544,7 @@ export class TournamentBot {
     const [prefix, action, tid, key] = i.customId.split(":");
     if (prefix === "tp") return this.pool.onSelect(i, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (prefix === "me") return this.members.onSelect(i);
+    if (prefix === "tr" && (action === "tps" || action === "tpt")) return this.tour.onProductionSelect(i as StringSelectMenuInteraction, memberInfo(i.member as MemberLike, i.memberPermissions));
     if (prefix === "tr" && action === "whs") return this.onWhoPick(i as StringSelectMenuInteraction, tid, key, i.customId.split(":")[4]);
     if (prefix === "tr" && (action === "tbe" || action === "tbr" || action === "tbu") && tid && key) await this.tour.onBuilder(i, action, tid, key);
   }
