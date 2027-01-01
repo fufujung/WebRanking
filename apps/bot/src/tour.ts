@@ -36,6 +36,7 @@ import {
   type TextChannel,
 } from "discord.js";
 import { ApiError, thaiError, type Api } from "./api.js";
+import { productionMessage, stageFilter, type ProductionView } from "./production.js";
 import { feedbackModal, feedbackPanel, feedbackSummaryEmbed, submitFeedbackModal, type FeedbackReport, type FeedbackStatus } from "./feedback.js";
 import { isPublicUrl, shortTeamNames, siteLink } from "./format.js";
 import { JsonStore } from "./store.js";
@@ -694,6 +695,10 @@ export class TourManager {
         await channel.send({ ...feedbackPanel(st, this.siteUrl), allowedMentions: { parse: [] } });
         return void (await i.editReply("✅ โพสต์ปุ่มให้ฟีดแบ็กแล้ว ดูสรุปได้ด้วย `/tour feedback action:ดูสรุปผล`"));
       }
+      case "checklist": {
+        const filter = stageFilter(i.options.getString("stage"));
+        return void (await i.editReply(productionMessage(await this.production(tid), filter)));
+      }
       case "cleanup": {
         const b = await this.bracket(tid);
         // Rooms of a running tournament come back on the next sync: it has to end first.
@@ -703,6 +708,32 @@ export class TourManager {
         const done = await this.keepThenClean(i.client, tid, "🧹", false);
         return void (await i.editReply(done));
       }
+    }
+  }
+
+  private production(tid: string) {
+    return this.api.get<ProductionView>(`/production/tournaments/${encodeURIComponent(tid)}`);
+  }
+
+  /** The checklist menus: switch the stage shown, or tick / untick the picked items. Organizers only. */
+  async onProductionSelect(i: StringSelectMenuInteraction, info: MemberInfo) {
+    const [, action, tid, stage] = i.customId.split(":");
+    const tour = this.tours.get(tid);
+    if (!tour || !this.isOrganizer(tour, i.user.id, info)) return void (await i.reply({ ephemeral: true, content: "เมนูนี้สำหรับผู้จัดเท่านั้น" }));
+    try {
+      if (action === "tps") return void (await i.update(productionMessage(await this.production(tid), stageFilter(i.values[0]))));
+      const view = await this.production(tid);
+      const who = ((i.member && "displayName" in i.member ? (i.member as { displayName?: string }).displayName : null) ?? i.user.username).slice(0, 60);
+      for (const id of i.values) {
+        const item = view.items.find((x) => x.id === id);
+        if (item) await this.api.patch(`/production/tournaments/${encodeURIComponent(tid)}/items/${encodeURIComponent(id)}`, { done: !item.done, doneBy: who });
+      }
+      await i.update(productionMessage(await this.production(tid), stageFilter(stage)));
+    } catch (e) {
+      this.log("checklist failed:", e instanceof Error ? e.message : e);
+      const text = `❌ ${thaiError(e)}`;
+      if (i.replied || i.deferred) await i.followUp({ ephemeral: true, content: text }).catch(() => null);
+      else await i.reply({ ephemeral: true, content: text }).catch(() => null);
     }
   }
 
@@ -1066,6 +1097,11 @@ export class TourManager {
     if (!tour) return void (await i.reply({ ephemeral: true, content: "ไม่พบทัวร์นาเมนต์นี้ในบอท (อาจถูกลบไปแล้ว)" }));
     const organizer = this.isOrganizer(tour, i.user.id, info);
     try {
+      if (action === "tpa") {
+        if (!organizer) return void (await i.reply({ ephemeral: true, content: "ปุ่มนี้สำหรับผู้จัดเท่านั้น" }));
+        await this.api.post(`/production/tournaments/${encodeURIComponent(tid)}/apply`, {});
+        return void (await i.update(productionMessage(await this.production(tid), "all")));
+      }
       if (action === "treg" || action === "tmy" || action === "ted" || action === "tcp" || action === "twd") return await this.teamButton(i, tour, action, ref, extra, organizer);
       if (action === "tso" || action === "tsx" || action === "tdw" || action === "tdc") return await this.soloButton(i, tour, action, ref, organizer);
       if (action === "tsp") return void (await i.showModal(rankProofModal(tid, ref, Number(extra), Number(force))));

@@ -1201,6 +1201,58 @@ describe("a whole tournament from Discord", () => {
     assert.match(text(last(reopen.replies)), /เปิดรับฟีดแบ็กอีกครั้ง/);
   });
 
+  test("/tour checklist: the organizer makes the production checklist from the template and ticks items", async () => {
+    const denied = command("tour", "checklist", {}, captain(1));
+    await bot.onCommand(denied);
+    assert.match(text(last(denied.replies)), /ผู้จัด/);
+
+    const first = command("tour", "checklist", {}, OWNER);
+    await bot.onCommand(first);
+    const empty = privateMessage(last(first.replies));
+    assert.match(JSON.stringify(last<any>(first.replies).embeds[0]), /ยังไม่มีเช็กลิสต์/);
+    assert.deepEqual(controls(empty), [[`tr:tpa:${tid}`]]);
+    // Only organizers can press it.
+    const stranger = press(`tr:tpa:${tid}`, captain(1), empty);
+    await bot.onButton(stranger);
+    assert.match(text(last(stranger.replies)), /ผู้จัด/);
+    await bot.onButton(press(`tr:tpa:${tid}`, OWNER, empty));
+    let e = empty.embed;
+    const total = (await api.get<any>(`/production/tournaments/${tid}`)).summary.total;
+    assert.ok(total >= 15);
+    assert.match(JSON.stringify(e), new RegExp(`ทำแล้ว \\*\\*0/${total}\\*\\*`));
+    assert.deepEqual(controls(empty), [[`tr:tps:${tid}`], [`tr:tpt:${tid}:all`]]);
+
+    // A Drive link set on the website shows as a link.
+    const view = await api.get<any>(`/production/tournaments/${tid}`);
+    const poster = view.items.find((x: any) => x.title === "โปสเตอร์เปิดรับสมัคร");
+    await api.patch(`/production/tournaments/${tid}/items/${poster.id}`, { driveUrl: "https://drive.google.com/file/d/poster" });
+    await api.patch(`/production/tournaments/${tid}`, { driveUrl: "https://drive.google.com/drive/folders/tour" });
+
+    // Stage filter, then tick two items.
+    await bot.onSelect(choose(`tr:tps:${tid}`, OWNER, empty, ["SIGNUP"]));
+    e = empty.embed;
+    assert.equal(e.fields.length, 1);
+    assert.match(e.fields[0].name, /เปิดรับสมัคร/);
+    assert.match(e.fields[0].value, /\[โปสเตอร์เปิดรับสมัคร\]\(https:\/\/drive\.google\.com\/file\/d\/poster\)/);
+    assert.match(e.description, /folders\/tour/);
+    const signup = view.items.filter((x: any) => x.stage === "SIGNUP");
+    await bot.onSelect(choose(`tr:tpt:${tid}:SIGNUP`, OWNER, empty, [signup[0].id, signup[1].id]));
+    let after = await api.get<any>(`/production/tournaments/${tid}`);
+    assert.equal(after.summary.done, 2);
+    assert.ok(after.items.filter((x: any) => x.done).every((x: any) => x.doneBy), "who ticked it is kept");
+    e = empty.embed;
+    assert.match(e.fields[0].name, /\(2\/\d+\)/);
+    // Picking a ticked one again unticks it.
+    await bot.onSelect(choose(`tr:tpt:${tid}:SIGNUP`, OWNER, empty, [signup[0].id]));
+    after = await api.get<any>(`/production/tournaments/${tid}`);
+    assert.equal(after.summary.done, 1);
+    // Someone else cannot tick from the menu.
+    const sneaky = choose(`tr:tpt:${tid}:SIGNUP`, captain(1), empty, [signup[0].id]);
+    await bot.onSelect(sneaky);
+    assert.match(text(last(sneaky.replies)), /ผู้จัด/);
+    assert.equal((await api.get<any>(`/production/tournaments/${tid}`)).summary.done, 1);
+  });
+
   test("/tour cleanup removes the match rooms", async () => {
     const roomIds = Object.values(bot.tour.tours.get(tid)!.rooms).map((r) => r.channelId);
     const voiceIds = Object.values(bot.tour.tours.get(tid)!.rooms)
